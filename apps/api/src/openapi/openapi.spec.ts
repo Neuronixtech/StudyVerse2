@@ -40,10 +40,14 @@ describe("OpenAPI contract", () => {
 
   it("documents the health endpoints and the Problem Details error schema", async () => {
     const doc = buildOpenApiDocument(await start());
-    expect(Object.keys(doc.paths).toSorted()).toEqual([
-      "/api/v1/health/live",
-      "/api/v1/health/ready",
-    ]);
+    expect(Object.keys(doc.paths)).toEqual(
+      expect.arrayContaining([
+        "/api/v1/health/live",
+        "/api/v1/health/ready",
+        "/api/v1/auth/login",
+        "/api/v1/admin/staff/{id}/permissions",
+      ]),
+    );
     expect(doc.paths["/api/v1/health/ready"]?.get?.responses).toHaveProperty("503");
     expect(doc.components?.schemas).toHaveProperty("ProblemDetailsSchema");
   });

@@ -30,6 +30,11 @@ jobs:
       run:
         working-directory: apps/api
     services:
+      mailpit:
+        image: axllent/mailpit:v1.27.8
+        ports:
+          - 1025:1025
+          - 8025:8025
       postgres:
         image: postgres:18.7-trixie
         env:
@@ -90,10 +95,34 @@ jobs:
       - name: Unit and HTTP tests (includes the OpenAPI contract check)
         run: npm test
 
+      - run: npm run build
+
+      - name: Install Chromium and frontend dependencies for the identity flows
+        working-directory: .
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Exercise browser identity against PostgreSQL and SMTP
+        working-directory: .
+        env:
+          AUTH_PUBLIC_ORIGIN: http://localhost:41812
+          STUDYVERSE_API_ORIGIN: http://127.0.0.1:41813
+          AUTH_SMTP_URL: smtp://127.0.0.1:1025
+          TEST_MAILPIT: http://127.0.0.1:8025
+          AUTH_MAIL_FROM: identity@example.test
+          AUTH_TERMS_VERSION: test-v1
+          TEST_OWNER_EMAIL: owner@example.test
+        run: |
+          export DATABASE_URL="$TEST_DATABASE_URL" DATABASE_MIGRATION_URL="$TEST_DATABASE_MIGRATION_URL"
+          export TEST_OWNER_SETUP_FILE="$RUNNER_TEMP/owner-enrollment"
+          export AUTH_AUDIT_KEY="$(openssl rand -hex 32)" TEST_OWNER_PASSWORD="$(openssl rand -hex 24)"
+          npm --prefix apps/api run db:migrate:deploy
+          printf '%s\n' "$TEST_OWNER_PASSWORD" | NODE_ENV=development npm --prefix apps/api run auth:bootstrap-owner -- --email "$TEST_OWNER_EMAIL" --name Owner --enrollment-file "$TEST_OWNER_SETUP_FILE"
+          npm run test:e2e:identity
+
       - name: Integration tests (PostgreSQL 18.7; applies the committed migrations first)
         run: npm run test:integration
-
-      - run: npm run build
 
   container:
     name: API container (Compose, migrations, health, shutdown)
@@ -128,7 +157,7 @@ jobs:
         run: |
           test "$(docker inspect --format '{{.State.ExitCode}}' "$($COMPOSE ps -aq migrate)")" = 0
           test "$($COMPOSE exec -T postgres psql -U postgres -d studyverse -tAc \
-            'SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL')" = 1
+            'SELECT string_agg(migration_name, chr(44) ORDER BY migration_name) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL')" = "20261125070533_init,20261130000000_auth_identity"
 
       - name: No env files or database credentials in the image
         run: |

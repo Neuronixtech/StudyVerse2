@@ -1,4 +1,5 @@
 "use client";
+import { integratedIdentity, signOut, refreshIdentity } from "@/lib/identity-client";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -101,7 +102,7 @@ export function canSee(admin: Admin, item: NavItem) {
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { state, ready, admin } = useSession();
+  const { state, ready, admin, identityStatus } = useSession();
   const [navOpen, setNavOpen] = useState(false);
   const pending = state.requests.filter((r) => r.status === "pending").length;
   const badgeCount: Record<NonNullable<NavItem["badge"]>, number> = {
@@ -114,6 +115,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   // while the session loads (or is missing) the page is kept hidden.
   const hiddenChildren = <div hidden>{children}</div>;
 
+  if (integratedIdentity && identityStatus === "error") {
+    return <button onClick={() => void refreshIdentity()}>Account service unavailable. Retry</button>;
+  }
   if (!ready) {
     return (
       <div className="flex min-h-dvh">
@@ -191,6 +195,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   const logout = () => {
+    if (integratedIdentity) {
+      void signOut()
+        .then(() => router.push("/admin/login"))
+        .catch(() => toast({ title: "Could not sign out. Please retry.", tone: "error" }));
+      return;
+    }
     logoutAdmin();
     toast({ title: "Signed out of admin console", simulated: true });
     router.push("/admin/login");

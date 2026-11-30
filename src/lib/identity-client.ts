@@ -1,0 +1,124 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+export const integratedIdentity = process.env.NEXT_PUBLIC_STUDYVERSE_AUTH === "enabled";
+export interface Principal {
+  id: string;
+  displayName: string;
+  email: string;
+  joinedAt: string;
+  expiresAt: string;
+  phone: string | null;
+  city: string | null;
+  targetExam: "jee-main" | "jee-advanced" | "mht-cet" | "bitsat" | null;
+  targetYear: number | null;
+  administrative: boolean;
+  hasPassword: boolean;
+  googleEnabled: boolean;
+  googleLinked: boolean;
+  roles: string[];
+  permissions: string[];
+}
+type IdentityState = { status: "loading" | "error" | "visitor" | "authenticated"; principal: Principal | null };
+const initial: IdentityState = { status: "loading", principal: null };
+let snapshot = initial;
+let generation = 0;
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+const subscribers = new Set<() => void>();
+let channel: BroadcastChannel | undefined;
+
+export class IdentityError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+export async function identityApi<T>(path: string, method = "GET", body?: object): Promise<T> {
+  const res = await fetch("/api/v1/" + path, {
+    method,
+    credentials: "same-origin",
+    cache: "no-store",
+    ...(method !== "GET"
+      ? { headers: { "Content-Type": "application/json", "X-StudyVerse-Request": "1" }, body: JSON.stringify(body ?? {}) }
+      : {}),
+  });
+  if (!res.ok) {
+    const details = await res.json().catch(() => ({}));
+    if (res.status === 401 && path !== "auth/session" && path !== "auth/login") void refreshIdentity();
+    throw new IdentityError(res.status, details.detail ?? "Unable to contact StudyVerse. Try again.");
+  }
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+export async function refreshIdentity(broadcast = false) {
+  const version = ++generation;
+  let next: IdentityState;
+  try {
+    next = { status: "authenticated", principal: await identityApi<Principal>("auth/session") };
+  } catch (error) {
+    next = { status: error instanceof IdentityError && error.status === 401 ? "visitor" : "error", principal: null };
+  }
+  if (version !== generation) return;
+  snapshot = next;
+  clearTimeout(expiryTimer);
+  if (subscribers.size && next.principal) {
+    const remaining = Date.parse(next.principal.expiresAt) - Date.now();
+    expiryTimer = setTimeout(() => void refreshIdentity(), Math.max(0, remaining) + 1000);
+  }
+  subscribers.forEach((listener) => listener());
+  if (broadcast) channel?.postMessage("changed");
+}
+function subscribe(listener: () => void) {
+  if (!integratedIdentity) return () => {};
+  subscribers.add(listener);
+  if (subscribers.size === 1) {
+    if (typeof BroadcastChannel !== "undefined") {
+      channel = new BroadcastChannel("studyverse-identity");
+      channel.onmessage = () => void refreshIdentity();
+    }
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pageshow", onFocus);
+    void refreshIdentity();
+  }
+  return () => {
+    subscribers.delete(listener);
+    if (!subscribers.size) {
+      clearTimeout(expiryTimer);
+      channel?.close();
+      channel = undefined;
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pageshow", onFocus);
+      generation++;
+      snapshot = initial;
+    }
+  };
+}
+const onFocus = () => {
+  void refreshIdentity();
+};
+export function useIdentity() {
+  return useSyncExternalStore(
+    subscribe,
+    () => snapshot,
+    () => initial,
+  );
+}
+export async function signOut(all = false) {
+  await identityApi(all ? "auth/logout-all" : "auth/logout", "POST", {});
+  await refreshIdentity(true);
+}
+export function returnPath(raw: string | null, admin = false) {
+  const fallback = admin ? "/admin" : "/dashboard";
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || /[\\\u0000-\u001f]/.test(raw)) return fallback;
+  const base = "https://studyverse.invalid";
+  try {
+    const url = new URL(raw, base);
+    if (url.origin !== base || (admin && url.pathname !== "/admin" && !url.pathname.startsWith("/admin/"))) return fallback;
+    if (["/login", "/signup", "/admin/login", "/reset-password", "/verify-email"].includes(url.pathname)) return fallback;
+    return url.pathname + url.search;
+  } catch {
+    return fallback;
+  }
+}

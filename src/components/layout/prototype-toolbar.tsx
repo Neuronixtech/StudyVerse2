@@ -22,6 +22,8 @@ export function PrototypeToolbar({ sidebarOffset }: { sidebarOffset?: boolean } 
   const [open, setOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
+  if (process.env.NEXT_PUBLIC_STUDYVERSE_AUTH === "enabled") return null;
+
   const learnerName = (id: string) => state.learners.find((l) => l.id === id)?.name ?? id;
   const adminName = (id: string) => state.admins.find((a) => a.id === id)?.name ?? id;
 

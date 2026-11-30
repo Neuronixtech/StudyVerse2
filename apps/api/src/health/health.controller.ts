@@ -1,3 +1,4 @@
+import { HealthRoute } from "../identity/auth.guard.js";
 import { Controller, Get, Res, ServiceUnavailableException } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { HealthCheck, HealthCheckService, type HealthCheckResult } from "@nestjs/terminus";
@@ -13,6 +14,7 @@ const isHealthCheckResult = (value: unknown): value is HealthCheckResult =>
  * marks them uncacheable; they aren't written to the request log.
  */
 @ApiTags("health")
+@HealthRoute()
 @Controller("health")
 export class HealthController {
   constructor(

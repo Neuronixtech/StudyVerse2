@@ -100,7 +100,13 @@ export class ProblemDetailsFilter implements ExceptionFilter {
 
     if (problem.status >= 500) {
       this.logger.error(
-        { err: exception, requestId, path: problem.instance },
+        {
+          ...(/^\/api\/v1\/(auth|me|admin\/staff)(\/|$)/.test(problem.instance)
+            ? {}
+            : { err: exception }),
+          requestId,
+          path: problem.instance,
+        },
         "Request failed with an unexpected error",
       );
     }

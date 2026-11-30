@@ -18,8 +18,8 @@ import {
 
 async function addSessionAndToken(db: Db, userId: string) {
   await db.query(
-    "INSERT INTO user_sessions (id, user_id, session_id, expires_at) VALUES (gen_random_uuid(), $1, $2, now() + interval '1 day')",
-    [userId, `sid-${randomUUID()}`],
+    "INSERT INTO user_sessions (id, user_id, token_hash, expires_at) VALUES (gen_random_uuid(), $1, $2, now() + interval '1 day')",
+    [userId, randomUUID().replaceAll("-", "").repeat(2)],
   );
   await db.query(
     "INSERT INTO auth_tokens (id, user_id, purpose, token_hash, expires_at) VALUES (gen_random_uuid(), $1, 'PASSWORD_RESET', $2, now() + interval '30 minutes')",

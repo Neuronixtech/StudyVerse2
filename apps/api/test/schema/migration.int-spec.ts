@@ -39,6 +39,7 @@ describe("initial migration on PostgreSQL", () => {
     );
     expect(rows).toEqual([
       { migration_name: "20261125070533_init", finished: true, rolled_back: false },
+      { migration_name: "20261130000000_auth_identity", finished: true, rolled_back: false },
     ]);
   });
 
@@ -110,10 +111,11 @@ describe("initial migration on PostgreSQL", () => {
                     WHERE has_table_privilege('studyverse_app', format('public.%I', t.tablename), p)) AS privileges
        FROM pg_tables t WHERE t.schemaname = 'public'`,
     );
-    expect(rows.length).toBe(70); // 69 application tables + _prisma_migrations
+    expect(rows.length).toBe(75); // 74 application tables + _prisma_migrations
     expect(rows.filter((r) => r.owner !== "studyverse_migrator")).toEqual([]);
     const ROW_ACCESS = ["SELECT", "INSERT", "UPDATE", "DELETE"];
     const EXPECTED: Record<string, string[]> = {
+      auth_events: ["SELECT", "INSERT"],
       audit_logs: ["SELECT", "INSERT"], // append-only history
       decision_corrections: ["SELECT", "INSERT"], // append-only corrections
       subscription_periods: ["SELECT", "INSERT", "UPDATE"], // never deleted

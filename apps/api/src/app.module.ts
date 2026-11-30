@@ -1,3 +1,4 @@
+import { IdentityModule } from "./identity/identity.module.js";
 import { Module, type DynamicModule } from "@nestjs/common";
 import type { AppConfig } from "./config/app-config.js";
 import { AppConfigModule } from "./config/app-config.module.js";
@@ -16,6 +17,7 @@ export class AppModule {
         LoggingModule.forRoot(),
         DatabaseModule,
         HealthModule,
+        IdentityModule,
       ],
     };
   }

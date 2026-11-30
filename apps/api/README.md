@@ -2,7 +2,7 @@
 
 The NestJS backend for StudyVerse: a modular monolith on PostgreSQL 18 with Prisma 7, as described in [`design/docs/Backend_architecture.md`](../../design/docs/Backend_architecture.md). The data model and migration policy are in [`prisma/README.md`](../../prisma/README.md).
 
-Status: Milestone 1 (backend foundation). The API boots, validates its configuration, logs, handles errors and reports health. The initial database migration is generated and tested ([review](../../design/docs/INITIAL_MIGRATION_REVIEW.md)), but not yet applied to any shared environment; applying it waits for approval. Business modules come next.
+The API provides health, identity and staff administration. Apply the foundation migration followed by the incremental identity migration to a local development database before enabling sign-in.
 
 ## Requirements
 
@@ -25,6 +25,30 @@ npm run start:dev                          # http://127.0.0.1:3001/api/v1/health
 
 `.env` is git-ignored. Real environment variables override it. Deployments set variables directly and have no `.env` file.
 
+## Authentication
+
+Set the five identity settings in [the API environment example](.env.example). Use the frontend origin for `AUTH_PUBLIC_ORIGIN`, including its port. The production API requires HTTPS and an SMTPS relay. For local development, run a mail sink such as Mailpit and point the API at its SMTP port. The API sends verification, reset and invitation links from its PostgreSQL outbox. Links are issued at dispatch and single-use proofs are stored as digests.
+
+Run `npm run db:migrate:deploy` in `apps/api` with a local migrator URL, then start the API with its runtime database role. At the repository root, start Next.js with `STUDYVERSE_API_ORIGIN=http://127.0.0.1:3001 npm run dev`. The same variable must be set at build time for a production frontend.
+
+For Google, configure both client credentials and register the exact callback `<AUTH_PUBLIC_ORIGIN>/api/v1/auth/google/callback`. A matching email on an existing account requires explicit linking from a recently authenticated session.
+
+Learners choose a 15–128 character password after verifying their address. Sessions support multiple devices. Learner sessions expire after 24 hours idle or 14 days total. Administrative sessions expire after 30 minutes idle or 8 hours total. Sensitive actions require authentication within the past 10 minutes. Password resets revoke all sessions. A password change revokes the previous sessions and issues a replacement cookie to the device making the change.
+
+### First Owner
+
+Verify the intended owner's mailbox out of band. From `apps/api`, build the API, export `NODE_ENV` and the runtime `DATABASE_URL`, then run the following with a protected password file and a new enrollment file path outside the repository.
+
+```sh
+npm run auth:bootstrap-owner -- --email "$OWNER_EMAIL" --name "$OWNER_NAME" --enrollment-file "$NEW_ENROLLMENT_FILE" < "$PASSWORD_FILE"
+```
+
+The command accepts a new identity once per database. At `/admin/login` the owner supplies the password and enrollment code, registers a user-verified passkey, and receives a replacement recovery code to store securely. Subsequent administrative sign-ins require the password and passkey. A recovery code plus password can replace a lost passkey. Resetting a password by email leaves the passkey requirement in force.
+
+### Browser integration tests
+
+`npm run test:e2e:identity` from the repository root builds the integrated frontend and starts Chromium and the compiled API. It requires a fresh local database ending in `_test`, both migrations, a newly bootstrapped owner, Mailpit, and the environment used in the [backend CI job](../../.github/workflows/backend-tests.yml). Point `TEST_MAILPIT` at Mailpit's HTTP port and `AUTH_SMTP_URL` at its SMTP port. Set `TEST_OWNER_EMAIL`, `TEST_OWNER_PASSWORD` and `TEST_OWNER_SETUP_FILE` to the test owner's details. The WebAuthn test consumes the enrollment code.
+
 ## Container
 
 [`Dockerfile`](Dockerfile) builds from the repository root, because it needs `prisma/`:
@@ -40,20 +64,20 @@ No secrets or `.env` files are in the image (`Dockerfile.dockerignore`): configu
 
 ## Scripts
 
-| Command                           | What it does                                                                                                                               |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run start:dev`               | Build and run with file watching                                                                                                           |
-| `npm run build` / `npm start`     | Compile to `dist/` / run the compiled app                                                                                                  |
-| `npm run lint`                    | oxlint with type-aware rules                                                                                                               |
-| `npm run format` / `format:check` | Prettier                                                                                                                                   |
-| `npm run typecheck`               | `tsc --noEmit` over `src/` and `test/`                                                                                                     |
-| `npm test`                        | Unit and HTTP tests; no database or network needed                                                                                         |
-| `npm run test:integration`        | Integration tests against a PostgreSQL test database                                                                                       |
-| `npm run openapi:update`          | Rewrite `openapi.v1.json` after a reviewed API change                                                                                      |
-| `npm run prisma:generate`         | Regenerate the Prisma client                                                                                                               |
-| `npm run db:validate`             | `prisma validate` and `prisma format --check`                                                                                              |
-| `npm run db:migrate:*`            | Prisma Migrate; see the policy in `prisma/README.md`                                                                                       |
-| `npm run db:initial-migration`    | Rebuild the initial migration from the schema and `extra-constraints.sql` (`-- --check` verifies it); only until that migration is applied |
+| Command                           | What it does                                                    |
+| --------------------------------- | --------------------------------------------------------------- |
+| `npm run start:dev`               | Build and run with file watching                                |
+| `npm run build` / `npm start`     | Compile to `dist/` / run the compiled app                       |
+| `npm run lint`                    | oxlint with type-aware rules                                    |
+| `npm run format` / `format:check` | Prettier                                                        |
+| `npm run typecheck`               | `tsc --noEmit` over `src/` and `test/`                          |
+| `npm test`                        | Unit and HTTP tests; no database or network needed              |
+| `npm run test:integration`        | Integration tests against a PostgreSQL test database            |
+| `npm run openapi:update`          | Rewrite `openapi.v1.json` after a reviewed API change           |
+| `npm run prisma:generate`         | Regenerate the Prisma client                                    |
+| `npm run db:validate`             | `prisma validate` and `prisma format --check`                   |
+| `npm run db:migrate:*`            | Prisma Migrate; see the policy in `prisma/README.md`            |
+| `npm run db:initial-migration`    | Verify the SHA-256 checksum of the frozen Milestone 1 migration |
 
 ## Configuration
 
@@ -119,7 +143,7 @@ One JSON line per request on stdout: `time`, `level`, `service`, `env`, the requ
 - **Unit and HTTP** (`src/**/*.spec.ts`, `npm test`): configuration, request IDs, logging, error format, security headers, CORS, proxy trust, health with an unreachable database, and the OpenAPI contract. Tests build the app with `createTestApp`, which uses the same setup as `main.ts`.
 - **Integration** (`test/**/*.int-spec.ts`, `npm run test:integration`) against a real PostgreSQL 18 test database. The global setup refuses to run unless both test URLs point at a database whose name ends in `_test`, empties it, and applies the committed migrations with `prisma migrate deploy`. Suites:
   - `health`, `database-roles`: readiness and role privileges.
-  - `schema/migration`: one migration applied completely, a second deploy is a no-op, no drift, every custom index, CHECK, trigger and function present, the app role has exactly row access to every table.
+  - `schema/migration` checks both migrations, a second deploy, schema drift, custom constraints and the runtime role's table privileges.
   - `schema/test-versions`, `schema/attempts`: published-version immutability (including TRUNCATE and cascades), sections and section timers, guest retakes, one in-progress attempt, guest-attempt claims.
   - `schema/decisions`, `schema/corrections`: write-once payment and subscription decisions, resubmission history, append-only decision corrections, revoking a wrongly approved subscription while preserving the access window, period immutability, the deferred revocation-needs-correction check at real `COMMIT`.
   - `schema/audit-and-bookkeeping`: append-only audit logs (app role and owner role), and `_prisma_migrations` closed to the app role.

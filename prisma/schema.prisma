@@ -397,6 +397,16 @@ model User {
   deletionRequestedAt DateTime?  @map("deletion_requested_at") @db.Timestamptz(6)
   deactivatedAt       DateTime?  @map("deactivated_at") @db.Timestamptz(6)
 
+  passkeyRecoveryHash String?                 @map("passkey_recovery_hash") @db.Char(64)
+  passkey             AdminPasskey?
+  passkeyChallenges   AdminPasskeyChallenge[]
+  city                String?                 @db.VarChar(100)
+  targetExam          String?                 @map("target_exam") @db.VarChar(32)
+  targetYear          Int?                    @map("target_year")
+  termsVersion        String?                 @map("terms_version") @db.VarChar(64)
+  termsAcceptedAt     DateTime?               @map("terms_accepted_at") @db.Timestamptz(6)
+  permissionRevision  Int                     @default(0) @map("permission_revision")
+
   credential                   UserCredential?
   oauthAccounts                OAuthAccount[]
   authTokens                   AuthToken[]
@@ -484,18 +494,19 @@ model AuthToken {
   @@map("auth_tokens")
 }
 
-// Express-session's connect-pg-simple store owns its standard `session` table.
-// Its schema is created by the store adapter, not by Prisma Migrate.
+// One authoritative session row. Only the digest of the random cookie is persisted.
 model UserSession {
-  id         String    @id @default(uuid()) @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
-  sessionId  String    @unique @map("session_id") @db.VarChar(255)
-  ipHash     String?   @map("ip_hash") @db.VarChar(128)
-  userAgent  String?   @map("user_agent") @db.VarChar(512)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  tokenHash       String    @unique @map("token_hash") @db.Char(64)
+  administrative  Boolean   @default(false)
+  authenticatedAt DateTime  @default(now()) @map("authenticated_at") @db.Timestamptz(6)
+  ipHash          String?   @map("ip_hash") @db.VarChar(128)
+  userAgent       String?   @map("user_agent") @db.VarChar(512)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt      DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
 
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   authEvents AuthEvent[]
@@ -555,8 +566,9 @@ model Permission {
   description String?  @db.Text
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  roles RolePermission[]
-  users UserPermission[]
+  roles       RolePermission[]
+  users       UserPermission[]
+  invitations InvitationPermission[]
 
   @@map("permissions")
 }
@@ -618,12 +630,69 @@ model AdminInvitation {
   revokedAt       DateTime?        @map("revoked_at") @db.Timestamptz(6)
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  inviter  User  @relation("InvitationInviter", fields: [invitedById], references: [id], onDelete: Restrict)
-  acceptor User? @relation("InvitationAcceptor", fields: [acceptedById], references: [id], onDelete: SetNull)
+  permissions InvitationPermission[]
+  inviter     User                   @relation("InvitationInviter", fields: [invitedById], references: [id], onDelete: Restrict)
+  acceptor    User?                  @relation("InvitationAcceptor", fields: [acceptedById], references: [id], onDelete: SetNull)
 
   @@index([normalizedEmail, status])
   @@index([status, expiresAt])
   @@map("admin_invitations")
+}
+
+model InvitationPermission {
+  invitationId String          @map("invitation_id") @db.Uuid
+  permissionId String          @map("permission_id") @db.Uuid
+  invitation   AdminInvitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  permission   Permission      @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@id([invitationId, permissionId])
+  @@map("invitation_permissions")
+}
+
+model AdminPasskey {
+  userId       String @id @map("user_id") @db.Uuid
+  credentialId String @unique @map("credential_id") @db.Text
+  publicKey    Bytes  @map("public_key")
+  counter      BigInt
+  user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("admin_passkeys")
+}
+
+model AdminPasskeyChallenge {
+  ticketHash String   @id @map("ticket_hash") @db.Char(64)
+  userId     String   @map("user_id") @db.Uuid
+  challenge  String
+  enrollment Boolean
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(6)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("admin_passkey_challenges")
+}
+
+model AuthRateBucket {
+  key       String   @id @db.Char(64)
+  hits      Int
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@map("auth_rate_buckets")
+}
+
+model OidcTransaction {
+  stateHash     String   @id @map("state_hash") @db.Char(64)
+  browserHash   String   @map("browser_hash") @db.Char(64)
+  verifier      String   @db.VarChar(128)
+  nonce         String   @db.VarChar(128)
+  intent        String   @db.VarChar(16)
+  termsVersion  String?  @map("terms_version") @db.VarChar(64)
+  linkSessionId String?  @map("link_session_id") @db.Uuid
+  expiresAt     DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@map("oidc_transactions")
 }
 
 // -----------------------------------------------------------------------------

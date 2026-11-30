@@ -139,8 +139,13 @@ describe("Prisma migration bookkeeping (_prisma_migrations)", () => {
 
   it("the migrator still reads it and runs the migration workflow", async () => {
     await inRollback(async (db) => {
-      const { rows } = await db.query("SELECT migration_name FROM _prisma_migrations");
-      expect(rows).toEqual([{ migration_name: "20261125070533_init" }]);
+      const { rows } = await db.query(
+        "SELECT migration_name FROM _prisma_migrations ORDER BY migration_name",
+      );
+      expect(rows).toEqual([
+        { migration_name: "20261125070533_init" },
+        { migration_name: "20261130000000_auth_identity" },
+      ]);
     }, true);
     expect(runPrisma(["migrate", "status"], TEST_DATABASE_MIGRATION_URL)).toContain(
       "Database schema is up to date",

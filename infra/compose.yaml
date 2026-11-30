@@ -75,6 +75,13 @@ services:
       # The least-privilege runtime role (§13.1).
       DATABASE_URL: postgresql://studyverse_app:${STUDYVERSE_APP_PASSWORD}@postgres:5432/studyverse
       TRUST_PROXY: "false"
+      AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:-}
+      AUTH_AUDIT_KEY: ${AUTH_AUDIT_KEY:-}
+      AUTH_SMTP_URL: ${AUTH_SMTP_URL:-}
+      AUTH_MAIL_FROM: ${AUTH_MAIL_FROM:-}
+      AUTH_TERMS_VERSION: ${AUTH_TERMS_VERSION:-}
+      AUTH_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:-}
+      AUTH_GOOGLE_SECRET: ${AUTH_GOOGLE_SECRET:-}
     ports:
       - "127.0.0.1:${API_HOST_PORT:-3001}:3001"
     depends_on:

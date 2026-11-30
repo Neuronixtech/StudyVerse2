@@ -1,4 +1,6 @@
 "use client";
+import { integratedIdentity } from "@/lib/identity-client";
+import { StaffManagement } from "@/features/auth/staff-management";
 
 import Link from "next/link";
 import { useState } from "react";
@@ -407,7 +409,7 @@ export function BookstoreSettingsPage() {
     <div className="space-y-6">
       <PageHeader title="Store settings" description="Owner-only bookstore configuration." />
       <SettingsForm key={JSON.stringify(state.bookstore)} settings={state.bookstore} adminId={admin.id} />
-      <PermissionsMatrix />
+      {integratedIdentity ? <StaffManagement /> : <PermissionsMatrix />}
     </div>
   );
 }

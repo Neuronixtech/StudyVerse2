@@ -1,4 +1,9 @@
-import { BadRequestException, ValidationPipe, type ValidationError } from "@nestjs/common";
+import {
+  BadRequestException,
+  ValidationPipe,
+  type Type,
+  type ValidationError,
+} from "@nestjs/common";
 import type { FieldError } from "./problem-details.js";
 
 /** Thrown by the global ValidationPipe; rendered as 400 with field errors. */
@@ -23,8 +28,9 @@ export function toFieldErrors(errors: ValidationError[], parent = ""): FieldErro
  * Request validation for every DTO (§9.3): unknown fields are rejected, accepted
  * fields are transformed to their declared types, and failures become field errors.
  */
-export function createValidationPipe(): ValidationPipe {
+export function createValidationPipe(expectedType?: Type): ValidationPipe {
   return new ValidationPipe({
+    expectedType,
     whitelist: true,
     forbidNonWhitelisted: true,
     transform: true,

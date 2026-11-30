@@ -19,6 +19,7 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
         "(application/problem+json, schema ProblemDetailsSchema). Every response carries an " +
         "X-Request-Id header.",
     )
+    .addCookieAuth("__Host-studyverse_session", { type: "apiKey", in: "cookie" }, "browserSession")
     .setVersion("1")
     .build();
   return SwaggerModule.createDocument(app, info, {

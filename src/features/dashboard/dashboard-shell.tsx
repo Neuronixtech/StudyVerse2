@@ -1,4 +1,5 @@
 "use client";
+import { integratedIdentity, refreshIdentity } from "@/lib/identity-client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -24,12 +25,15 @@ const toneDot = { green: "bg-emerald-500", amber: "bg-amber-500", red: "bg-red-5
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { ready, learner, sub } = useSession();
+  const { ready, learner, sub, identityStatus } = useSession();
 
   // Layouts must always render `children` so Next can validate the page segment;
   // while the session loads (or is missing) the page is kept hidden.
   const hiddenChildren = <div hidden>{children}</div>;
 
+  if (integratedIdentity && identityStatus === "error") {
+    return <button onClick={() => void refreshIdentity()}>Account service unavailable. Retry</button>;
+  }
   if (!ready) {
     return (
       <div className="container-page grid grid-cols-1 gap-8 py-10 lg:grid-cols-[250px_1fr]">
@@ -60,7 +64,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               Create account
             </ButtonLink>
           </div>
-          <p className="mt-5 text-xs text-slate-400">Tip: use the Prototype button (bottom-left) to switch demo personas.</p>
+          {!integratedIdentity && <p className="mt-5 text-xs text-slate-400">Tip: use the Prototype button (bottom-left) to switch demo personas.</p>}
         </div>
       </div>
     );

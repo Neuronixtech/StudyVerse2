@@ -29,8 +29,8 @@ describe("route table", () => {
   const routes = routeTable();
   const urls = routes.map((r) => r.url);
 
-  it("serves the expected 54 routes", () => {
-    expect(routes).toHaveLength(54);
+  it("serves the expected 56 routes", () => {
+    expect(routes).toHaveLength(56);
   });
 
   it("has no two files resolving to the same URL", () => {

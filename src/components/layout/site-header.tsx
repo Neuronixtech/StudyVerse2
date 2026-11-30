@@ -1,4 +1,5 @@
 "use client";
+import { integratedIdentity, signOut } from "@/lib/identity-client";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -49,6 +50,12 @@ export function SiteHeader() {
   const status = subscriptionLabel(sub);
 
   function logout() {
+    if (integratedIdentity) {
+      void signOut()
+        .then(() => router.push("/"))
+        .catch(() => toast({ title: "Could not sign out. Please retry.", tone: "error" }));
+      return;
+    }
     logoutLearner();
     toast({ title: "Signed out", description: "You've been signed out of the prototype session.", simulated: true });
     router.push("/");

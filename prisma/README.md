@@ -137,12 +137,9 @@ That is inherent to PostgreSQL, so those credentials are operational secrets: th
 
 ### Session storage (Milestone 2)
 
-`UserSession` is the application's session inventory and audit record. Sign-in sessions for `express-session` live in the store table that `connect-pg-simple` uses (`sid`, `sess`, `expire`). That table is created by a Prisma migration in Milestone 2, not by the store:
+The incremental migration `20261130000000_auth_identity` makes `user_sessions` the authoritative session store. A browser holds a random 256-bit HttpOnly cookie. The API looks up its SHA-256 digest and checks the account status, role, revocation timestamp and expiry on each authenticated request. The migration revokes pre-existing sessions and hashes their old identifiers. Role and permission changes revoke affected sessions in the same transaction.
 
-- A `Session` model (`@@map("session")`, `sid` VARCHAR primary key, `sess` JSON, `expire` TIMESTAMPTZ(6), index `IDX_session_expire`) is added with the authentication milestone, together with its migration.
-- The store runs with `createTableIfMissing: false`. The API's `studyverse_app` role has no CREATE right on the schema, so the store couldn't create an unmanaged table anyway.
-
-Why: on PostgreSQL 18.7, a `session` table created by the store's own `table.sql` makes Prisma report `DROP TABLE "session"` when diffing the database against the schema. `migrate dev` would treat that as drift. With the model and migration in place, the diff is empty. `connect-pg-simple` 10.0.0 ran set, get, touch, prune and destroy against the migration-owned table (`expire` as `timestamptz`; the store's queries use `to_timestamp()`) as a role with row access only. Session IDs stay out of logs; revocation deletes the store row and sets `user_sessions.revokedAt` in one transaction.
+The migration also seeds system roles and permission keys and adds the records for administrative passkeys, one-time challenges, invitation grants, rate limits and OIDC transactions. The full migration sequence is exercised against disposable PostgreSQL in CI.
 
 ### Account deletion and foreign keys
 
@@ -160,12 +157,13 @@ An accidental hard delete of a user with history therefore fails instead of eras
 
 **What the database guarantees today:** deactivation changes only the user row. Attempts, payments, subscription requests and periods, orders, audit logs, sessions and tokens all remain. Hard deletion is refused wherever the `RESTRICT` policy applies (verified in `apps/api/test/schema/deactivation.int-spec.ts`).
 
-**Deferred to Milestone 2 (authentication), required there:**
+**Identity service behaviour**
+
 - Sign-in (password and Google) succeeds only for `ACTIVE` users. `SUSPENDED`, `PENDING_DELETION` and `DEACTIVATED` are refused with the same generic response as wrong credentials (architecture §8.2).
-- Deactivating or suspending an account runs in one transaction that sets `user_sessions.revokedAt` for every open session, deletes the matching rows from the session-store table, and marks every unconsumed `auth_tokens` row consumed. Each session-authenticated request rechecks that the user is `ACTIVE`, so a session that escaped revocation still fails.
+- Deactivating or suspending an account runs in one transaction that sets `user_sessions.revokedAt` for every open session and marks every unconsumed `auth_tokens` row consumed. Each session-authenticated request rechecks that the user is `ACTIVE`, so a session that escaped revocation still fails.
 - Redeeming an email-verification or password-reset token checks the user's status as well as expiry and `consumedAt`.
 - An `auth_events` row (`ACCOUNT_SUSPENDED`, `ALL_SESSIONS_REVOKED`) and an `audit_logs` row record who deactivated the account.
-- Integration tests in that milestone cover each item above.
+- HTTP and PostgreSQL integration coverage is in `apps/api/test/identity.int-spec.ts`.
 
 ### Guest cart merge
 
@@ -215,7 +213,7 @@ Table inventory in architecture §7.3 compared with this schema, as reviewed and
 | Architecture | Here | How the functionality is kept |
 |---|---|---|
 | `email_verification_tokens`, `password_reset_tokens` | `auth_tokens` with `purpose` | Hashed (`tokenHash` unique), single-use (`consumedAt`), expiring (`expiresAt`) per purpose |
-| `sessions` | `user_sessions` (+ the store's `session` table, Milestone 2) | Inventory and revocation in `user_sessions`; session data in the store table |
+| `sessions` | `user_sessions`  | Session digest, timestamps, administrative scope and revocation |
 | `attempt_answers` | `attempt_question_states.answer` | One row per (attempt, question), unique, so duplicate answer writes are impossible (§7.4) |
 | `payment_decisions` | decision columns on `payment_submissions` | One row per submission, so resubmissions keep earlier decisions. Decision is write-once (trigger), reviewer and time required (CHECK), reviewer `RESTRICT`, rows never deleted. Corrections are separate append-only `decision_corrections` rows. The order timeline (`order_events`) and append-only `audit_logs` record the action too |
 | `question_options` | `question_bank_options` | Same content (options with correct flags and order), named after the question bank |
@@ -237,7 +235,7 @@ Table inventory in architecture §7.3 compared with this schema, as reviewed and
 | `test_version_sections.subjectNameSnapshot` | The subject's name at publication, so published tests keep their labels |
 | `tests.kind` (`TestKind`) | Catalog classification: full, sectional, chapter or practice test (prototype). Metadata only; sections and timing stay on versions |
 
-**Deferred** (not in the initial migration): `email_delivery_attempts` (with notifications), `media_assets` (the architecture says "if useful"), MFA factors (deferred decision 2), the session store table (Milestone 2).
+**Deferred** (not in the initial migration): `email_delivery_attempts` (with notifications), `media_assets` (the architecture says "if useful").
 
 ### Money and BigInt
 
@@ -254,8 +252,6 @@ Published test versions and submitted exam attempts are immutable historical rec
 ### Intentionally deferred
 
 - Complete notification/email delivery attempt history (`email_delivery_attempts`).
-- MFA factors/recovery codes and WebAuthn credentials.
-- The `express-session` store table (Milestone 2, see above).
 - Fine-grained tax/invoice accounting for the bookstore.
 - Detailed analytics/event warehouse.
 - Optional scheduled exam windows and advanced anti-cheat telemetry.
@@ -268,7 +264,7 @@ These can be added when their workflows are agreed, rather than bloating the fir
 - Run Prisma format and validate using the pinned CLI.
 - Apply the initial migration to a disposable PostgreSQL 18 database.
 - Inspect migration SQL for destructive or unexpected statements.
-- Add and test default Owner/Staff/Learner roles and permissions through a seed script.
+- Verify the system roles and permission keys seeded by the identity migration.
 - Test all check constraints and partial indexes.
 - Test concurrent inventory reservations and attempt submissions.
 - Configure database backups and prove a restore before taking real learner data.

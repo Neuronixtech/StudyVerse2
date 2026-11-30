@@ -2,7 +2,7 @@
 
 A clickable UI prototype of StudyVerse, the subscription learning platform for JEE Main, JEE Advanced and MHT-CET aspirants described in [PLAN.md](PLAN.md). It's built with Next.js 16 (App Router, Cache Components) and Tailwind CSS v4.
 
-> **Everything is mock data.** There is no database, no auth provider, no payments and no video streaming. Sign-in, payment requests, approvals and uploads are simulated, and state is saved only in your browser's `localStorage`.
+The default frontend runs the seeded browser prototype. To use PostgreSQL-backed identity, configure the API and supply `STUDYVERSE_API_ORIGIN=http://127.0.0.1:3001` when starting or building Next.js. Learner accounts, staff administration and sessions then use the same-origin API. Payments, courses, bookstore operations and subscriptions continue to use prototype data. [API setup](apps/api/README.md#authentication)
 
 ## Run it
 
@@ -23,7 +23,7 @@ npm run verify       # lint, type-check, unit/component and Chromium E2E
 npm run traceability # rebuild the case-by-case matrix from reports/ (see design/docs)
 ```
 
-Every test runs at a fixed instant (20 Nov 2026, 10:00 IST) against the seeded mock data, so results don't depend on the machine or the date. The plan is in [design/docs/FRONTEND_TEST_PLAN.md](design/docs/FRONTEND_TEST_PLAN.md), and the case-by-case coverage is in [design/docs/TEST_TRACEABILITY.md](design/docs/TEST_TRACEABILITY.md). Shared fixtures and helpers live in `src/test/`, and Playwright specs in `e2e/`.
+The prototype browser journeys run at a fixed instant (20 Nov 2026, 10:00 IST) against the seeded mock data, so results don't depend on the machine or the date. The plan is in [design/docs/FRONTEND_TEST_PLAN.md](design/docs/FRONTEND_TEST_PLAN.md), and the case-by-case coverage is in [design/docs/TEST_TRACEABILITY.md](design/docs/TEST_TRACEABILITY.md). Shared fixtures and helpers live in `src/test/`, and Playwright specs in `e2e/`.
 
 ## Exploring the prototype
 

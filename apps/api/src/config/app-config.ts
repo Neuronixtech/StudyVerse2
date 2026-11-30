@@ -1,6 +1,7 @@
 // class-transformer's decorators use reflect-metadata, and this module runs before
 // Nest (which would otherwise load the polyfill) starts.
 import "reflect-metadata";
+import { readAuthConfig, type AuthConfig } from "../identity/auth-config.js";
 import { plainToInstance, Transform, Type } from "class-transformer";
 import {
   IsBoolean,
@@ -28,6 +29,7 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
 /** Validated, typed settings for the API process. Built once at startup. */
 export interface AppConfig {
   nodeEnv: NodeEnv;
+  auth?: AuthConfig;
   http: {
     host: string;
     port: number;
@@ -177,7 +179,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
         ? false
         : Number(vars.TRUST_PROXY);
 
+  const auth = readAuthConfig(env);
   return {
+    ...(auth ? { auth } : {}),
     nodeEnv: vars.NODE_ENV,
     http: {
       host: vars.HOST,
