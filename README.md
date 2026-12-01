@@ -17,7 +17,7 @@ docker compose up -d --build
 docker compose ps -a
 ```
 
-Open **http://localhost:8080**. Register a learner and open the verification message in Mailpit at **http://localhost:8025**. Inspect database entries in Adminer at **http://localhost:8081** (server: `postgres`, user: `postgres`, database: `studyverse`, password: `POSTGRES_PASSWORD`). The first startup creates the local database and applies the two committed migrations. The migration service should exit with code 0. Caddy, frontend, backend, PostgreSQL, Mailpit and Adminer should report healthy. Use `docker compose logs migrate` if startup stops at migration.
+Open **http://localhost:8080**. Register a learner and open the verification message in Mailpit at **http://localhost:8025**. Inspect database entries in Adminer at **http://localhost:8081** (server: `postgres`, user: `postgres`, database: `studyverse`, password: `POSTGRES_PASSWORD`). The first startup creates the local database and applies the two committed migrations. The migration service should exit with code 0. Caddy, frontend, backend, PostgreSQL and Mailpit should report healthy. Adminer should report running and serve its login page on port `ADMINER_PORT` (default `8081`). Use `docker compose logs migrate` if startup stops at migration.
 
 Root Compose binds its browser ports to loopback. `WEB_PORT` selects the public origin used for links, Google callbacks and passkeys. Keep it stable after enrolling passkeys. The named volume belongs to the `studyverse-local` project. `docker compose down` stops the stack and retains its database. This configuration uses local development HTTP and SMTP. A deployed API requires a public HTTPS origin and a production SMTPS relay.
 
