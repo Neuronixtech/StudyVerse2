@@ -61,3 +61,5 @@ next-env.d.ts
 /frontend/blob-report/
 /frontend/playwright/.cache/
 /frontend/reports/
+
+/tests/integration/test-results/

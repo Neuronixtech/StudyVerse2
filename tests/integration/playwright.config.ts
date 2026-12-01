@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
 
 function localOrigin(name: string) {
@@ -15,7 +16,8 @@ if (!["localhost", "127.0.0.1"].includes(database.hostname) || !database.pathnam
   throw new Error("Use a disposable local PostgreSQL test database.");
 
 export default defineConfig({
-  testDir: "./identity-e2e",
+  testDir: ".",
+  testMatch: "**/*.spec.ts",
   workers: 1,
   retries: 0,
   reporter: "list",
@@ -23,11 +25,13 @@ export default defineConfig({
   use: { browserName: "chromium", baseURL: web.origin },
   webServer: [
     {
-      command: "node ../backend/dist/main.js",
+      cwd: fileURLToPath(new URL("../../backend/", import.meta.url)),
+      command: "node dist/main.js",
       url: api.origin + "/api/v1/health/ready",
       env: { NODE_ENV: "development", HOST: api.hostname, PORT: api.port, LOG_LEVEL: "warn" },
     },
     {
+      cwd: fileURLToPath(new URL("../../frontend/", import.meta.url)),
       command: "npm run build && npx next start --hostname " + web.hostname + " --port " + web.port,
       url: web.origin,
       timeout: 240_000,
