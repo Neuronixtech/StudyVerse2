@@ -1,9 +1,5 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# StudyVerse repository
 
-## This is NOT the Next.js you know
+Run application commands from `frontend/` or `backend/`. The cross-application runner is an independent package in `tests/integration/`. For frontend changes, follow the [Next.js project instructions](frontend/AGENTS.md).
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
+Use the root Compose file for local development. Run database integration tests only on a disposable instance. Preserve migration SQL and migration directory names when changing repository paths.

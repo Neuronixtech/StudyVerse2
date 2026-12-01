@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Exercise a running, fresh local CI stack. Never provision an Owner on a developer DB.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+: "${COMPOSE_PROJECT_NAME:?select the isolated test project}"
+dc=(docker compose)
+database="$("${dc[@]}" exec -T backend node -p 'new URL(process.env.DATABASE_URL).pathname')"
+[[ "$database" == /studyverse_test ]]
+web="http://$("${dc[@]}" port caddy 8080)"
+curl -fsS "$web/api/v1/health/live" >/dev/null
+curl -fsS "$web/api/v1/health/ready" >/dev/null
+curl -fsS "$web/file.svg" >/dev/null
+
+sql() { "${dc[@]}" exec -T postgres psql -X -U postgres -d studyverse_test -Atqc "$1"; }
+migrate="$("${dc[@]}" ps -aq migrate)"
+[[ "$(docker inspect -f '{{.State.ExitCode}}' "$migrate")" == 0 ]]
+[[ "$(sql "SELECT string_agg(migration_name, ',' ORDER BY migration_name) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")" == "20261125070533_init,20261130000000_auth_identity" ]]
+for service in frontend backend; do
+  id="$("${dc[@]}" ps -q "$service")"
+  [[ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" == healthy ]]
+  [[ "$(docker inspect -f '{{.Config.User}}' "$id")" == node ]]
+  image="$(docker inspect -f '{{.Image}}' "$id")"
+  [[ -z "$(docker run --rm --network none --entrypoint sh "$image" -c 'find / -xdev -name node_modules -prune -o -name ".env*" -print 2>/dev/null; true')" ]]
+  if docker image inspect -f '{{json .Config.Env}}' "$image" | grep -Eq 'DATABASE_URL|PASSWORD|AUTH_AUDIT_KEY|AUTH_GOOGLE_SECRET'; then
+    echo "Credential setting in $service image" >&2
+    exit 1
+  fi
+done
+"${dc[@]}" exec -T backend node --input-type=module -e 'import argon2 from "argon2"; import fs from "node:fs"; if(fs.existsSync("/app/node_modules/prisma") || !(await argon2.verify(await argon2.hash("fixture"),"fixture"))) process.exit(1)'
+
+umask 077
+work="$(mktemp -d)"
+export TEST_OWNER_SETUP_FILE="$work/enrollment"
+export TEST_OWNER_EMAIL=compose-owner@example.test
+TEST_OWNER_PASSWORD="$(openssl rand -hex 24)"
+export TEST_OWNER_PASSWORD
+enrollment="/tmp/enrollment-$(openssl rand -hex 12)"
+trap 'rm -f "$TEST_OWNER_SETUP_FILE"; rmdir "$work"' EXIT
+printf '%s\n' "$TEST_OWNER_PASSWORD" | "${dc[@]}" exec -T backend node dist/identity/bootstrap-owner.js --email "$TEST_OWNER_EMAIL" --name Owner --enrollment-file "$enrollment"
+"${dc[@]}" exec -T backend cat "$enrollment" >"$TEST_OWNER_SETUP_FILE"
+"${dc[@]}" exec -T backend rm "$enrollment"
+npm --prefix tests/integration run test:compose
+before="$(sql 'SELECT count(*) FROM users')"
+[[ "$before" -ge 2 ]]
+backend="$("${dc[@]}" ps -q backend)"
+"${dc[@]}" stop --timeout 15 backend
+[[ "$(docker inspect -f '{{.State.ExitCode}}' "$backend")" == 0 ]]
+"${dc[@]}" restart postgres
+"${dc[@]}" up -d --wait --wait-timeout 180
+[[ "$(sql 'SELECT count(*) FROM users')" == "$before" ]]
+curl -fsS "$web/api/v1/health/ready" >/dev/null
+echo "Compose routing, identity, migration, restart persistence and graceful shutdown passed."
