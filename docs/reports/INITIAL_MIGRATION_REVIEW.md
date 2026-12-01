@@ -1,5 +1,7 @@
 # StudyVerse — Initial Migration Review
 
+This historical review records the paths and commands used at verification time. Current operations are documented in the [backend runbook](../runbooks/backend.md) and [database model](../architecture/database.md).
+
 **Migration:** `prisma/migrations/20261125070533_init/migration.sql`
 **Status:** generated and tested on PostgreSQL 18.7, in the official container. **Not applied** to staging, production or any persistent database. Awaiting approval.
 **Branch:** `feature/backend-foundation`

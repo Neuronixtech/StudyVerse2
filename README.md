@@ -1,67 +1,43 @@
-# StudyVerse — UI prototype
+# StudyVerse
 
-A clickable UI prototype of StudyVerse, the subscription learning platform for JEE Main, JEE Advanced and MHT-CET aspirants described in [PLAN.md](PLAN.md). It's built with Next.js 16 (App Router, Cache Components) and Tailwind CSS v4.
+StudyVerse provides a Next.js frontend, a NestJS API and PostgreSQL-backed learner and staff accounts. Courses, subscriptions and bookstore operations currently use prototype data.
 
-The default frontend runs the seeded browser prototype. To use PostgreSQL-backed identity, configure the API and supply `STUDYVERSE_API_ORIGIN=http://127.0.0.1:3001` when starting or building Next.js. Learner accounts, staff administration and sessions then use the same-origin API. Payments, courses, bookstore operations and subscriptions continue to use prototype data. [API setup](backend/README.md#authentication)
+## Run locally with Docker
 
-## Run it
+From a fresh clone, with Docker and the Compose plugin installed:
 
-```bash
-cd frontend
-npm ci
-npm run dev        # http://localhost:3000
-npm run build      # production build (validates every route)
-npm run lint
+```sh
+cp .env.example .env
 ```
 
-## Tests
+Fill the four empty values in `.env`. Use a separate random 64-character hex value for each. The template includes a Docker command that generates one value. Then start the application:
 
-```bash
-cd frontend
-npm test             # unit + component tests (Vitest + React Testing Library)
-npm run test:e2e     # builds the app and runs the Playwright journeys (Chromium)
-npm run test:e2e:all # Chromium + Firefox + WebKit (first: npx playwright install firefox webkit)
-npm run verify       # lint, type-check, unit/component and Chromium E2E
-npm run traceability # rebuild the case-by-case matrix from reports/ (see design/docs)
+```sh
+docker compose up -d --build
+docker compose ps -a
 ```
 
-The prototype browser journeys run at a fixed instant (20 Nov 2026, 10:00 IST) against the seeded mock data, so results don't depend on the machine or the date. The plan is in [design/docs/FRONTEND_TEST_PLAN.md](design/docs/FRONTEND_TEST_PLAN.md), and the case-by-case coverage is in [design/docs/TEST_TRACEABILITY.md](design/docs/TEST_TRACEABILITY.md). Shared fixtures and helpers live in `src/test/`, and Playwright specs in `e2e/`.
+Open **http://localhost:8080**. Register a learner and open the verification message in Mailpit at **http://localhost:8025**. The first startup creates the local database and applies the two committed migrations. The migration service should exit with code 0. Caddy, frontend, backend, PostgreSQL and Mailpit should report healthy. Use `docker compose logs migrate` if startup stops at migration.
 
-## Exploring the prototype
+Root Compose binds its browser ports to loopback. `WEB_PORT` selects the public origin used for links, Google callbacks and passkeys. Keep it stable after enrolling passkeys. The named volume belongs to the `studyverse-local` project. `docker compose down` stops the stack and retains its database. This configuration uses local development HTTP and SMTP. A deployed API requires a public HTTPS origin and a production SMTPS relay.
 
-Use the **Prototype** button in the bottom-left corner to:
+## Packages and commands
 
-- switch learner personas: Visitor, Aarav (no subscription), Diya (pending request), Rohan (active), Sneha (expired)
-- sign in to the admin console as the **Owner** (Vikram) or a **Staff admin** (Priya, who has limited permissions — e.g. she can dispatch books but not verify payments)
-- simulate slow-network skeletons and request errors on list views
-- reset all mock data
+| Directory | Responsibility | Commands from that directory |
+| --- | --- | --- |
+| `frontend/` | Next.js, UI fixtures, component and prototype E2E tests | `npm ci`, `npm run build`, `npm test`, `npm run test:e2e` |
+| `backend/` | NestJS, API contract, unit, HTTP and PostgreSQL tests | `npm ci`, `npm run build`, `npm test`, `npm run test:integration` |
+| `tests/integration/` | Cross-application Playwright journeys | `npm ci`, `npm run typecheck`, `npm test` with disposable test services |
+| `database/` | Prisma schema, immutable migrations and PostgreSQL role initialization | Use the pinned Prisma commands from `backend/` |
+| `infrastructure/` | Image definitions, Caddy and disposable stack verification | Build independently with `docker compose build frontend` or `docker compose build backend migrate` |
+| `scripts/` | Project-wide automation | `node scripts/traceability.mjs` from the repository root |
 
-Login pages also have one-click demo accounts. Any email that belongs to a mock learner signs in with any password of 6+ characters.
+The applications and the integration runner each own their lockfile. Local Docker startup needs only Git, Docker and configured values in `.env`. Source development uses Node 22.23.5.
 
-**Tip:** open the admin console in one tab and a learner view in another. Approving a request in the admin tab updates the learner tab live.
+## Documentation
 
-## Main routes
-
-| Area | Routes |
-| --- | --- |
-| Public | `/`, `/courses`, `/courses/[slug]`, `/tests`, `/tests/[testId]`, `/subscribe` |
-| Auth | `/login`, `/signup`, `/forgot-password`, `/reset-password` |
-| Learning | `/learn/[slug]/[lessonId]` (simulated player with resume and progress tracking) |
-| Exam (NTA-style) | `/exam/[testId]` (instructions), `/exam/[testId]/live`, `/results/[attemptId]`, `/results/[attemptId]/review` |
-| Learner | `/dashboard`, `/dashboard/courses`, `/dashboard/attempts`, `/dashboard/subscription`, `/dashboard/profile` |
-| Admin | `/admin/login`, `/admin`, `/admin/courses`, `/admin/tests`, `/admin/learners`, `/admin/requests`, `/admin/subscriptions`, `/admin/staff` (owner only), `/admin/settings` |
-| Bookstore | `/books`, `/books/catalog`, `/books/[slug]`, `/books/cart`, `/books/checkout`, `/books/orders/[orderId]/payment`, `/dashboard/orders`, `/dashboard/addresses` |
-| Bookstore admin | `/admin/bookstore` (overview), `/books`, `/orders`, `/dispatch`, `/returns`, `/reports`, `/settings` (owner only) — all under `/admin/bookstore` |
-
-## Code map
-
-- `src/app`: routes, grouped into `(site)`, `(auth)`, `(player)`, `(exam)` and `admin/(console)` layouts
-- `src/features`: one folder of client views per area (home, courses, player, exam, results, dashboard, admin…)
-- `src/components`: the design system (`ui/`), site chrome (`layout/`) and shared cards and visuals
-- `src/lib/mock`: seed data (courses, a 36-question bank, tests, learners, requests, attempts)
-- `src/lib/store.ts`: the prototype store (`useSyncExternalStore`, localStorage, cross-tab sync) and every simulated action
-- `src/lib/exam.ts`: scoring (single, multi with partial marking, numerical with tolerance), palette states and attempt snapshots
-- `src/lib/access.ts`: subscription status (renewals extend expiry), lesson and test access rules, admin permissions
-- `src/lib/bookstore.ts` / `bookstore-store.ts`: bookstore rules (24-hour stock reservation, totals and shipping, return window, permissions) and every simulated order, payment, dispatch, return and refund action — see [BOOKSTORE_SPEC.md](BOOKSTORE_SPEC.md)
-
-Design tokens (the teal palette inspired by `design/webiste-design.jpg`) live in `src/app/globals.css`.
+- [Backend setup and first owner](docs/runbooks/backend.md#first-owner)
+- [Frontend development and prototype routes](docs/runbooks/frontend.md)
+- [Backend architecture](docs/architecture/Backend_architecture.md) and [database model](docs/architecture/database.md)
+- [Product requirements](docs/requirements/PLAN.md) and [bookstore specification](docs/requirements/BOOKSTORE_SPEC.md)
+- [Frontend test plan](docs/testing/FRONTEND_TEST_PLAN.md), [traceability](docs/testing/TEST_TRACEABILITY.md) and [initial migration review](docs/reports/INITIAL_MIGRATION_REVIEW.md)

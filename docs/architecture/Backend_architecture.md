@@ -240,44 +240,12 @@ Do not split every product feature into a separate service. The domains have tra
 
 ## 5. Repository and runtime layout
 
-Recommended monorepo layout:
-
-```text
-studyverse/
-├── apps/
-│   ├── web/                       # Existing Next.js frontend
-│   ├── api/                       # NestJS HTTP application
-│   ├── worker/                    # Background worker process
-│   └── scripts/                   # Admin/maintenance scripts
-├── packages/
-│   ├── api-contracts/             # Shared generated API types, if needed
-│   ├── config/                    # Shared lint/TypeScript configuration
-│   └── observability/             # Shared logging/trace helpers
-├── prisma/
-│   ├── schema.prisma
-│   ├── migrations/
-│   └── seed/
-├── infra/
-│   ├── compose.yaml
-│   ├── compose.production.yaml
-│   ├── Caddyfile
-│   ├── postgres/
-│   └── backup/
-├── docs/
-│   ├── Backend_architecture.md
-│   └── STUDYVERSE_VIDEO_PIPELINE_SPEC.md
-├── .github/workflows/
-├── .env.example
-├── package.json
-└── README.md
-```
-
-The precise workspace tool (npm workspaces, pnpm, or another Node workspace manager) can be selected during repository setup. Do not create separate repositories for API and worker yet.
+The current repository uses independent npm packages in `frontend/`, `backend/` and `tests/integration/`. The API owns the generated Prisma client. The schema and migration history live in `database/prisma/` and PostgreSQL initialization lives in `database/init/`. Root `compose.yaml` starts the local stack using `infrastructure/docker/` and `infrastructure/caddy/`. The worker described below is a future component.
 
 ### NestJS API module structure
 
 ```text
-apps/api/src/
+backend/src/
 ├── main.ts
 ├── app.module.ts
 ├── config/
@@ -422,7 +390,7 @@ Do not introduce multiple PostgreSQL schemas solely to imitate microservices. Th
 
 Use Prisma 7 stable with the PostgreSQL driver adapter.
 
-- Use `prisma/schema.prisma` as the model contract.
+- Use `database/prisma/schema.prisma` as the model contract.
 - Configure Prisma CLI using `prisma.config.ts`.
 - Use `@prisma/adapter-pg` for direct PostgreSQL connections.
 - Use ESM (`"type": "module"`).

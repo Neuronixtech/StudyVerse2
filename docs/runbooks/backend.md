@@ -1,33 +1,32 @@
 # StudyVerse API
 
-The NestJS backend for StudyVerse: a modular monolith on PostgreSQL 18 with Prisma 7, as described in [`design/docs/Backend_architecture.md`](../design/docs/Backend_architecture.md). The data model and migration policy are in [`prisma/README.md`](../database/prisma/README.md).
+The NestJS backend for StudyVerse: a modular monolith on PostgreSQL 18 with Prisma 7, as described in [the backend architecture](../architecture/Backend_architecture.md). The data model and migration policy are in [the database model](../architecture/database.md).
 
 The API provides health, identity and staff administration. Apply the foundation migration followed by the incremental identity migration to a local development database before enabling sign-in.
 
 ## Requirements
 
-- Node.js **22.23.5**, pinned in [`.nvmrc`](.nvmrc) (`nvm use` in `backend`). Any 22.x from 22.22.3 works (`engines`; `@nestjs/schematics` needs 22.22.3). CI (`setup-node` reads `.nvmrc`) and the container image (`ARG NODE_VERSION` in the Dockerfile) use the same version; `src/runtime-versions.spec.ts` fails if they drift apart
-- PostgreSQL 18: the Docker Compose service in [`infra/`](../infra/compose.yaml), or any PostgreSQL 18 with the same roles
+- Node.js **22.23.5**, pinned in [`.nvmrc`](../../backend/.nvmrc) (`nvm use` in `backend`). Any 22.x from 22.22.3 works (`engines`; `@nestjs/schematics` needs 22.22.3). CI (`setup-node` reads `.nvmrc`) and the container image (`ARG NODE_VERSION` in the Dockerfile) use the same version; `src/runtime-versions.spec.ts` fails if they drift apart
+- PostgreSQL 18: the Docker Compose service in [root Compose](../../compose.yaml), or any PostgreSQL 18 with the same roles
 
 ## Local setup
 
-```bash
-# 1. PostgreSQL 18.7 on 127.0.0.1:5432, with the studyverse roles and databases
-cp infra/.env.example infra/.env          # set the three passwords
-docker compose -f infra/compose.yaml up -d
+For the complete Docker stack, follow the [repository quickstart](../../README.md#run-locally-with-docker). For direct host development, use a local PostgreSQL 18 instance initialized with [the role script](../../database/init/01-roles-and-databases.sh). The default Compose database is private to the containers.
 
-# 2. The API
+```bash
 cd backend
-cp .env.example .env                       # use the role passwords from infra/.env
-npm ci                                     # also generates the Prisma client
-npm run start:dev                          # http://127.0.0.1:3001/api/v1/health/ready
+cp .env.example .env
+# Configure host-reachable development URLs and identity settings in backend/.env.
+npm ci
+npm run db:migrate:deploy
+npm run start:dev
 ```
 
-`.env` is git-ignored. Real environment variables override it. Deployments set variables directly and have no `.env` file.
+The host API and Prisma CLI load `backend/.env`. Root `.env` is for Compose. Both are git-ignored.
 
 ## Authentication
 
-Set the five identity settings in [the API environment example](.env.example). Use the frontend origin for `AUTH_PUBLIC_ORIGIN`, including its port. The production API requires HTTPS and an SMTPS relay. For local development, run a mail sink such as Mailpit and point the API at its SMTP port. The API sends verification, reset and invitation links from its PostgreSQL outbox. Links are issued at dispatch and single-use proofs are stored as digests.
+Set the five identity settings in [the API environment example](../../backend/.env.example). Use the frontend origin for `AUTH_PUBLIC_ORIGIN`, including its port. The production API requires HTTPS and an SMTPS relay. For local development, run a mail sink such as Mailpit and point the API at its SMTP port. The API sends verification, reset and invitation links from its PostgreSQL outbox. Links are issued at dispatch and single-use proofs are stored as digests.
 
 Run `npm run db:migrate:deploy` in `backend` with a local migrator URL, then start the API with its runtime database role. In `frontend/`, start Next.js with `STUDYVERSE_API_ORIGIN=http://127.0.0.1:3001 npm run dev`. The same variable must be set at build time for a production frontend.
 
@@ -36,6 +35,15 @@ For Google, configure both client credentials and register the exact callback `<
 Learners choose a 15–128 character password after verifying their address. Sessions support multiple devices. Learner sessions expire after 24 hours idle or 14 days total. Administrative sessions expire after 30 minutes idle or 8 hours total. Sensitive actions require authentication within the past 10 minutes. Password resets revoke all sessions. A password change revokes the previous sessions and issues a replacement cookie to the device making the change.
 
 ### First Owner
+
+For Docker Compose, verify the owner's mailbox and supply the password on protected stdin. Set `OWNER_EMAIL` and `OWNER_NAME` and point `PASSWORD_FILE` at a private file outside the repository. Provision once on the intended local database.
+
+```sh
+docker compose exec -T backend node dist/identity/bootstrap-owner.js --email "$OWNER_EMAIL" --name "$OWNER_NAME" --enrollment-file /tmp/owner-enrollment < "$PASSWORD_FILE"
+(umask 077; set -C; docker compose exec -T backend cat /tmp/owner-enrollment > "$NEW_ENROLLMENT_FILE") && docker compose exec -T backend rm /tmp/owner-enrollment
+```
+
+Set `NEW_ENROLLMENT_FILE` to a new private path before running the commands. Transfer the code to the owner before recreating the backend container.
 
 Verify the intended owner's mailbox out of band. From `backend`, build the API, export `NODE_ENV` and the runtime `DATABASE_URL`, then run the following with a protected password file and a new enrollment file path outside the repository.
 
@@ -47,11 +55,11 @@ The command accepts a new identity once per database. At `/admin/login` the owne
 
 ### Browser integration tests
 
-`npm test` from `tests/integration/` builds the integrated frontend and starts Chromium and the compiled API. It requires a fresh local database ending in `_test`, both migrations, a newly bootstrapped owner, Mailpit, and the environment used in the [backend CI job](../.github/workflows/backend-tests.yml). Point `TEST_MAILPIT` at Mailpit's HTTP port and `AUTH_SMTP_URL` at its SMTP port. Set `TEST_OWNER_EMAIL`, `TEST_OWNER_PASSWORD` and `TEST_OWNER_SETUP_FILE` to the test owner's details. The WebAuthn test consumes the enrollment code.
+`npm test` from `tests/integration/` builds the integrated frontend and starts Chromium and the compiled API. It requires a fresh local database ending in `_test`, both migrations, a newly bootstrapped owner, Mailpit, and the environment used in the [backend CI job](../../.github/workflows/backend-tests.yml). Point `TEST_MAILPIT` at Mailpit's HTTP port and `AUTH_SMTP_URL` at its SMTP port. Set `TEST_OWNER_EMAIL`, `TEST_OWNER_PASSWORD` and `TEST_OWNER_SETUP_FILE` to the test owner's details. The WebAuthn test consumes the enrollment code.
 
 ## Container
 
-[`Dockerfile`](Dockerfile) builds from the repository root, because it needs `prisma/`:
+[`Dockerfile`](../../infrastructure/docker/backend.Dockerfile) builds from the repository root, because it needs `database/prisma/`:
 
 | Target     | Contents                                                                                                                           | Runs                                                            |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
@@ -60,7 +68,7 @@ The command accepts a new identity once per database. At `/admin/login` the owne
 
 No secrets or `.env` files are in the image (`Dockerfile.dockerignore`): configuration comes from environment variables at run time. `SIGTERM` (for example `docker stop`) closes the HTTP server and the database pool and exits 0 (`src/shutdown.ts`).
 
-`docker compose -f infra/compose.yaml --profile app up -d` runs PostgreSQL, the `migrate` job, then the API on `127.0.0.1:3001`. The API container is `read_only`, drops every Linux capability and sets `no-new-privileges`. The profile applies migrations to the local `studyverse` database. CI's `container` job runs the same stack and checks health, the user, the absence of env files and the shutdown exit code.
+Local Compose runs the compiled API in development mode for loopback HTTP and Mailpit. It keeps the runtime read-only, drops capabilities, waits for successful migrations and publishes the gateway on loopback. The standalone backend runtime image defaults to production mode. The frontend image serves the same-origin gateway configuration.
 
 ## Scripts
 
@@ -76,12 +84,12 @@ No secrets or `.env` files are in the image (`Dockerfile.dockerignore`): configu
 | `npm run openapi:update`          | Rewrite `openapi.v1.json` after a reviewed API change           |
 | `npm run prisma:generate`         | Regenerate the Prisma client                                    |
 | `npm run db:validate`             | `prisma validate` and `prisma format --check`                   |
-| `npm run db:migrate:*`            | Prisma Migrate; see the policy in `prisma/README.md`            |
+| `npm run db:migrate:*`            | Prisma Migrate; see the policy in `docs/architecture/database.md`            |
 | `npm run db:initial-migration`    | Verify the SHA-256 checksum of the frozen Milestone 1 migration |
 
 ## Configuration
 
-All settings come from environment variables, documented in [`.env.example`](.env.example). They are validated at startup. An invalid or missing variable stops the process with a list of every problem; the list names the variables and never prints their values.
+All settings come from environment variables, documented in [`.env.example`](../../backend/.env.example). They are validated at startup. An invalid or missing variable stops the process with a list of every problem; the list names the variables and never prints their values.
 
 | Variable                                           | Default                           | Notes                                                        |
 | -------------------------------------------------- | --------------------------------- | ------------------------------------------------------------ |
@@ -132,7 +140,7 @@ Health responses aren't cacheable and aren't written to the request log.
 
 ## API contract
 
-The OpenAPI 3 document is generated from the code and served at `/api/docs` (JSON at `/api/docs/openapi.json`) when `SWAGGER_ENABLED` is on. [`openapi.v1.json`](openapi.v1.json) is the committed contract. `npm test` fails when the code and the contract differ, so contract changes show up in review. After reviewing a change, run `npm run openapi:update` and commit the file.
+The OpenAPI 3 document is generated from the code and served at `/api/docs` (JSON at `/api/docs/openapi.json`) when `SWAGGER_ENABLED` is on. [`openapi.v1.json`](../../backend/openapi.v1.json) is the committed contract. `npm test` fails when the code and the contract differ, so contract changes show up in review. After reviewing a change, run `npm run openapi:update` and commit the file.
 
 ## Logging
 
@@ -153,7 +161,7 @@ One JSON line per request on stdout: `time`, `level`, `service`, `env`, the requ
 
   Rules are exercised as the app role (`studyverse_app`), mostly inside rolled-back transactions.
 
-- **CI**: [`.github/workflows/backend-tests.yml`](../.github/workflows/backend-tests.yml) runs everything on each pull request, against a `postgres:18.7` service with the same roles.
+- **CI**: [`.github/workflows/backend-tests.yml`](../../.github/workflows/backend-tests.yml) runs everything on each pull request, against a `postgres:18.7` service with the same roles.
 
 ## Layout
 

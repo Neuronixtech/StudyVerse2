@@ -2,7 +2,7 @@
   "name": "@studyverse/api",
   "version": "0.1.0",
   "private": true,
-  "description": "StudyVerse backend API (NestJS modular monolith). See design/docs/Backend_architecture.md.",
+  "description": "StudyVerse backend API (NestJS modular monolith). See docs/architecture/Backend_architecture.md.",
   "license": "UNLICENSED",
   "type": "module",
   "engines": {

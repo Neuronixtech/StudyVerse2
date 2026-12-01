@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Regenerates the case-by-case section of design/docs/TEST_TRACEABILITY.md from real results.
+ * Regenerates the case-by-case section of docs/testing/TEST_TRACEABILITY.md from real results.
  *
- *   node scripts/traceability.mjs [--vitest reports/vitest.json] [--e2e reports/playwright.json]
+ *   node scripts/traceability.mjs [--vitest frontend/reports/vitest.json] [--e2e frontend/reports/playwright.json]
  *
  * Inputs
- *   - design/docs/FRONTEND_TEST_PLAN.md   case IDs, titles, priority and planned layer
+ *   - docs/testing/FRONTEND_TEST_PLAN.md   case IDs, titles, priority and planned layer
  *   - Vitest JSON report                  unit + component results (vitest.config.mts writes it)
  *   - Playwright JSON report(s)           E2E results, one entry per browser project
  *
@@ -21,8 +21,8 @@ const frontend = fileURLToPath(new URL("../frontend/", import.meta.url));
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith("--") ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
 const VITEST = args.vitest ?? frontend + "reports/vitest.json";
 const E2E = (args.e2e ?? frontend + "reports/playwright.json").split(",");
-const PLAN = root + "design/docs/FRONTEND_TEST_PLAN.md";
-const DOC = root + "design/docs/TEST_TRACEABILITY.md";
+const PLAN = root + "docs/testing/FRONTEND_TEST_PLAN.md";
+const DOC = root + "docs/testing/TEST_TRACEABILITY.md";
 const START = "<!-- generated:start -->";
 const END = "<!-- generated:end -->";
 const ID_RE = /\b(PUB|AUTH|SUB|COURSE|VID|EXAM|ADMIN|BOOKADM|BOOK|RESP|A11Y|STATE)-\d{3}\b/g;

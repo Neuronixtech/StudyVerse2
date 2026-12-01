@@ -5,6 +5,8 @@
 
 This document records the frontend audit and the route inventory, maps every case in the plan to the exact automated tests that cover it, and lists defects found, fixes, and the work that is deferred.
 
+Run the frontend commands in this document from `frontend/`. Test paths are relative to that package.
+
 Sections 5–8 are **generated from the latest test reports** by `npm run traceability`. They show what actually ran and passed, not intended coverage. Re-run the suites and the script to refresh them; don't edit them by hand.
 
 ---

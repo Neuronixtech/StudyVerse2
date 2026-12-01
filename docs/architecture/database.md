@@ -6,9 +6,9 @@ The Prisma ORM 7 data model for StudyVerse. It started as the reviewed starter b
 
 | Path | Purpose |
 |---|---|
-| `prisma/schema.prisma` | Models, enums, relations and indexes |
-| `prisma/extra-constraints.sql` | Partial unique indexes and `CHECK` constraints that Prisma Schema Language can't express. Appended to the initial migration |
-| `prisma/migrations/` | Versioned migrations, committed to Git. `20261125070533_init` is the initial migration (generated and tested; awaiting approval before it is applied anywhere persistent) |
+| `database/prisma/schema.prisma` | Models, enums, relations and indexes |
+| `database/prisma/extra-constraints.sql` | Partial unique indexes and `CHECK` constraints that Prisma Schema Language can't express. Appended to the initial migration |
+| `database/prisma/migrations/` | Versioned migrations, committed to Git. `20261125070533_init` is the initial migration (generated and tested; awaiting approval before it is applied anywhere persistent) |
 | `backend/prisma.config.ts` | Prisma CLI configuration: schema and migration paths, database URLs |
 | `backend/.env.example` | Template for the git-ignored `backend/.env` |
 
@@ -54,7 +54,7 @@ npm run db:migrate:dev       # local development databases only
   - a script without dollar-quoted bodies is sent one statement at a time, each committed on its own, so a failing statement leaves the earlier ones applied;
   - a script with dollar-quoted bodies is sent as one message, which PostgreSQL runs as one implicit transaction.
 
-  Wrapped, a failure rolls back every statement either way. This was verified in a container with a deliberately broken copy of the initial migration (`design/docs/INITIAL_MIGRATION_REVIEW.md`, section 5). Statements that can't run in a transaction, for example `CREATE INDEX CONCURRENTLY`, go in a migration of their own, without the wrapper.
+  Wrapped, a failure rolls back every statement either way. This was verified in a container with a deliberately broken copy of the initial migration (`docs/reports/INITIAL_MIGRATION_REVIEW.md`, section 5). Statements that can't run in a transaction, for example `CREATE INDEX CONCURRENTLY`, go in a migration of their own, without the wrapper.
 - **When a wrapped migration fails**, `migrate deploy` exits 1, but its error is misleading:
   - It reports `current transaction is aborted, commands ignored until end of transaction block` instead of the cause, and leaves `_prisma_migrations.logs` empty. That's because Prisma's own bookkeeping update runs on the same connection, which the failed transaction has left aborted.
   - The cause is the `ERROR:` just before it in the PostgreSQL log. Alternatively, rerun the migration file with `psql -v ON_ERROR_STOP=1` against a disposable database.
