@@ -98,7 +98,7 @@ jobs:
       - run: npm run build
 
       - name: Install Chromium and frontend dependencies for the identity flows
-        working-directory: .
+        working-directory: frontend
         run: |
           npm ci
           npx playwright install --with-deps chromium
@@ -119,7 +119,7 @@ jobs:
           export AUTH_AUDIT_KEY="$(openssl rand -hex 32)" TEST_OWNER_PASSWORD="$(openssl rand -hex 24)"
           npm --prefix apps/api run db:migrate:deploy
           printf '%s\n' "$TEST_OWNER_PASSWORD" | NODE_ENV=development npm --prefix apps/api run auth:bootstrap-owner -- --email "$TEST_OWNER_EMAIL" --name Owner --enrollment-file "$TEST_OWNER_SETUP_FILE"
-          npm run test:e2e:identity
+          npm --prefix frontend run test:e2e:identity
 
       - name: Integration tests (PostgreSQL 18.7; applies the committed migrations first)
         run: npm run test:integration

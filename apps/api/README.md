@@ -29,7 +29,7 @@ npm run start:dev                          # http://127.0.0.1:3001/api/v1/health
 
 Set the five identity settings in [the API environment example](.env.example). Use the frontend origin for `AUTH_PUBLIC_ORIGIN`, including its port. The production API requires HTTPS and an SMTPS relay. For local development, run a mail sink such as Mailpit and point the API at its SMTP port. The API sends verification, reset and invitation links from its PostgreSQL outbox. Links are issued at dispatch and single-use proofs are stored as digests.
 
-Run `npm run db:migrate:deploy` in `apps/api` with a local migrator URL, then start the API with its runtime database role. At the repository root, start Next.js with `STUDYVERSE_API_ORIGIN=http://127.0.0.1:3001 npm run dev`. The same variable must be set at build time for a production frontend.
+Run `npm run db:migrate:deploy` in `apps/api` with a local migrator URL, then start the API with its runtime database role. In `frontend/`, start Next.js with `STUDYVERSE_API_ORIGIN=http://127.0.0.1:3001 npm run dev`. The same variable must be set at build time for a production frontend.
 
 For Google, configure both client credentials and register the exact callback `<AUTH_PUBLIC_ORIGIN>/api/v1/auth/google/callback`. A matching email on an existing account requires explicit linking from a recently authenticated session.
 
@@ -47,7 +47,7 @@ The command accepts a new identity once per database. At `/admin/login` the owne
 
 ### Browser integration tests
 
-`npm run test:e2e:identity` from the repository root builds the integrated frontend and starts Chromium and the compiled API. It requires a fresh local database ending in `_test`, both migrations, a newly bootstrapped owner, Mailpit, and the environment used in the [backend CI job](../../.github/workflows/backend-tests.yml). Point `TEST_MAILPIT` at Mailpit's HTTP port and `AUTH_SMTP_URL` at its SMTP port. Set `TEST_OWNER_EMAIL`, `TEST_OWNER_PASSWORD` and `TEST_OWNER_SETUP_FILE` to the test owner's details. The WebAuthn test consumes the enrollment code.
+`npm run test:e2e:identity` from `frontend/` builds the integrated frontend and starts Chromium and the compiled API. It requires a fresh local database ending in `_test`, both migrations, a newly bootstrapped owner, Mailpit, and the environment used in the [backend CI job](../../.github/workflows/backend-tests.yml). Point `TEST_MAILPIT` at Mailpit's HTTP port and `AUTH_SMTP_URL` at its SMTP port. Set `TEST_OWNER_EMAIL`, `TEST_OWNER_PASSWORD` and `TEST_OWNER_SETUP_FILE` to the test owner's details. The WebAuthn test consumes the enrollment code.
 
 ## Container
 

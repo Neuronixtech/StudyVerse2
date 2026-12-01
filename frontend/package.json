@@ -15,7 +15,7 @@
     "test:e2e:all": "E2E_ALL_BROWSERS=1 playwright test",
     "test:e2e:report": "playwright show-report",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run test:e2e",
-    "traceability": "node scripts/traceability.mjs"
+    "traceability": "node ../scripts/traceability.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "14.0.0",

@@ -7,7 +7,8 @@ The default frontend runs the seeded browser prototype. To use PostgreSQL-backed
 ## Run it
 
 ```bash
-npm install
+cd frontend
+npm ci
 npm run dev        # http://localhost:3000
 npm run build      # production build (validates every route)
 npm run lint
@@ -16,6 +17,7 @@ npm run lint
 ## Tests
 
 ```bash
+cd frontend
 npm test             # unit + component tests (Vitest + React Testing Library)
 npm run test:e2e     # builds the app and runs the Playwright journeys (Chromium)
 npm run test:e2e:all # Chromium + Firefox + WebKit (first: npx playwright install firefox webkit)
