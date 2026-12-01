@@ -2,7 +2,7 @@
 
 A clickable UI prototype of StudyVerse, the subscription learning platform for JEE Main, JEE Advanced and MHT-CET aspirants described in [PLAN.md](PLAN.md). It's built with Next.js 16 (App Router, Cache Components) and Tailwind CSS v4.
 
-The default frontend runs the seeded browser prototype. To use PostgreSQL-backed identity, configure the API and supply `STUDYVERSE_API_ORIGIN=http://127.0.0.1:3001` when starting or building Next.js. Learner accounts, staff administration and sessions then use the same-origin API. Payments, courses, bookstore operations and subscriptions continue to use prototype data. [API setup](apps/api/README.md#authentication)
+The default frontend runs the seeded browser prototype. To use PostgreSQL-backed identity, configure the API and supply `STUDYVERSE_API_ORIGIN=http://127.0.0.1:3001` when starting or building Next.js. Learner accounts, staff administration and sessions then use the same-origin API. Payments, courses, bookstore operations and subscriptions continue to use prototype data. [API setup](backend/README.md#authentication)
 
 ## Run it
 

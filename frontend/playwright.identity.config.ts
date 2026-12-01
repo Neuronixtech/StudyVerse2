@@ -23,7 +23,7 @@ export default defineConfig({
   use: { browserName: "chromium", baseURL: web.origin },
   webServer: [
     {
-      command: "node ../apps/api/dist/main.js",
+      command: "node ../backend/dist/main.js",
       url: api.origin + "/api/v1/health/ready",
       env: { NODE_ENV: "development", HOST: api.hostname, PORT: api.port, LOG_LEVEL: "warn" },
     },

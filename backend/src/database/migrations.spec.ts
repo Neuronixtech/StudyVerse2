@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const PRISMA_DIR = fileURLToPath(new URL("../../../../prisma/", import.meta.url));
+const PRISMA_DIR = fileURLToPath(new URL("../../../database/prisma/", import.meta.url));
 const INIT = "20261125070533_init";
 const read = (path: string) => readFileSync(`${PRISMA_DIR}${path}`, "utf8");
 

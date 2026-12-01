@@ -9,11 +9,11 @@ const envFile = fileURLToPath(new URL(".env", import.meta.url));
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 export default defineConfig({
-  // The schema lives at the repository root (Backend_architecture.md §5) so the
+  // The schema lives under database/prisma (Backend_architecture.md §5) so the
   // API and, later, the worker share one data model and one migration history.
-  schema: "../../prisma/schema.prisma",
+  schema: "../database/prisma/schema.prisma",
   migrations: {
-    path: "../../prisma/migrations",
+    path: "../database/prisma/migrations",
   },
   datasource: {
     // Migrations run as the database owner role. The API never uses this URL; it

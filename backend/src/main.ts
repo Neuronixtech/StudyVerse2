@@ -10,7 +10,7 @@ import { ConfigValidationError, loadConfig, type AppConfig } from "./config/app-
 import { installShutdownHandlers } from "./shutdown.js";
 
 /**
- * Reads apps/api/.env when present (local development). Deployments set real
+ * Reads backend/.env when present (local development). Deployments set real
  * environment variables, which always take precedence over the file.
  */
 function loadLocalEnvFile(): void {

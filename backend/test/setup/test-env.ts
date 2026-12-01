@@ -5,7 +5,7 @@ function readTestUrl(key: string): string {
   const value = process.env[key];
   if (!value) {
     throw new Error(
-      `${key} is not set. Integration tests need a PostgreSQL test database (see apps/api/.env.example).`,
+      `${key} is not set. Integration tests need a PostgreSQL test database (see backend/.env.example).`,
     );
   }
   const database = new URL(value).pathname.replace(/^\//, "");
@@ -18,7 +18,7 @@ function readTestUrl(key: string): string {
 }
 
 /**
- * Loads apps/api/.env for local runs (CI sets the variables directly; they take
+ * Loads backend/.env for local runs (CI sets the variables directly; they take
  * precedence) and refuses to continue unless both test URLs point at a database whose
  * name ends in _test. Integration tests drop and recreate every object in it.
  */

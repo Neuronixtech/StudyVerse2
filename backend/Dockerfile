@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 #
 # StudyVerse API image. Build from the repository root: the API compiles the Prisma
-# schema in ../../prisma.
+# schema in ../database/prisma.
 #
-#   docker build -f apps/api/Dockerfile --target runtime  -t studyverse-api .
-#   docker build -f apps/api/Dockerfile --target migrator -t studyverse-api-migrator .
+#   docker build -f backend/Dockerfile --target runtime  -t studyverse-api .
+#   docker build -f backend/Dockerfile --target migrator -t studyverse-api-migrator .
 #
 # runtime   the API: production dependencies only, non-root, read-only code.
 # migrator  runs `prisma migrate deploy` once per deployment (Backend_architecture.md §12.2).
@@ -12,17 +12,17 @@
 # No secrets are baked in. DATABASE_URL and every other setting come from environment
 # variables at run time; .env files are excluded from the build context.
 
-# Must match apps/api/.nvmrc (checked by src/runtime-versions.spec.ts).
+# Must match backend/.nvmrc (checked by src/runtime-versions.spec.ts).
 ARG NODE_VERSION=22.23.5
 
 FROM node:${NODE_VERSION}-trixie-slim AS build
-WORKDIR /repo/apps/api
+WORKDIR /repo/backend
 # Dependencies first, for layer caching. postinstall runs `prisma generate`, which needs
 # the schema and the CLI config.
-COPY apps/api/package.json apps/api/package-lock.json apps/api/prisma.config.ts ./
-COPY prisma /repo/prisma
+COPY backend/package.json backend/package-lock.json backend/prisma.config.ts ./
+COPY database/prisma /repo/database/prisma
 RUN npm ci --no-audit --no-fund
-COPY apps/api/ ./
+COPY backend/ ./
 RUN npm run build
 
 # One-off migration job: the build stage still has the Prisma CLI and the migrations.
@@ -37,7 +37,7 @@ CMD ["node_modules/.bin/prisma", "migrate", "deploy"]
 # client is already compiled into dist.
 FROM node:${NODE_VERSION}-trixie-slim AS runtime-deps
 WORKDIR /app
-COPY apps/api/package.json apps/api/package-lock.json ./
+COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 
 FROM node:${NODE_VERSION}-trixie-slim AS runtime
@@ -48,7 +48,7 @@ WORKDIR /app
 # Owned by root and only readable by the app user, so the process can't modify its code.
 COPY --from=runtime-deps /app/package.json ./package.json
 COPY --from=runtime-deps /app/node_modules ./node_modules
-COPY --from=build /repo/apps/api/dist ./dist
+COPY --from=build /repo/backend/dist ./dist
 USER node
 EXPOSE 3001
 # Liveness only; readiness (/api/v1/health/ready) is for orchestrators that route traffic.

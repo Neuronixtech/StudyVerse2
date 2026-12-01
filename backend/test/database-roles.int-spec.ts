@@ -2,7 +2,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TEST_DATABASE_MIGRATION_URL, TEST_DATABASE_URL } from "./setup/integration-env.js";
 
-// The roles created by infra/postgres/init/01-roles-and-databases.sh (§13.1): the API's
+// The roles created by database/init/01-roles-and-databases.sh (§13.1): the API's
 // role reads and writes rows but can't change the schema; the migrator owns it.
 const PROBE_TABLE = "zz_role_probe";
 

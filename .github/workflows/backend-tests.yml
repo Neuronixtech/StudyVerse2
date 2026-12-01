@@ -1,4 +1,4 @@
-# Backend quality gate for apps/api (Backend_architecture.md §17.2, Milestone 1).
+# Backend quality gate for backend (Backend_architecture.md §17.2, Milestone 1).
 # Every PR and push to main/develop:
 #  - api: install from the lockfile, lint, format, type-check, validate the Prisma schema,
 #    unit/HTTP tests, integration tests against PostgreSQL 18.7 (which apply the committed
@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: apps/api
+        working-directory: backend
     services:
       mailpit:
         image: axllent/mailpit:v1.27.8
@@ -55,10 +55,10 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          # Same version as local development and the container image (apps/api/.nvmrc).
-          node-version-file: apps/api/.nvmrc
+          # Same version as local development and the container image (backend/.nvmrc).
+          node-version-file: backend/.nvmrc
           cache: npm
-          cache-dependency-path: apps/api/package-lock.json
+          cache-dependency-path: backend/package-lock.json
 
       - name: Install dependencies (also generates the Prisma client)
         run: npm ci
@@ -71,7 +71,7 @@ jobs:
             echo "$name=$value" >> "$GITHUB_ENV"
           done
 
-      - name: Create roles and databases (infra/postgres/init)
+      - name: Create roles and databases (database/init)
         working-directory: .
         env:
           PGHOST: localhost
@@ -79,7 +79,7 @@ jobs:
           PGPASSWORD: postgres
           POSTGRES_USER: postgres
         run: |
-          bash infra/postgres/init/01-roles-and-databases.sh
+          bash database/init/01-roles-and-databases.sh
           {
             echo "TEST_DATABASE_URL=postgresql://studyverse_app:${STUDYVERSE_APP_PASSWORD}@localhost:5432/studyverse_test"
             echo "TEST_DATABASE_MIGRATION_URL=postgresql://studyverse_migrator:${STUDYVERSE_MIGRATOR_PASSWORD}@localhost:5432/studyverse_test"
@@ -117,8 +117,8 @@ jobs:
           export DATABASE_URL="$TEST_DATABASE_URL" DATABASE_MIGRATION_URL="$TEST_DATABASE_MIGRATION_URL"
           export TEST_OWNER_SETUP_FILE="$RUNNER_TEMP/owner-enrollment"
           export AUTH_AUDIT_KEY="$(openssl rand -hex 32)" TEST_OWNER_PASSWORD="$(openssl rand -hex 24)"
-          npm --prefix apps/api run db:migrate:deploy
-          printf '%s\n' "$TEST_OWNER_PASSWORD" | NODE_ENV=development npm --prefix apps/api run auth:bootstrap-owner -- --email "$TEST_OWNER_EMAIL" --name Owner --enrollment-file "$TEST_OWNER_SETUP_FILE"
+          npm --prefix backend run db:migrate:deploy
+          printf '%s\n' "$TEST_OWNER_PASSWORD" | NODE_ENV=development npm --prefix backend run auth:bootstrap-owner -- --email "$TEST_OWNER_EMAIL" --name Owner --enrollment-file "$TEST_OWNER_SETUP_FILE"
           npm --prefix frontend run test:e2e:identity
 
       - name: Integration tests (PostgreSQL 18.7; applies the committed migrations first)

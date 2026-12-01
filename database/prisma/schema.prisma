@@ -1,10 +1,10 @@
 // StudyVerse initial production data model.
-// Prisma ORM 7.x schema. Database URLs are configured in apps/api/prisma.config.ts.
+// Prisma ORM 7.x schema. Database URLs are configured in backend/prisma.config.ts.
 // Review this schema before applying the first production migration.
 
 generator client {
   provider            = "prisma-client"
-  output              = "../apps/api/src/generated/prisma"
+  output              = "../../backend/src/generated/prisma"
   // The API is native ESM (NestJS 12, "module": "nodenext"): relative imports in
   // the generated TypeScript need explicit .js extensions to run under Node.
   moduleFormat        = "esm"

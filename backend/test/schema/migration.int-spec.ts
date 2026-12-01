@@ -7,7 +7,7 @@ import { connectAsMigrator, scalar, type Db } from "../support/db.js";
 
 // global-setup.ts emptied the test database and ran `prisma migrate deploy`.
 const EXTRA_SQL = readFileSync(
-  fileURLToPath(new URL("../../../../prisma/extra-constraints.sql", import.meta.url)),
+  fileURLToPath(new URL("../../../database/prisma/extra-constraints.sql", import.meta.url)),
   "utf8",
 );
 const namesIn = (pattern: RegExp) => [...EXTRA_SQL.matchAll(pattern)].map((m) => m[1]).toSorted();
@@ -60,7 +60,7 @@ describe("initial migration on PostgreSQL", () => {
         "diff",
         "--from-config-datasource",
         "--to-schema",
-        "../../prisma/schema.prisma",
+        "../database/prisma/schema.prisma",
         "--script",
         "--exit-code",
       ],

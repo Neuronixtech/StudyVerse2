@@ -1,13 +1,13 @@
 # StudyVerse API
 
-The NestJS backend for StudyVerse: a modular monolith on PostgreSQL 18 with Prisma 7, as described in [`design/docs/Backend_architecture.md`](../../design/docs/Backend_architecture.md). The data model and migration policy are in [`prisma/README.md`](../../prisma/README.md).
+The NestJS backend for StudyVerse: a modular monolith on PostgreSQL 18 with Prisma 7, as described in [`design/docs/Backend_architecture.md`](../design/docs/Backend_architecture.md). The data model and migration policy are in [`prisma/README.md`](../database/prisma/README.md).
 
 The API provides health, identity and staff administration. Apply the foundation migration followed by the incremental identity migration to a local development database before enabling sign-in.
 
 ## Requirements
 
-- Node.js **22.23.5**, pinned in [`.nvmrc`](.nvmrc) (`nvm use` in `apps/api`). Any 22.x from 22.22.3 works (`engines`; `@nestjs/schematics` needs 22.22.3). CI (`setup-node` reads `.nvmrc`) and the container image (`ARG NODE_VERSION` in the Dockerfile) use the same version; `src/runtime-versions.spec.ts` fails if they drift apart
-- PostgreSQL 18: the Docker Compose service in [`infra/`](../../infra/compose.yaml), or any PostgreSQL 18 with the same roles
+- Node.js **22.23.5**, pinned in [`.nvmrc`](.nvmrc) (`nvm use` in `backend`). Any 22.x from 22.22.3 works (`engines`; `@nestjs/schematics` needs 22.22.3). CI (`setup-node` reads `.nvmrc`) and the container image (`ARG NODE_VERSION` in the Dockerfile) use the same version; `src/runtime-versions.spec.ts` fails if they drift apart
+- PostgreSQL 18: the Docker Compose service in [`infra/`](../infra/compose.yaml), or any PostgreSQL 18 with the same roles
 
 ## Local setup
 
@@ -17,7 +17,7 @@ cp infra/.env.example infra/.env          # set the three passwords
 docker compose -f infra/compose.yaml up -d
 
 # 2. The API
-cd apps/api
+cd backend
 cp .env.example .env                       # use the role passwords from infra/.env
 npm ci                                     # also generates the Prisma client
 npm run start:dev                          # http://127.0.0.1:3001/api/v1/health/ready
@@ -29,7 +29,7 @@ npm run start:dev                          # http://127.0.0.1:3001/api/v1/health
 
 Set the five identity settings in [the API environment example](.env.example). Use the frontend origin for `AUTH_PUBLIC_ORIGIN`, including its port. The production API requires HTTPS and an SMTPS relay. For local development, run a mail sink such as Mailpit and point the API at its SMTP port. The API sends verification, reset and invitation links from its PostgreSQL outbox. Links are issued at dispatch and single-use proofs are stored as digests.
 
-Run `npm run db:migrate:deploy` in `apps/api` with a local migrator URL, then start the API with its runtime database role. In `frontend/`, start Next.js with `STUDYVERSE_API_ORIGIN=http://127.0.0.1:3001 npm run dev`. The same variable must be set at build time for a production frontend.
+Run `npm run db:migrate:deploy` in `backend` with a local migrator URL, then start the API with its runtime database role. In `frontend/`, start Next.js with `STUDYVERSE_API_ORIGIN=http://127.0.0.1:3001 npm run dev`. The same variable must be set at build time for a production frontend.
 
 For Google, configure both client credentials and register the exact callback `<AUTH_PUBLIC_ORIGIN>/api/v1/auth/google/callback`. A matching email on an existing account requires explicit linking from a recently authenticated session.
 
@@ -37,7 +37,7 @@ Learners choose a 15–128 character password after verifying their address. Ses
 
 ### First Owner
 
-Verify the intended owner's mailbox out of band. From `apps/api`, build the API, export `NODE_ENV` and the runtime `DATABASE_URL`, then run the following with a protected password file and a new enrollment file path outside the repository.
+Verify the intended owner's mailbox out of band. From `backend`, build the API, export `NODE_ENV` and the runtime `DATABASE_URL`, then run the following with a protected password file and a new enrollment file path outside the repository.
 
 ```sh
 npm run auth:bootstrap-owner -- --email "$OWNER_EMAIL" --name "$OWNER_NAME" --enrollment-file "$NEW_ENROLLMENT_FILE" < "$PASSWORD_FILE"
@@ -47,7 +47,7 @@ The command accepts a new identity once per database. At `/admin/login` the owne
 
 ### Browser integration tests
 
-`npm run test:e2e:identity` from `frontend/` builds the integrated frontend and starts Chromium and the compiled API. It requires a fresh local database ending in `_test`, both migrations, a newly bootstrapped owner, Mailpit, and the environment used in the [backend CI job](../../.github/workflows/backend-tests.yml). Point `TEST_MAILPIT` at Mailpit's HTTP port and `AUTH_SMTP_URL` at its SMTP port. Set `TEST_OWNER_EMAIL`, `TEST_OWNER_PASSWORD` and `TEST_OWNER_SETUP_FILE` to the test owner's details. The WebAuthn test consumes the enrollment code.
+`npm run test:e2e:identity` from `frontend/` builds the integrated frontend and starts Chromium and the compiled API. It requires a fresh local database ending in `_test`, both migrations, a newly bootstrapped owner, Mailpit, and the environment used in the [backend CI job](../.github/workflows/backend-tests.yml). Point `TEST_MAILPIT` at Mailpit's HTTP port and `AUTH_SMTP_URL` at its SMTP port. Set `TEST_OWNER_EMAIL`, `TEST_OWNER_PASSWORD` and `TEST_OWNER_SETUP_FILE` to the test owner's details. The WebAuthn test consumes the enrollment code.
 
 ## Container
 
@@ -153,12 +153,12 @@ One JSON line per request on stdout: `time`, `level`, `service`, `env`, the requ
 
   Rules are exercised as the app role (`studyverse_app`), mostly inside rolled-back transactions.
 
-- **CI**: [`.github/workflows/backend-tests.yml`](../../.github/workflows/backend-tests.yml) runs everything on each pull request, against a `postgres:18.7` service with the same roles.
+- **CI**: [`.github/workflows/backend-tests.yml`](../.github/workflows/backend-tests.yml) runs everything on each pull request, against a `postgres:18.7` service with the same roles.
 
 ## Layout
 
 ```text
-apps/api/
+backend/
 ├── src/
 │   ├── main.ts                  # load config, create the app, listen
 │   ├── app.module.ts            # root module, built from a validated config
@@ -173,5 +173,5 @@ apps/api/
 │   └── generated/prisma/        # Prisma client (generated, git-ignored)
 ├── test/                        # integration tests
 ├── openapi.v1.json              # committed API contract
-└── prisma.config.ts             # Prisma CLI configuration (schema in ../../prisma)
+└── prisma.config.ts             # Prisma CLI configuration (schema in ../database/prisma)
 ```

@@ -1,6 +1,6 @@
 # StudyVerse — Prisma Data Model
 
-The Prisma ORM 7 data model for StudyVerse. It started as the reviewed starter baseline and is shared by the API (`apps/api`) and, later, the background worker.
+The Prisma ORM 7 data model for StudyVerse. It started as the reviewed starter baseline and is shared by the API (`backend`) and, later, the background worker.
 
 ## Files
 
@@ -9,14 +9,14 @@ The Prisma ORM 7 data model for StudyVerse. It started as the reviewed starter b
 | `prisma/schema.prisma` | Models, enums, relations and indexes |
 | `prisma/extra-constraints.sql` | Partial unique indexes and `CHECK` constraints that Prisma Schema Language can't express. Appended to the initial migration |
 | `prisma/migrations/` | Versioned migrations, committed to Git. `20261125070533_init` is the initial migration (generated and tested; awaiting approval before it is applied anywhere persistent) |
-| `apps/api/prisma.config.ts` | Prisma CLI configuration: schema and migration paths, database URLs |
-| `apps/api/.env.example` | Template for the git-ignored `apps/api/.env` |
+| `backend/prisma.config.ts` | Prisma CLI configuration: schema and migration paths, database URLs |
+| `backend/.env.example` | Template for the git-ignored `backend/.env` |
 
-The generator writes Prisma Client to `apps/api/src/generated/prisma` (git-ignored; run `npm run prisma:generate`).
+The generator writes Prisma Client to `backend/src/generated/prisma` (git-ignored; run `npm run prisma:generate`).
 
 ## Version baseline
 
-Prisma ORM **7.10.1**, pinned exactly in `apps/api/package.json` for `prisma`, `@prisma/client` and `@prisma/adapter-pg`. Prisma 7 requires a PostgreSQL driver adapter and an ESM project.
+Prisma ORM **7.10.1**, pinned exactly in `backend/package.json` for `prisma`, `@prisma/client` and `@prisma/adapter-pg`. Prisma 7 requires a PostgreSQL driver adapter and an ESM project.
 
 Never run an unpinned `npx prisma`: npm's `latest` tag for `prisma` is an 8.0 release candidate, while `@prisma/client`'s is 7.10.1. Use the npm scripts, which run the pinned CLI. Upgrade all three packages together, deliberately.
 
@@ -31,11 +31,11 @@ The API connects as `studyverse_app`, which can read and write rows but can't ch
 | `DATABASE_SHADOW_URL` | Local `migrate dev` only: scratch database |
 | `TEST_DATABASE_URL`, `TEST_DATABASE_MIGRATION_URL` | Integration tests; database name must end in `_test` |
 
-`prisma.config.ts` loads `apps/api/.env` with Node's built-in loader. Real environment variables take precedence, and `generate`/`validate` work without any database URL.
+`prisma.config.ts` loads `backend/.env` with Node's built-in loader. Real environment variables take precedence, and `generate`/`validate` work without any database URL.
 
 ## Commands
 
-Run from `apps/api`:
+Run from `backend`:
 
 ```bash
 npm ci
@@ -49,7 +49,7 @@ npm run db:migrate:dev       # local development databases only
 
 ## Migration policy
 
-- The initial migration was generated with `migrate dev --create-only --name init` (identical to `migrate diff --from-empty --to-schema`, apart from that command's `CREATE SCHEMA IF NOT EXISTS "public"` preamble). `extra-constraints.sql` is appended verbatim; `apps/api/src/database/migrations.spec.ts` checks the two copies stay identical.
+- The initial migration was generated with `migrate dev --create-only --name init` (identical to `migrate diff --from-empty --to-schema`, apart from that command's `CREATE SCHEMA IF NOT EXISTS "public"` preamble). `extra-constraints.sql` is appended verbatim; `backend/src/database/migrations.spec.ts` checks the two copies stay identical.
 - **Every migration is wrapped in `BEGIN;` … `COMMIT;`.** Prisma 7.10.1 doesn't guarantee that a migration runs in one transaction. Tested on PostgreSQL 18.7:
   - a script without dollar-quoted bodies is sent one statement at a time, each committed on its own, so a failing statement leaves the earlier ones applied;
   - a script with dollar-quoted bodies is sent as one message, which PostgreSQL runs as one implicit transaction.
@@ -62,8 +62,8 @@ npm run db:migrate:dev       # local development databases only
 
   To recover, run `prisma migrate resolve --rolled-back <name>`, then deploy the fixed migration.
 - Once applied anywhere shared, a migration is never edited. Changes are new migrations. Hand-written rules (constraints, triggers) go into the new migration's SQL; `extra-constraints.sql` stays as the record of the initial migration's rules.
-- The app role's table access comes from the default privileges set by `infra/postgres/init/01-roles-and-databases.sh` in each database. A database created any other way must get the same `GRANT`/`ALTER DEFAULT PRIVILEGES` statements before the first deploy, or the API can't read its tables.
-- Every integration-test run empties the `_test` database and applies the committed migrations with `prisma migrate deploy` (`apps/api/test/setup/global-setup.ts`), then checks a second deploy is a no-op and the live schema has no drift.
+- The app role's table access comes from the default privileges set by `database/init/01-roles-and-databases.sh` in each database. A database created any other way must get the same `GRANT`/`ALTER DEFAULT PRIVILEGES` statements before the first deploy, or the API can't read its tables.
+- Every integration-test run empties the `_test` database and applies the committed migrations with `prisma migrate deploy` (`backend/test/setup/global-setup.ts`), then checks a second deploy is a no-op and the live schema has no drift.
 - `migrate dev` only against local databases; `migrate deploy` everywhere else; never `db push`; never a destructive reset outside local and test databases.
 - Review generated SQL for locks, backfills, large indexes and destructive statements before merging.
 
@@ -133,7 +133,7 @@ The protections above hold against the API's role (`studyverse_app`), applicatio
 - the owner can `ALTER TABLE ... DISABLE TRIGGER`, drop or replace a guard function, grant itself privileges, or rewrite rows with triggers disabled;
 - the superuser can do all of that and bypass privileges entirely.
 
-That is inherent to PostgreSQL, so those credentials are operational secrets: the owner role is used only by the migration job (`prisma migrate deploy`), never by the running API, and the superuser only for administration. Detecting tampering by them needs controls outside the database (restricted access to the credentials, PostgreSQL logging of DDL, backups that preserve history), which belong to the production-hardening phase (architecture §13, §14). The API's role is verified unable to disable triggers, drop guard functions, grant itself privileges, truncate tables, or touch `_prisma_migrations` (`apps/api/test/schema/audit-and-bookkeeping.int-spec.ts` and the suites beside it).
+That is inherent to PostgreSQL, so those credentials are operational secrets: the owner role is used only by the migration job (`prisma migrate deploy`), never by the running API, and the superuser only for administration. Detecting tampering by them needs controls outside the database (restricted access to the credentials, PostgreSQL logging of DDL, backups that preserve history), which belong to the production-hardening phase (architecture §13, §14). The API's role is verified unable to disable triggers, drop guard functions, grant itself privileges, truncate tables, or touch `_prisma_migrations` (`backend/test/schema/audit-and-bookkeeping.int-spec.ts` and the suites beside it).
 
 ### Session storage (Milestone 2)
 
@@ -155,7 +155,7 @@ An accidental hard delete of a user with history therefore fails instead of eras
 
 **Deactivation is not deletion.** A `DEACTIVATED` account keeps its personal data (name, email, phone, addresses) and all historical records under the current model. A deliberate personal-data retention and deletion policy (what is erased or anonymized, when, and what must be kept for payments, subscriptions and exam records) is still required before production (architecture §14.3, PLAN.md open questions). Nothing in the schema or application deletes or anonymizes data automatically.
 
-**What the database guarantees today:** deactivation changes only the user row. Attempts, payments, subscription requests and periods, orders, audit logs, sessions and tokens all remain. Hard deletion is refused wherever the `RESTRICT` policy applies (verified in `apps/api/test/schema/deactivation.int-spec.ts`).
+**What the database guarantees today:** deactivation changes only the user row. Attempts, payments, subscription requests and periods, orders, audit logs, sessions and tokens all remain. Hard deletion is refused wherever the `RESTRICT` policy applies (verified in `backend/test/schema/deactivation.int-spec.ts`).
 
 **Identity service behaviour**
 
@@ -163,7 +163,7 @@ An accidental hard delete of a user with history therefore fails instead of eras
 - Deactivating or suspending an account runs in one transaction that sets `user_sessions.revokedAt` for every open session and marks every unconsumed `auth_tokens` row consumed. Each session-authenticated request rechecks that the user is `ACTIVE`, so a session that escaped revocation still fails.
 - Redeeming an email-verification or password-reset token checks the user's status as well as expiry and `consumedAt`.
 - An `auth_events` row (`ACCOUNT_SUSPENDED`, `ALL_SESSIONS_REVOKED`) and an `audit_logs` row record who deactivated the account.
-- HTTP and PostgreSQL integration coverage is in `apps/api/test/identity.int-spec.ts`.
+- HTTP and PostgreSQL integration coverage is in `backend/test/identity.int-spec.ts`.
 
 ### Guest cart merge
 
@@ -176,7 +176,7 @@ The bookstore service runs the merge in one transaction:
 3. Copy the guest items: `INSERT ... ON CONFLICT (cart_id, product_id) DO UPDATE SET quantity = GREATEST(cart_items.quantity, EXCLUDED.quantity)`.
 4. Mark the guest cart `MERGED` with `mergedIntoCartId`. Its items stay as the historical record.
 
-The guest cart is never re-owned or deleted. A browser keeping its guest token can start a new `ACTIVE` cart afterwards. Verified on PostgreSQL 18.7, including a retried merge and two concurrent merges (`apps/api/test/schema/carts.int-spec.ts`).
+The guest cart is never re-owned or deleted. A browser keeping its guest token can start a new `ACTIVE` cart afterwards. Verified on PostgreSQL 18.7, including a retried merge and two concurrent merges (`backend/test/schema/carts.int-spec.ts`).
 
 ### Correcting payment and subscription decisions
 
@@ -202,7 +202,7 @@ The learner's subscription history is each period joined with its source request
 - **Later renewals.** If later renewal periods were stacked after the revoked one, they keep their dates (they were approved separately). Whether to move them earlier is a product decision.
 - **Correcting a correction.** At most one correction per decision; a mistaken correction needs a separate, explicitly designed process.
 
-Verified on PostgreSQL 18.7 in `apps/api/test/schema/corrections.int-spec.ts`.
+Verified on PostgreSQL 18.7 in `backend/test/schema/corrections.int-spec.ts`.
 
 ### Differences from Backend_architecture.md
 

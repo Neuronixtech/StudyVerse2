@@ -37,7 +37,7 @@ services:
       # The 18.x image keeps its data under /var/lib/postgresql/18/docker, so the volume
       # is mounted at /var/lib/postgresql.
       - postgres-data:/var/lib/postgresql
-      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - ../database/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready --username postgres --dbname studyverse"]
       interval: 5s
@@ -51,7 +51,7 @@ services:
     profiles: ["app"]
     build:
       context: ..
-      dockerfile: apps/api/Dockerfile
+      dockerfile: backend/Dockerfile
       target: migrator
     environment:
       # Passwords must be URL-safe (infra/.env.example suggests hex).
@@ -65,7 +65,7 @@ services:
     profiles: ["app"]
     build:
       context: ..
-      dockerfile: apps/api/Dockerfile
+      dockerfile: backend/Dockerfile
       target: runtime
     environment:
       NODE_ENV: production

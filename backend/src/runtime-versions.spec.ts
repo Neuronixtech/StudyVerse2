@@ -27,9 +27,9 @@ describe("runtime versions", () => {
   });
 
   it("CI uses .nvmrc and the same PostgreSQL image as Compose", () => {
-    const workflow = read("../../../.github/workflows/backend-tests.yml");
-    const compose = read("../../../infra/compose.yaml");
-    expect(workflow).toContain("node-version-file: apps/api/.nvmrc");
+    const workflow = read("../../.github/workflows/backend-tests.yml");
+    const compose = read("../../infra/compose.yaml");
+    expect(workflow).toContain("node-version-file: backend/.nvmrc");
     const image = /image: (postgres:[\w.-]+)/.exec(compose)?.[1];
     expect(image).toBe("postgres:18.7-trixie");
     expect(workflow).toContain(`image: ${image}`);
