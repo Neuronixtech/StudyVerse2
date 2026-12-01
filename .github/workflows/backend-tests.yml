@@ -1,11 +1,4 @@
-# Backend quality gate for backend (Backend_architecture.md §17.2, Milestone 1).
-# Every PR and push to main/develop:
-#  - api: install from the lockfile, lint, format, type-check, validate the Prisma schema,
-#    unit/HTTP tests, integration tests against PostgreSQL 18.7 (which apply the committed
-#    migrations and test the database rules), build.
-#  - container: build the API images and run the Compose stack (PostgreSQL, migrations,
-#    API) as local development does; check health, the non-root user, that no env files
-#    are in the image, and graceful shutdown.
+# API and full-stack quality gates for every pull request.
 name: Backend tests
 
 on:
@@ -58,7 +51,10 @@ jobs:
           # Same version as local development and the container image (backend/.nvmrc).
           node-version-file: backend/.nvmrc
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+            tests/integration/package-lock.json
 
       - name: Install dependencies (also generates the Prisma client)
         run: npm ci
@@ -92,6 +88,14 @@ jobs:
       - name: Validate the Prisma schema
         run: npm run db:validate
 
+      - name: Verify approved migration checksums
+        working-directory: database/prisma/migrations
+        run: |
+          sha256sum --check <<'SUMS'
+          9a1419ebce1d2cd3ff754a58acd295e0cc2aff4f712f0e3f6b41dd56431d0f1b  20261125070533_init/migration.sql
+          d0672d17a260c1eeca64a97f6889c906e7ad50609060787400764b78b1c859b0  20261130000000_auth_identity/migration.sql
+          SUMS
+
       - name: Unit and HTTP tests (includes the OpenAPI contract check)
         run: npm test
 
@@ -107,6 +111,10 @@ jobs:
           npm ci
           npm run typecheck
           npx playwright install --with-deps chromium
+
+      - name: Lint shared automation and browser tests
+        working-directory: .
+        run: frontend/node_modules/.bin/eslint --config frontend/eslint.config.mjs scripts/*.mjs tests/integration/*.ts
 
       - name: Exercise browser identity against PostgreSQL and SMTP
         working-directory: .
