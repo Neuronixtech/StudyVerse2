@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:compose": "playwright test --config compose.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

@@ -3,8 +3,8 @@
 # StudyVerse API image. Build from the repository root: the API compiles the Prisma
 # schema in ../database/prisma.
 #
-#   docker build -f backend/Dockerfile --target runtime  -t studyverse-api .
-#   docker build -f backend/Dockerfile --target migrator -t studyverse-api-migrator .
+#   docker build -f infrastructure/docker/backend.Dockerfile --target runtime  -t studyverse-api .
+#   docker build -f infrastructure/docker/backend.Dockerfile --target migrator -t studyverse-api-migrator .
 #
 # runtime   the API: production dependencies only, non-root, read-only code.
 # migrator  runs `prisma migrate deploy` once per deployment (Backend_architecture.md §12.2).

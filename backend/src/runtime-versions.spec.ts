@@ -23,12 +23,14 @@ describe("runtime versions", () => {
   });
 
   it("the Dockerfile builds on the same Node version", () => {
-    expect(read("../Dockerfile")).toContain(`ARG NODE_VERSION=${nvmrc}\n`);
+    expect(read("../../infrastructure/docker/backend.Dockerfile")).toContain(
+      `ARG NODE_VERSION=${nvmrc}\n`,
+    );
   });
 
   it("CI uses .nvmrc and the same PostgreSQL image as Compose", () => {
     const workflow = read("../../.github/workflows/backend-tests.yml");
-    const compose = read("../../infra/compose.yaml");
+    const compose = read("../../compose.yaml");
     expect(workflow).toContain("node-version-file: backend/.nvmrc");
     const image = /image: (postgres:[\w.-]+)/.exec(compose)?.[1];
     expect(image).toBe("postgres:18.7-trixie");

@@ -1,0 +1,121 @@
+# Local development. The project name keeps its database separate from the earlier stack.
+name: studyverse-local
+
+services:
+  postgres:
+    image: postgres:18.7-trixie
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?configure POSTGRES_PASSWORD}
+      STUDYVERSE_MIGRATOR_PASSWORD: ${STUDYVERSE_MIGRATOR_PASSWORD:?configure the migration role password}
+      STUDYVERSE_APP_PASSWORD: ${STUDYVERSE_APP_PASSWORD:?configure the runtime role password}
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "studyverse"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+      target: migrator
+    environment:
+      DATABASE_MIGRATION_URL: postgresql://studyverse_migrator:${STUDYVERSE_MIGRATOR_PASSWORD}@postgres:5432/${STUDYVERSE_DATABASE:-studyverse}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [database]
+    restart: "no"
+
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+      target: runtime
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: "3001"
+      LOG_LEVEL: ${API_LOG_LEVEL:-info}
+      SWAGGER_ENABLED: "false"
+      TRUST_PROXY: "1"
+      DATABASE_URL: postgresql://studyverse_app:${STUDYVERSE_APP_PASSWORD}@postgres:5432/${STUDYVERSE_DATABASE:-studyverse}
+      AUTH_PUBLIC_ORIGIN: http://localhost:${WEB_PORT:-8080}
+      AUTH_SMTP_URL: smtp://mailpit:1025
+      AUTH_AUDIT_KEY: ${AUTH_AUDIT_KEY:?configure a 64-character hex AUTH_AUDIT_KEY}
+      AUTH_MAIL_FROM: ${AUTH_MAIL_FROM:-identity@example.test}
+      AUTH_TERMS_VERSION: ${AUTH_TERMS_VERSION:-local-v1}
+      AUTH_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:-}
+      AUTH_GOOGLE_SECRET: ${AUTH_GOOGLE_SECRET:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [web, database, mail]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/v1/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 18
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../infrastructure/docker/frontend.Dockerfile
+    networks: [web]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 18
+
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    volumes:
+      - ./infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    tmpfs: [/data, /config]
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks: [web]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+    networks: [mail]
+
+networks:
+  web:
+  database:
+    internal: true
+  mail:
+
+volumes:
+  postgres-data:

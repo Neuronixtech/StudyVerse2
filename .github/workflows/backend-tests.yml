@@ -130,55 +130,48 @@ jobs:
         run: npm run test:integration
 
   container:
-    name: API container (Compose, migrations, health, shutdown)
+    name: Local stack (images, migrations, browser identity and shutdown)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
-      COMPOSE: docker compose -f infra/compose.yaml --profile app
+      COMPOSE_PROJECT_NAME: sv-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: backend/.nvmrc
+          cache: npm
+          cache-dependency-path: tests/integration/package-lock.json
 
-      - name: Write infra/.env with throwaway passwords
+      - name: Configure the disposable stack
         run: |
           umask 077
-          {
-            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
-            echo "STUDYVERSE_MIGRATOR_PASSWORD=$(openssl rand -hex 24)"
-            echo "STUDYVERSE_APP_PASSWORD=$(openssl rand -hex 24)"
-          } > infra/.env
+          cp .env.example .env
+          for key in POSTGRES_PASSWORD STUDYVERSE_MIGRATOR_PASSWORD STUDYVERSE_APP_PASSWORD AUTH_AUDIT_KEY; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            sed -i "s/^$key=$/$key=$value/" .env
+          done
+          echo "STUDYVERSE_DATABASE=studyverse_test" >> .env
 
-      - name: Build the images; start PostgreSQL, the migration job and the API
-        run: $COMPOSE up --build --detach --wait --wait-timeout 240 api
-
-      - name: Health checks and container user
+      - name: Validate and start the complete stack
         run: |
-          curl --fail --silent --show-error http://127.0.0.1:3001/api/v1/health/live
-          curl --fail --silent --show-error http://127.0.0.1:3001/api/v1/health/ready
-          api="$($COMPOSE ps -q api)"
-          test "$(docker inspect --format '{{.State.Health.Status}}' "$api")" = healthy
-          test "$(docker inspect --format '{{.Config.User}}' "$api")" = node
+          docker compose config --quiet
+          docker compose up -d --build --wait --wait-timeout 240
 
-      - name: The migration job ran once and succeeded
+      - name: Install the browser test runner
+        working-directory: tests/integration
         run: |
-          test "$(docker inspect --format '{{.State.ExitCode}}' "$($COMPOSE ps -aq migrate)")" = 0
-          test "$($COMPOSE exec -T postgres psql -U postgres -d studyverse -tAc \
-            'SELECT string_agg(migration_name, chr(44) ORDER BY migration_name) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL')" = "20261125070533_init,20261130000000_auth_identity"
+          npm ci
+          npx playwright install --with-deps chromium
 
-      - name: No env files or database credentials in the image
-        run: |
-          test -z "$(docker run --rm --entrypoint sh studyverse-api -c 'find / -xdev -name ".env*" -not -path "*/node_modules/*" 2>/dev/null')"
-          ! docker image inspect --format '{{json .Config.Env}}' studyverse-api | grep -E 'DATABASE_URL|PASSWORD'
+      - run: infrastructure/scripts/verify-compose.sh
+      - run: infrastructure/scripts/verify-migration-failure.sh
 
-      - name: Graceful shutdown (exit code 0 on docker stop)
-        run: |
-          api="$($COMPOSE ps -q api)"
-          $COMPOSE stop --timeout 15 api
-          test "$(docker inspect --format '{{.State.ExitCode}}' "$api")" = 0
-
-      - name: Logs
+      - name: Service status
         if: always()
-        run: $COMPOSE logs --no-color
+        run: docker compose ps -a
 
-      - name: Tear down
+      - name: Tear down the job's containers
         if: always()
-        run: $COMPOSE down --volumes
+        run: docker compose down

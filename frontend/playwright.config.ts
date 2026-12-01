@@ -53,6 +53,7 @@ export default defineConfig({
     : {
         command: process.env.E2E_SKIP_BUILD ? `npx next start --port ${PORT}` : `npm run build && npx next start --port ${PORT}`,
         url: baseURL,
+        env: { STUDYVERSE_AUTH_MODE: "prototype", STUDYVERSE_API_ORIGIN: "" },
         reuseExistingServer: !isCI,
         timeout: 240_000,
         stdout: "ignore",
