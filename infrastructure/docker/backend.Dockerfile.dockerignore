@@ -1,0 +1,13 @@
+*
+!backend/package.json
+!backend/package-lock.json
+!backend/prisma.config.ts
+!backend/nest-cli.json
+!backend/tsconfig*.json
+!backend/src/**
+!database/prisma/schema.prisma
+!database/prisma/migrations/**
+backend/src/generated/
+**/*.spec.ts
+**/.DS_Store
+**/.env*

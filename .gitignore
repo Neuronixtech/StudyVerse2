@@ -1,29 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
-# dependencies (any depth: the root app and apps/api each have their own)
+# Independently installed packages
 node_modules/
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
-
-# testing
-/coverage
-/test-results/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
-/reports/
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
 
 # misc
 .DS_Store
@@ -39,10 +17,10 @@ yarn-error.log*
 .env*
 !.env.example
 
-# backend API (apps/api): build output, coverage and the generated Prisma client
-/apps/api/dist/
-/apps/api/coverage/
-/apps/api/src/generated/
+# backend API (backend): build output, coverage and the generated Prisma client
+/backend/dist/
+/backend/coverage/
+/backend/src/generated/
 
 # vercel
 .vercel
@@ -50,3 +28,16 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Frontend build and test outputs
+/frontend/.next/
+/frontend/out/
+/frontend/build/
+/frontend/coverage/
+/frontend/test-results/
+/frontend/playwright-report/
+/frontend/blob-report/
+/frontend/playwright/.cache/
+/frontend/reports/
+
+/tests/integration/test-results/
