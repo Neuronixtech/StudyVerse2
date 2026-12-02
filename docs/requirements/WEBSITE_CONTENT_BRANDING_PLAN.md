@@ -51,8 +51,8 @@ The separate note reads “Add fees increment of Rs.500 for each class”. Its u
 | Source wording | Proposed revision | Reason or question |
 | --- | --- | --- |
 | “We help you to achieve your academic dream goals.” | “We help you work towards your academic goals.” | Simplifies the sentence. |
-| “To provide affordable quality education to all the students of globe…” | “Our vision is to make quality education affordable for students worldwide, develop their scientific knowledge and skills, and help them grow into leaders and good human beings.” | Preserves the aspiration. Confirm the preferred wording about identifying potential. |
-| “To accelerate quality education in keeping mind with education is the foundation…” | “We believe education is the foundation for a successful life. Our mission is to help young people gain the knowledge, skills and courage to achieve their goals.” | Separates the principle from the mission. |
+| “To provide affordable quality education to all the students of globe…” | “Our vision is to make quality education affordable for students worldwide, develop their scientific knowledge and skills, and help them grow into leaders and good human beings.” | Client requested the original Vision statement verbatim. |
+| “To accelerate quality education in keeping mind with education is the foundation…” | “We believe education is the foundation for a successful life. Our mission is to help young people gain the knowledge, skills and courage to achieve their goals.” | Client requested the original Mission statement verbatim. |
 | “Photon Educares live classes” / “Class Room” / “persolised” | “Photon Educare’s live classes” / “classroom” / “personalised” | Confirm delivery mode before choosing a course title. |
 | “Phyics Chemistry Mahematics Biology” | “Physics, Chemistry, Mathematics and Biology” | Corrects spelling and adds separators. |
 | “On Demand PTM” / “Assignments DPPs” | Expand both abbreviations on first use after client confirmation. | The table gives neither an expansion nor a PTM reporting period. |

@@ -23,11 +23,11 @@ export default function AboutPage() {
       <div className="grid gap-6 sm:grid-cols-2">
         <section className="rounded-2xl border border-line bg-surface p-6">
           <h2 className="text-xl font-bold">Our vision</h2>
-          <p className="mt-3 leading-relaxed">To make quality education affordable for students worldwide, develop their scientific knowledge and skills, and help them recognise their potential as leaders and as human beings.</p>
+          <p className="mt-3 leading-relaxed">To provide affordable quality education to all the students of globe, by equipping Scientific knowledge and skill, identify the potential and shape up them into great leader and good human beings.</p>
         </section>
         <section className="rounded-2xl border border-line bg-surface p-6">
           <h2 className="text-xl font-bold">Our mission</h2>
-          <p className="mt-3 leading-relaxed">We believe education is the foundation for a successful life. Our mission is to help young people gain the knowledge, skills and courage to achieve their goals.</p>
+          <p className="mt-3 leading-relaxed">To accelerate quality education in keeping mind with education is the foundation upon which person can build a successful life and prepare young minds for imbibing knowledge, skills, and courage to achieve goals in their life. </p>
         </section>
       </div>
       <section>
