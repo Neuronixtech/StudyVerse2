@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, type ComponentProps, type ReactNode } from "react";
-import { ChevronDown, CircleAlert } from "lucide-react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
+import { ChevronDown, CircleAlert, Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const control =
@@ -57,6 +57,28 @@ export function Input({ className, ...rest }: ComponentProps<"input">) {
       className={cn(control, "h-10 px-3 aria-invalid:border-red-400 aria-invalid:focus:shadow-[0_0_0_4px_rgb(239_68_68/0.15)]", "border-line-strong", className)}
       {...rest}
     />
+  );
+}
+
+export function PasswordInput({
+  className,
+  visibilityLabel = "password",
+  ...props
+}: Omit<ComponentProps<"input">, "type"> & { visibilityLabel?: string }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="relative">
+      <Input {...props} type={visible ? "text" : "password"} className={cn("pr-11", className)} />
+      <button
+        type="button"
+        onClick={() => setVisible((wasVisible) => !wasVisible)}
+        className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-slate-400 hover:text-fg"
+        aria-controls={props.id}
+        aria-label={`${visible ? "Hide" : "Show"} ${visibilityLabel}`}
+      >
+        {visible ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+      </button>
+    </div>
   );
 }
 

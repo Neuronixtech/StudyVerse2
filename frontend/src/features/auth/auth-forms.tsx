@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { ArrowRight, CircleCheck, Eye, EyeOff, FlaskConical, MailCheck, ShoppingCart } from "lucide-react";
+import { ArrowRight, CircleCheck, FlaskConical, MailCheck, ShoppingCart } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Callout } from "@/components/ui/feedback";
-import { Checkbox, Field, Input, Select } from "@/components/ui/form";
+import { Checkbox, Field, Input, PasswordInput, Select } from "@/components/ui/form";
 import { toast } from "@/components/ui/toast";
 import { useSession } from "@/lib/hooks";
 import { EXAMS } from "@/lib/mock/catalog";
@@ -17,23 +17,6 @@ import { cn, isValidEmail, isValidIndianPhone } from "@/lib/utils";
 
 function safeNext(next: string | null, fallback = "/dashboard") {
   return next && next.startsWith("/") && !next.startsWith("//") ? next : fallback;
-}
-
-function PasswordInput(props: React.ComponentProps<typeof Input>) {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="relative">
-      <Input {...props} type={show ? "text" : "password"} className="pr-11" />
-      <button
-        type="button"
-        onClick={() => setShow((s) => !s)}
-        className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-slate-400 hover:text-fg"
-        aria-label={show ? "Hide password" : "Show password"}
-      >
-        {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-      </button>
-    </div>
-  );
 }
 
 function GoogleButton() {

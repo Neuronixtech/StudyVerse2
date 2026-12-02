@@ -84,7 +84,7 @@ export class AcceptDto extends ProofDto {
   @ApiPropertyOptional({ type: String })
   @IsOptional()
   @IsString()
-  @Length(15, 256)
+  @Length(8, 256)
   newPassword?: string;
 }
 export class StatusDto {

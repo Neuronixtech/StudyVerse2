@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/form";
+import { Field, Input, PasswordInput } from "@/components/ui/form";
 import { Callout } from "@/components/ui/feedback";
 import { integratedIdentity, identityApi, refreshIdentity, returnPath, useIdentity } from "@/lib/identity-client";
 
@@ -95,7 +95,9 @@ export function IdentityForm({ mode }: { mode: Mode }) {
           "POST",
           mode === "register" ? { email: text("email"), displayName: text("name") } : { email: text("email") },
         );
-        setMessage("If this email is eligible, a link will arrive in your inbox.");
+        setMessage(mode === "register"
+          ? "Check your inbox for a link to verify your email."
+          : "If this email is eligible, a link will arrive in your inbox.");
         return;
       }
       if (!proof.current) throw new Error("Open the link from your email to continue.");
@@ -179,10 +181,9 @@ export function IdentityForm({ mode }: { mode: Mode }) {
           {(newCredential || mode === "login" || mode === "admin") && (
             <Field label={newCredential ? "New password" : "Password"} required>
               {(p) => (
-                <Input
+                <PasswordInput
                   {...p}
                   required
-                  type="password"
                   name="password"
                   autoComplete={newCredential ? "new-password" : "current-password"}
                   minLength={newCredential ? 15 : 1}
@@ -198,7 +199,7 @@ export function IdentityForm({ mode }: { mode: Mode }) {
           )}
           {newCredential && (
             <Field label="Confirm password" required>
-              {(p) => <Input {...p} required type="password" name="confirm" autoComplete="new-password" />}
+              {(p) => <PasswordInput {...p} required name="confirm" autoComplete="new-password" visibilityLabel="password confirmation" />}
             </Field>
           )}
           {mode === "verify" && (

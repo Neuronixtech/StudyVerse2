@@ -39,7 +39,8 @@ export class Identity {
         data: { email: input.email, normalizedEmail: email, displayName: input.displayName.trim() },
         skipDuplicates: true,
       });
-      await this.requestMail(tx, email, "EMAIL_VERIFICATION");
+      if (!(await this.requestMail(tx, email, "EMAIL_VERIFICATION")))
+        throw new ConflictException("This email is already registered.");
     });
   }
   async requestMail(
@@ -51,19 +52,20 @@ export class Identity {
       where: { normalizedEmail: normalizeEmail(email) },
       select: { id: true },
     });
-    if (!owner) return;
+    if (!owner) return false;
     await lockUser(tx, owner.id);
     const user = await tx.user.findUniqueOrThrow({ where: owner, include: { credential: true } });
-    if (user.status !== "ACTIVE") return;
+    if (user.status !== "ACTIVE") return false;
     if (
       purpose === "EMAIL_VERIFICATION"
         ? !!user.emailVerifiedAt || !!user.credential
         : !user.emailVerifiedAt || !user.credential
     )
-      return;
+      return false;
     if (purpose === "PASSWORD_RESET")
       await tx.authEvent.create({ data: { userId: user.id, type: "PASSWORD_RESET_REQUESTED" } });
     await this.mail.enqueue(tx, purpose, user.id);
+    return true;
   }
   async redeem(input: VerifyDto | ResetDto, purpose: "EMAIL_VERIFICATION" | "PASSWORD_RESET") {
     const where = { tokenHash: digest(input.token) };

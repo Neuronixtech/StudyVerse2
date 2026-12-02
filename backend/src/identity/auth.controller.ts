@@ -10,6 +10,7 @@ import {
 import { Passkeys } from "./passkeys.service.js";
 import type { Sessions } from "./session.service.js";
 import { createValidationPipe } from "../common/errors/validation.js";
+import { ProblemDetailsSchema } from "../common/errors/problem-details.schema.js";
 import { Body, Controller, Get, Patch, HttpCode, Inject, Post, Req, Res } from "@nestjs/common";
 import { ApiBody, ApiResponse, ApiTags, ApiExtraModels, getSchemaPath } from "@nestjs/swagger";
 import type { Request, Response } from "express";
@@ -74,6 +75,13 @@ export class AuthController {
 
   @Post("register")
   @ApiResponse({ status: 202, type: AcceptedRequest })
+  @ApiResponse({
+    status: 409,
+    description: "This email is already registered.",
+    content: {
+      "application/problem+json": { schema: { $ref: getSchemaPath(ProblemDetailsSchema) } },
+    },
+  })
   @HttpCode(202)
   @BrowserRoute("public")
   @ApiBody({ type: RegisterDto })
