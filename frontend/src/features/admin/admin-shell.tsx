@@ -1,4 +1,5 @@
 "use client";
+import { brandName } from "@/lib/brand";
 import { integratedIdentity, signOut, refreshIdentity } from "@/lib/identity-client";
 
 import Link from "next/link";
@@ -140,12 +141,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <ShieldCheck className="size-7" />
           </span>
           <h1 className="mt-5 text-2xl font-extrabold">Admin sign-in required</h1>
-          <p className="mt-2 text-sm text-slate-500">The admin console is only available to invited StudyVerse staff.</p>
+          <p className="mt-2 text-sm text-slate-500">The admin console is only available to invited staff.</p>
           <ButtonLink href={`/admin/login?next=${encodeURIComponent(pathname)}`} block className="mt-6">
             Go to admin login
           </ButtonLink>
           <Link href="/" className="mt-4 inline-block text-sm font-semibold text-brand-700 dark:text-brand-300 hover:underline">
-            Back to StudyVerse
+            Back to {brandName}
           </Link>
         </div>
         <PrototypeToolbar />

@@ -17,7 +17,7 @@ beforeEach(() => {
 });
 
 describe("SiteHeader", () => {
-  it("PUB-002 — links to Home, Courses, Tests and Bookstore", () => {
+  it("PUB-002 — links to the catalog, company pages and subscription", () => {
     renderWithStore(<SiteHeader />);
     const links = within(mainNav()).getAllByRole("link");
     expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
@@ -25,6 +25,8 @@ describe("SiteHeader", () => {
       ["Courses", "/courses"],
       ["Tests", "/tests"],
       ["Bookstore", "/books"],
+      ["About", "/about"],
+      ["Contact", "/contact"],
       ["Subscribe", "/subscribe"],
     ]);
   });
@@ -35,6 +37,8 @@ describe("SiteHeader", () => {
     ["/courses/jee-physics-mechanics", "Courses"],
     ["/tests/t-demo", "Tests"],
     ["/books/cart", "Bookstore"],
+    ["/about", "About"],
+    ["/contact", "Contact"],
   ])("PUB-002 — on %s the active item is %s", (path, active) => {
     setNavigation({ path });
     renderWithStore(<SiteHeader />);
@@ -80,7 +84,7 @@ describe("SiteHeader", () => {
     await user.click(screen.getByRole("button", { name: "Open menu" }));
     const drawer = screen.getByRole("dialog", { name: "Menu" });
     const links = within(within(drawer).getByRole("navigation", { name: "Mobile" })).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Home", "Courses", "Tests", "Bookstore", "Subscribe"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Home", "Courses", "Tests", "Bookstore", "About", "Contact", "Subscribe"]);
 
     await user.click(within(drawer).getByRole("button", { name: "Close panel" }));
     expect(screen.queryByRole("dialog", { name: "Menu" })).not.toBeInTheDocument();

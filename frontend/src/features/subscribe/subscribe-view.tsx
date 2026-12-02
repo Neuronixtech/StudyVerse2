@@ -190,7 +190,7 @@ function Subscribe({ initialPlan }: { initialPlan: PlanDays }) {
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1.15fr]">
           {/* Step 2 */}
           <section aria-labelledby="step2">
-            <StepTitle n={2} id="step2" title="Pay outside StudyVerse" />
+            <StepTitle n={2} id="step2" title="Pay outside the platform" />
             <Card className="mt-5 p-5">
               <div className="flex items-center justify-between rounded-xl bg-brand-50 dark:bg-brand-400/10 px-4 py-3">
                 <span className="text-sm font-semibold text-brand-900 dark:text-brand-100">Amount to pay</span>

@@ -167,7 +167,7 @@ export function ReviewRequestDialog({ requestId, onClose }: { requestId: string 
           ) : (
             <p className="mt-2 rounded-xl border border-dashed border-line-strong bg-slate-50 p-6 text-center text-sm text-slate-500">No screenshot attached</p>
           )}
-          <p className="mt-3 text-xs text-slate-500">Verify the payment in your UPI/bank statement outside StudyVerse before approving.</p>
+          <p className="mt-3 text-xs text-slate-500">Verify the payment in your UPI/bank statement outside the platform before approving.</p>
         </div>
       </div>
 

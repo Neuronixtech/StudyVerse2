@@ -8,37 +8,36 @@ import {
   Clock,
   Gift,
   GraduationCap,
-  LayoutGrid,
-  MonitorSmartphone,
-  Quote,
   Sparkles,
-  Star,
   Timer,
-  Users,
-  WalletCards,
 } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/badge";
 import { HeroSearch, PopularCourses, PricingTeaser, TestsShowcase } from "@/features/home/home-client";
 import { EXAMS } from "@/lib/mock/catalog";
+import { publicMetadata } from "@/lib/public-metadata";
+import { brandName, company, learningBenefits } from "@/lib/brand";
 import { cn } from "@/lib/utils";
+
+export const metadata = publicMetadata("/", brandName, company.overview);
 
 export default function HomePage() {
   return (
     <>
       <Hero />
       <FeatureBand />
+      <WhySection />
 
       <section className="container-page py-20 lg:py-24" aria-labelledby="popular-heading">
         <SectionHeading
-          eyebrow="Popular courses"
+          eyebrow="Demo course catalog"
           id="popular-heading"
           title={
             <>
-              Explore our most <span className="text-brand-600 dark:text-brand-400">popular courses</span>
+              Explore the <span className="text-brand-600 dark:text-brand-400">course catalog</span>
             </>
           }
-          description="Concept-first recorded courses built around the JEE and MHT-CET syllabus. Every course has a free preview lesson."
+          description="Explore sample courses and try a free preview lesson."
         />
         <div className="mt-12">
           <PopularCourses />
@@ -52,7 +51,6 @@ export default function HomePage() {
 
       <ExamBand />
       <DemoSection />
-      <WhySection />
 
       <section className="bg-mist py-20 lg:py-24" aria-labelledby="tests-heading">
         <div className="container-page">
@@ -77,19 +75,16 @@ export default function HomePage() {
         </div>
       </section>
 
-      <Testimonials />
-      <NumbersBand />
-
       <section className="container-page py-20 lg:py-24" aria-labelledby="pricing-heading">
         <SectionHeading
-          eyebrow="One simple plan"
+          eyebrow="Subscriptions"
           id="pricing-heading"
           title={
             <>
-              One subscription. <span className="text-brand-600 dark:text-brand-400">Everything unlocked.</span>
+              Demo subscription plans
             </>
           }
-          description="No per-course pricing. Pick a duration, pay via UPI or bank transfer, and get access once our team verifies your payment."
+          description="Preview the subscription options available in the demo."
         />
         <div className="mx-auto mt-14 max-w-5xl">
           <PricingTeaser />
@@ -134,13 +129,13 @@ function Hero() {
       <div className="container-page grid grid-cols-1 items-center gap-12 pt-12 pb-28 lg:grid-cols-[1.05fr_1fr] lg:pt-16 lg:pb-36">
         <div className="animate-slide-up">
           <span className="inline-flex flex-wrap items-center gap-2 rounded-full border border-brand-200 dark:border-brand-400/30 bg-surface px-3 py-1 text-xs font-semibold text-brand-700 dark:text-brand-300 shadow-xs">
-            <Sparkles className="size-3.5" /> JEE Main · JEE Advanced · MHT-CET
+            <Sparkles className="size-3.5" /> {company.tagline}
           </span>
           <h1 className="mt-5 text-4xl leading-[1.1] font-extrabold tracking-tight text-balance sm:text-5xl lg:text-[56px]">
-            Crack your engineering entrance with <span className="text-brand-600 dark:text-brand-400">structured preparation</span>
+            Why study with <span className="text-brand-600 dark:text-brand-400">{brandName}</span>?
           </h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-500 sm:text-lg">
-            Recorded courses by experienced faculty, NTA-style practice tests and one all-access subscription — everything an aspirant needs, in one place.
+            {company.overview}
           </p>
           <div className="mt-8">
             <HeroSearch />
@@ -151,30 +146,6 @@ function Hero() {
             </ButtonLink>
             <span className="text-sm text-slate-500">No sign-up needed</span>
           </div>
-          <dl className="mt-10 grid max-w-xl grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
-            {[
-              { icon: <Users />, value: "25,000+", label: "Aspirants" },
-              { icon: <BookOpen />, value: "120+", label: "Video lessons" },
-              { icon: <LayoutGrid />, value: "40+", label: "Practice tests" },
-              { icon: <Star />, value: "4.8/5", label: "Avg. rating" },
-            ].map((s) => (
-              <div key={s.label}>
-                <dt className="sr-only">{s.label}</dt>
-                <dd className="flex items-center gap-2.5">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-100 dark:bg-brand-400/15 text-brand-700 dark:text-brand-300 [&_svg]:size-4" aria-hidden>
-                    {s.icon}
-                  </span>
-                  <span>
-                    <span className="block text-base font-extrabold text-fg">{s.value}</span>
-                    {/* Visible caption; screen readers already get it from the <dt> */}
-                    <span className="block text-xs text-slate-500" aria-hidden>
-                      {s.label}
-                    </span>
-                  </span>
-                </dd>
-              </div>
-            ))}
-          </dl>
         </div>
         <HeroVisual />
       </div>
@@ -244,25 +215,6 @@ function HeroVisual() {
         </div>
       </div>
 
-      {/* Floating badges, as in the reference design */}
-      <div className="absolute top-0 left-0 flex animate-float items-center gap-2.5 rounded-2xl bg-surface px-3.5 py-2.5 shadow-lift">
-        <span className="grid size-9 place-items-center rounded-xl bg-brand-100 dark:bg-brand-400/15 text-brand-700 dark:text-brand-300">
-          <Users className="size-4" />
-        </span>
-        <div>
-          <p className="text-sm font-extrabold text-fg">12,000+</p>
-          <p className="text-[11px] text-slate-500">Mock tests taken</p>
-        </div>
-      </div>
-      <div className="absolute right-0 bottom-[16%] flex animate-float items-center gap-2 rounded-2xl bg-surface px-3.5 py-2.5 shadow-lift [animation-delay:1.5s] sm:-right-2">
-        <span className="grid size-9 place-items-center rounded-xl bg-amber-100 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400">
-          <Star className="size-4 fill-amber-400" />
-        </span>
-        <div>
-          <p className="text-sm font-extrabold text-fg">4.8 / 5</p>
-          <p className="text-[11px] text-slate-500">Course rating</p>
-        </div>
-      </div>
       <div className="absolute -bottom-6 left-[8%] flex animate-float items-center gap-3 rounded-2xl bg-surface px-4 py-3 shadow-lift [animation-delay:3s]">
         <span className="grid size-10 place-items-center rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
           <CirclePlay className="size-5" />
@@ -282,24 +234,21 @@ function HeroVisual() {
 /* --------------------------- Feature band --------------------------- */
 
 function FeatureBand() {
-  const features = [
-    { icon: <BookOpen />, title: "Structured courses", text: "Course → modules → lessons, mapped to the syllabus." },
-    { icon: <Timer />, title: "NTA-style tests", text: "Palette, timers, review marking — exactly like the real CBT." },
-    { icon: <WalletCards />, title: "One all-access plan", text: "Every course and test with a single subscription." },
-    { icon: <MonitorSmartphone />, title: "Learn on any device", text: "Lessons and exams work on phone, tablet and desktop." },
-  ];
+  const icons = [BookOpen, Clock, GraduationCap, BadgeCheck];
   return (
     <section className="container-page relative z-10 -mt-16 lg:-mt-20" aria-label="Highlights">
       <div className="grid grid-cols-1 gap-px overflow-hidden rounded-3xl bg-linear-to-r from-brand-600 via-brand-600 to-brand-700 p-1 shadow-lift sm:grid-cols-2 lg:grid-cols-4">
-        {features.map((f, i) => (
-          <div key={f.title} className={cn("flex items-start gap-4 p-6 text-white", i > 0 && "lg:border-l lg:border-white/15")}>
-            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-surface text-brand-700 dark:text-brand-300 shadow-sm [&_svg]:size-5">{f.icon}</span>
-            <div>
-              <h3 className="text-base font-bold text-white">{f.title}</h3>
-              <p className="mt-1 text-sm leading-relaxed text-brand-50/85">{f.text}</p>
+        {learningBenefits.map((benefit, i) => {
+          const Icon = icons[i];
+          return (
+            <div key={benefit} className={cn("flex items-center gap-4 p-6 text-white", i > 0 && "lg:border-l lg:border-white/15")}>
+              <span className="grid size-12 shrink-0 place-items-center rounded-full bg-surface text-brand-700 dark:text-brand-300">
+                <Icon aria-hidden className="size-5" />
+              </span>
+              <p className="font-bold">{benefit}</p>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );
@@ -309,19 +258,9 @@ function FeatureBand() {
 
 function ExamBand() {
   return (
-    <section className="bg-linear-to-r from-brand-700 via-brand-600 to-brand-700" aria-label="Exams we cover">
+    <section className="bg-linear-to-r from-brand-700 via-brand-600 to-brand-700" aria-label="Demo exam catalog">
       <div className="container-page flex flex-col items-center gap-6 py-8 lg:flex-row lg:justify-between">
-        <div className="text-center lg:text-left">
-          <p className="text-lg font-extrabold text-white">Rated “Excellent” by aspirants</p>
-          <p className="mt-1 flex items-center justify-center gap-2 text-sm text-brand-50 lg:justify-start">
-            <span className="flex">
-              {Array.from({ length: 5 }, (_, i) => (
-                <Star key={i} className="size-4 fill-amber-400 text-amber-400" />
-              ))}
-            </span>
-            4.8 average across 6,500+ course ratings
-          </p>
-        </div>
+        <h2 className="text-lg font-bold text-white">Exams in the demo catalog</h2>
         <ul className="flex flex-wrap justify-center gap-3">
           {EXAMS.map((e) => (
             <li key={e.id} className="flex items-center gap-2 rounded-xl bg-surface px-4 py-2.5 shadow-sm">
@@ -411,140 +350,12 @@ function DemoSection() {
 
 function WhySection() {
   return (
-    <section className="container-page pb-20 lg:pb-24" aria-labelledby="why-heading">
-      <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2">
-        <div>
-          <p className="text-xs font-bold tracking-widest text-brand-600 dark:text-brand-400 uppercase">Why choose us</p>
-          <h2 id="why-heading" className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
-            Empowering aspirants across India
-          </h2>
-          <p className="mt-4 max-w-lg text-base leading-relaxed text-slate-500">
-            StudyVerse is built for focused, self-paced preparation. Learn a concept, practise it under exam conditions, then review exactly where you lost marks.
-          </p>
-          <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {[
-              "Lifetime-style access while subscribed",
-              "Taught by experienced JEE faculty",
-              "Resume lessons where you left off",
-              "Section-wise performance analysis",
-              "Historical results never change",
-              "Works great on mobile data",
-            ].map((f) => (
-              <li key={f} className="flex items-start gap-2.5 text-sm">
-                <BadgeCheck className="mt-0.5 size-4 shrink-0 text-brand-600 dark:text-brand-400" /> {f}
-              </li>
-            ))}
-          </ul>
-          <ButtonLink href="/courses" className="mt-8" pill>
-            Explore courses <ArrowRight />
-          </ButtonLink>
-        </div>
-        <div className="relative" aria-hidden>
-          <div className="overflow-hidden rounded-3xl bg-linear-to-br from-ink via-brand-950 to-brand-800 p-6 shadow-2xl sm:p-8">
-            <div className="bg-grid-faint absolute inset-0 rounded-3xl opacity-40" />
-            <div className="relative">
-              <div className="flex items-center gap-2 text-xs font-semibold text-brand-200">
-                <span className="size-2 rounded-full bg-red-400" /> Now playing · Mechanics Masterclass
-              </div>
-              <p className="mt-2 text-xl font-bold text-white">Projectile motion</p>
-              <div className="mt-6 grid aspect-video place-items-center rounded-2xl bg-white/5 ring-1 ring-white/10">
-                <span className="grid size-16 place-items-center rounded-full bg-surface text-brand-700 dark:text-brand-300 shadow-xl">
-                  <CirclePlay className="size-8" />
-                </span>
-              </div>
-              <div className="mt-5 flex items-center gap-3 text-xs text-white/70">
-                <span className="font-mono">18:40</span>
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
-                  <div className="h-full w-[68%] rounded-full bg-brand-400" />
-                </div>
-                <span className="font-mono">27:40</span>
-              </div>
-            </div>
-          </div>
-          <div className="absolute -bottom-14 left-6 flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 shadow-lift sm:left-10">
-            <span className="grid size-10 place-items-center rounded-full bg-brand-600 text-white">
-              <CirclePlay className="size-5" />
-            </span>
-            <div>
-              <p className="text-sm font-bold text-fg">Watch how it works</p>
-              <p className="text-xs text-slate-500">2 min overview</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* --------------------------- Testimonials --------------------------- */
-
-function Testimonials() {
-  const items = [
-    { name: "Aditi R.", meta: "JEE Main 2026 · 99.2 percentile", quote: "The mock tests feel exactly like the NTA interface. By exam day the palette and timer were second nature, so I could focus only on questions." },
-    { name: "Harsh V.", meta: "JEE Advanced aspirant · Kota", quote: "Mechanics finally clicked with the free-body diagram drills. Being able to resume lessons on my phone during travel was a big help." },
-    { name: "Pooja K.", meta: "MHT-CET 2026 · Pune", quote: "One subscription for everything is so simple. Payment by UPI was approved the same evening and I could start right away." },
-  ];
-  return (
-    <section className="container-page py-20 lg:py-24" aria-labelledby="testimonials-heading">
-      <div className="mx-auto max-w-2xl text-center">
-        <p className="text-xs font-bold tracking-widest text-brand-600 dark:text-brand-400 uppercase">Student reviews</p>
-        <h2 id="testimonials-heading" className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
-          What our students say
-        </h2>
-      </div>
-      <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
-        {items.map((t, i) => (
-          <figure
-            key={t.name}
-            className={cn(
-              "flex flex-col rounded-2xl border p-6 shadow-card",
-              i === 1 ? "border-brand-600 bg-brand-600 text-white" : "border-line bg-surface",
-            )}
-          >
-            <Quote className={cn("size-8", i === 1 ? "text-brand-200" : "text-brand-200")} />
-            <div className="mt-3 flex">
-              {Array.from({ length: 5 }, (_, s) => (
-                <Star key={s} className="size-4 fill-amber-400 text-amber-400" />
-              ))}
-            </div>
-            <blockquote className={cn("mt-3 flex-1 text-sm leading-relaxed", i === 1 ? "text-brand-50" : "text-slate-600")}>“{t.quote}”</blockquote>
-            <figcaption className="mt-5 flex items-center gap-3">
-              <span className={cn("grid size-10 place-items-center rounded-full text-sm font-bold", i === 1 ? "bg-surface text-brand-700 dark:text-brand-300" : "bg-brand-100 dark:bg-brand-400/15 text-brand-800 dark:text-brand-200")}>
-                {t.name[0]}
-              </span>
-              <span>
-                <span className={cn("block text-sm font-bold", i === 1 ? "text-white" : "text-fg")}>{t.name}</span>
-                <span className={cn("block text-xs", i === 1 ? "text-brand-50" : "text-slate-500")}>{t.meta}</span>
-              </span>
-            </figcaption>
-          </figure>
-        ))}
-      </div>
-      <p className="mt-6 text-center text-xs text-slate-400">Testimonials and figures on this page are placeholder content for the prototype.</p>
-    </section>
-  );
-}
-
-function NumbersBand() {
-  return (
-    <section className="relative overflow-hidden bg-linear-to-br from-brand-600 to-brand-800" aria-label="StudyVerse by numbers">
-      <div className="bg-grid-faint absolute inset-0 opacity-40" />
-      <div className="container-page relative py-14">
-        <h2 className="text-center text-2xl font-extrabold text-white">StudyVerse by numbers</h2>
-        <dl className="mt-8 grid grid-cols-2 gap-8 lg:grid-cols-4">
-          {[
-            { v: "500+", l: "Hours of recorded lessons" },
-            { v: "45+", l: "Expert-curated tests" },
-            { v: "30+", l: "Chapters covered" },
-            { v: "5,00,000+", l: "Questions attempted" },
-          ].map((s) => (
-            <div key={s.l} className="text-center">
-              <dt className="sr-only">{s.l}</dt>
-              <dd className="text-3xl font-extrabold text-white sm:text-4xl">{s.v}</dd>
-              <dd className="mt-1 text-sm text-brand-100">{s.l}</dd>
-            </div>
-          ))}
-        </dl>
+    <section className="container-page pt-16 lg:pt-20" aria-labelledby="why-heading">
+      <div className="rounded-3xl border border-line bg-mist p-8 sm:p-12">
+        <h2 id="why-heading" className="text-3xl font-extrabold tracking-tight">A foundation for NEET and JEE</h2>
+        <blockquote className="mt-4 max-w-2xl text-lg leading-relaxed">“Photon Educare was founded to bridge the gap between school learning and higher academic excellence.”</blockquote>
+        <p className="mt-3 text-sm font-semibold">{company.founder} · Founder</p>
+        <ButtonLink href="/about" className="mt-6" variant="outline" pill>About {brandName} <ArrowRight /></ButtonLink>
       </div>
     </section>
   );
@@ -554,8 +365,8 @@ function NumbersBand() {
 
 function Faq() {
   const faqs = [
-    { q: "How does the subscription work?", a: "There is one all-access plan available for 30, 90 or 365 days. It unlocks every published course lesson and every regular practice test while it is active." },
-    { q: "How do I pay?", a: "Pay outside StudyVerse via UPI or bank transfer, then submit the transaction reference on the Subscribe page. Our team verifies the payment and activates your plan — usually within 24 hours." },
+    { q: "How does the subscription work?", a: "The demo has an all-access plan available for 30, 90 or 365 days. It unlocks every published course lesson and every regular practice test while it is active." },
+    { q: "How do I pay?", a: "In the demo, the Subscribe page accepts a sample transaction reference for review." },
     { q: "What happens when my subscription expires?", a: "Your account, lesson progress and exam history stay safe. Paid lessons and regular tests lock until you renew; free previews and the demo test remain available." },
     { q: "Can I renew before my plan ends?", a: "Yes. A renewal approved while you are active extends your existing expiry date, so you never lose unused days." },
     { q: "Do I need an account for the demo test?", a: "No. Anyone can attempt the free demo test and see the result instantly. Sign in afterwards if you want to keep the result in your history." },
@@ -568,7 +379,7 @@ function Faq() {
           <h2 id="faq-heading" className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">
             Frequently asked questions
           </h2>
-          <p className="mt-3 text-slate-500">Can&apos;t find an answer? Write to support@studyverse.example.</p>
+          <p className="mt-3 text-slate-500">Can&apos;t find an answer? Email <a className="break-words underline" href={`mailto:${company.email}`}>{company.email}</a>.</p>
         </div>
         <div className="space-y-3">
           {faqs.map((f) => (

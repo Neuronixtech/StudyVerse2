@@ -245,7 +245,7 @@ export function ReturnsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Returns & refunds" description={`Damaged, defective or incorrect books can be reported within ${state.bookstore.returnWindowDays} days of delivery. Refunds are sent outside StudyVerse and recorded here.`} />
+      <PageHeader title="Returns & refunds" description={`Damaged, defective or incorrect books can be reported within ${state.bookstore.returnWindowDays} days of delivery. Refunds are sent outside the platform and recorded here.`} />
       <Tabs label="Queue" value={tab} onChange={setTab} items={[{ value: "returns", label: "Return requests", count: returns.length }, { value: "cancellations", label: "Cancellation requests", count: cancels.length }, { value: "refunds", label: "Refunds to record", count: refunds.length }, { value: "resolved", label: "Closed", count: resolved.length }]} />
       {list.length === 0 ? (
         <EmptyState icon={<Inbox />} title="Queue is empty" description="Nothing to review right now." />

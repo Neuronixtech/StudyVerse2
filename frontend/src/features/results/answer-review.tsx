@@ -60,7 +60,7 @@ export function AnswerReview({ attemptId }: { attemptId: string }) {
         <EmptyState
           icon={<Lock />}
           title="Solutions haven't been released yet"
-          description="The StudyVerse team will release detailed solutions for this test after the review window. Your score is already final."
+          description="The teaching team will release detailed solutions for this test after the review window. Your score is already final."
           action={<ButtonLink href={`/results/${attempt.id}`}>Back to result</ButtonLink>}
         />
       </div>

@@ -17,6 +17,7 @@ import {
   Lock,
   X,
 } from "lucide-react";
+import { brandName } from "@/lib/brand";
 import { LogoMark } from "@/components/brand";
 import { UnlockPrompt } from "@/components/unlock-prompt";
 import { Badge } from "@/components/ui/badge";
@@ -85,7 +86,7 @@ export function LessonPlayer({ slug, lessonId }: { slug: string; lessonId: strin
           <Link href={`/courses/${course.slug}`} className="flex items-center gap-2 rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 hover:text-fg" aria-label="Back to course page">
             <ArrowLeft className="size-5" />
           </Link>
-          <Link href="/" aria-label="StudyVerse home" className="hidden sm:block">
+          <Link href="/" aria-label={`${brandName} home`} className="hidden sm:block">
             <LogoMark className="size-8" />
           </Link>
           <div className="min-w-0 flex-1">

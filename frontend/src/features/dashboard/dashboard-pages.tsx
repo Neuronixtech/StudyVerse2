@@ -1,5 +1,6 @@
 "use client";
 
+import { brandName } from "@/lib/brand";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
@@ -279,7 +280,7 @@ export function MyCourses() {
       )}
       {archived.length > 0 && (
         <Callout tone="info" title="Archived courses in your history">
-          {archived.map((c) => c.title).join(", ")} — archived by StudyVerse. Your progress is preserved.
+          {archived.map((c) => c.title).join(", ")} — archived by the team. Your progress is preserved.
         </Callout>
       )}
     </div>
@@ -656,7 +657,7 @@ function ProfileForm({ learner }: { learner: Learner }) {
           toast({ title: "Signed out", simulated: true });
           router.push("/");
         }}
-        title="Log out of StudyVerse?"
+        title={`Log out of ${brandName}?`}
         confirmLabel="Log out"
         tone="danger"
       />

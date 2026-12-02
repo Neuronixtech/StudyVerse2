@@ -1,6 +1,7 @@
 "use client";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import Link from "next/link";
+import { Logo } from "@/components/brand";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -144,6 +145,7 @@ export function IdentityForm({ mode }: { mode: Mode }) {
   }
   return (
     <div className="mx-auto w-full max-w-md space-y-5 p-4">
+      {(mode === "admin" || mode === "invite") && <Logo suffix="Admin" />}
       <h1 className="text-3xl font-extrabold tracking-tight">{titles[mode]}</h1>
       {!integratedIdentity && <Callout tone="info">Email links are available when the account service is connected.</Callout>}
       {error && <Callout tone="danger">{error}</Callout>}

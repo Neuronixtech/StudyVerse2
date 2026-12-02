@@ -650,7 +650,7 @@ function CancellationDialog({ order, onClose }: { order: BookOrder; onClose: () 
         {decision === "approve" && order.status === "processing" && <p className="text-xs text-slate-500">Stock deducted at payment confirmation will be returned to inventory.</p>}
         {decision === "approve" && paid > 0 && (
           <div className="rounded-xl border border-line p-4">
-            <Checkbox checked={withRefund} onChange={(e) => setWithRefund(e.target.checked)} label={`Record manual refund of the ${formatINR(paid)} paid`} description="Refunds are sent outside StudyVerse by UPI or bank transfer." />
+            <Checkbox checked={withRefund} onChange={(e) => setWithRefund(e.target.checked)} label={`Record manual refund of the ${formatINR(paid)} paid`} description="Refunds are sent outside the platform by UPI or bank transfer." />
             {withRefund && <div className="mt-4"><RefundFields v={refund} set={setRefund} max={paid} /></div>}
           </div>
         )}
@@ -714,7 +714,7 @@ function RefundDialog({ order, context, onClose }: { order: BookOrder; context: 
       <div className="space-y-4">
         <RefundFields v={v} set={(x) => { setV(x); setError(null); }} max={max} />
         {error && <p className="text-sm font-semibold text-red-600 dark:text-red-400">{error}</p>}
-        <SimulatedNote>Refunds are sent outside StudyVerse. This only records the details.</SimulatedNote>
+        <SimulatedNote>Refunds are sent outside the platform. This only records the details.</SimulatedNote>
       </div>
     </Modal>
   );

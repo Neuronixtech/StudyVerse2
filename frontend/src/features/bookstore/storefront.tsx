@@ -1,5 +1,6 @@
 "use client";
 
+import { brandName } from "@/lib/brand";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -84,7 +85,7 @@ export function BookstoreLanding() {
         <div className="container-page relative grid items-center gap-10 py-12 lg:grid-cols-[1.2fr_1fr] lg:py-16">
           <div>
             <Breadcrumbs items={[{ href: "/", label: "Home" }, { label: "Bookstore" }]} />
-            <Eyebrow className="mt-5">StudyVerse Bookstore</Eyebrow>
+            <Eyebrow className="mt-5">{brandName} Bookstore</Eyebrow>
             <h1 className="mt-4 text-4xl leading-tight font-extrabold tracking-tight text-balance sm:text-5xl">
               Books for every <span className="text-brand-600 dark:text-brand-400">JEE & MHT-CET</span> chapter
             </h1>
@@ -151,7 +152,7 @@ export function BookstoreLanding() {
         </div>
       </section>
 
-      <Shelf title="Featured for this season" subtitle="Hand-picked by the StudyVerse faculty" books={featured} href="/books/catalog?sort=popular" />
+      <Shelf title="Featured for this season" subtitle="Browse featured books in the demo catalog" books={featured} href="/books/catalog?sort=popular" />
       <div className="bg-mist">
         <Shelf title="New arrivals" subtitle="Fresh editions and new titles" books={newest} href="/books/catalog?sort=newest" />
       </div>

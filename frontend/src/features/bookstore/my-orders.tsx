@@ -206,7 +206,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                   <dd className="font-semibold text-fg">{formatDate(order.shipment.deliveredAt ?? order.shipment.dispatchedAt)}</dd>
                 </div>
               </dl>
-              <p className="border-t border-line px-5 py-3 text-xs text-slate-500">Tracking updates are entered manually by StudyVerse — no courier integration in the prototype.</p>
+              <p className="border-t border-line px-5 py-3 text-xs text-slate-500">Tracking updates are entered manually by staff — no courier integration in the prototype.</p>
             </Card>
           )}
 
@@ -219,7 +219,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                 </p>
                 <p className="text-slate-600">{order.returnRequest.details}</p>
                 {order.returnRequest.photos.length > 0 && <p className="flex items-center gap-1.5 text-xs text-slate-500"><Camera className="size-3.5" /> {order.returnRequest.photos.join(", ")}</p>}
-                {order.returnRequest.decisionNote && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs"><strong>StudyVerse:</strong> {order.returnRequest.decisionNote}</p>}
+                {order.returnRequest.decisionNote && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs"><strong>Order support:</strong> {order.returnRequest.decisionNote}</p>}
                 {order.returnRequest.replacement && <p className="text-xs text-slate-600">Replacement: {order.returnRequest.replacement.courier} · <span className="font-mono">{order.returnRequest.replacement.tracking}</span></p>}
               </div>
             </Card>

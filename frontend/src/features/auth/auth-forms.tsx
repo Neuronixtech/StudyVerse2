@@ -8,6 +8,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Callout } from "@/components/ui/feedback";
 import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { toast } from "@/components/ui/toast";
+import { brandName } from "@/lib/brand";
 import { useSession } from "@/lib/hooks";
 import { EXAMS } from "@/lib/mock/catalog";
 import { LEARNER_PERSONAS } from "@/lib/mock/seed";
@@ -99,7 +100,7 @@ export function LoginForm() {
     <div>
       <h1 className="text-3xl font-extrabold tracking-tight">Log in</h1>
       <p className="mt-2 text-slate-500">
-        New to StudyVerse?{" "}
+        New to {brandName}?{" "}
         <Link href={`/signup${params.size ? `?${params}` : ""}`} className="font-semibold text-brand-700 dark:text-brand-300 hover:underline">
           Create a free account
         </Link>
@@ -238,7 +239,7 @@ export function SignupForm() {
         targetYear: Number(v.targetYear),
       });
       if (claim) claimAttempt(claim, id);
-      toast({ title: "Account created", description: claim ? "Your demo result was saved to your history." : "Welcome to StudyVerse!", simulated: true });
+      toast({ title: "Account created", description: claim ? "Your demo result was saved to your history." : `Welcome to ${brandName}!`, simulated: true });
       router.replace(next);
     }, 700);
   };

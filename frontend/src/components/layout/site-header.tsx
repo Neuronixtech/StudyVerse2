@@ -34,6 +34,8 @@ const NAV = [
   { href: "/courses", label: "Courses" },
   { href: "/tests", label: "Tests" },
   { href: "/books", label: "Bookstore" },
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -82,8 +84,8 @@ export function SiteHeader() {
         {/* Signed-in phones need the room for cart, notifications and account (overflowed at ≤ 389 px) */}
         <Logo compactOnMobile={!!learner} />
 
-        {/* Inline nav only from lg: at tablet widths (768–1023px) it doesn't fit beside the account controls. */}
-        <nav aria-label="Main" className="ml-6 hidden items-center gap-1 lg:flex">
+        {/* Use the menu on compact screens so account controls remain reachable. */}
+        <nav aria-label="Main" className="ml-6 hidden items-center gap-1 xl:flex">
           {NAV.map((item) => (
             <Link
               key={item.href}
@@ -191,7 +193,7 @@ export function SiteHeader() {
           )}
           <button
             type="button"
-            className="grid size-10 place-items-center rounded-lg text-fg hover:bg-slate-100 lg:hidden"
+            className="grid size-10 place-items-center rounded-lg text-fg hover:bg-slate-100 xl:hidden"
             aria-label="Open menu"
             onClick={() => setMobileOpen(true)}
           >

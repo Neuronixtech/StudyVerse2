@@ -10,6 +10,19 @@ test.describe("Public website and navigation", () => {
     await expect(page.getByRole("contentinfo")).toBeVisible();
   });
 
+  test("company information links to leadership and the published support contacts", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "About" }).click();
+    const main = page.getByRole("main");
+    await expect(main.getByText("Dr. Veeresh Kalkori", { exact: false }).first()).toBeVisible();
+    await expect(main.getByText("Asharani V Kalkori")).toBeVisible();
+    await main.getByRole("link", { name: "Contact Photon Educare" }).click();
+    await expect(main.getByRole("link", { name: "support@photoneducare.com" })).toHaveAttribute("href", "mailto:support@photoneducare.com");
+    await expect(main.getByRole("link", { name: "9731567830" })).toHaveAttribute("href", "tel:+919731567830");
+    await expect(main.getByText("Social links coming soon")).toBeVisible();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://photoneducare.com/contact");
+  });
+
   test("PUB-002 — main navigation, active state and browser history", async ({ page }) => {
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Main" });

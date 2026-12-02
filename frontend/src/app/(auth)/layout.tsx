@@ -1,4 +1,5 @@
-import { BadgeCheck, Quote, Star } from "lucide-react";
+import { company, learningBenefits } from "@/lib/brand";
+import { BadgeCheck, Quote } from "lucide-react";
 import { Logo } from "@/components/brand";
 import { PrototypeToolbar } from "@/components/layout/prototype-toolbar";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -14,7 +15,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <main className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-md">{children}</div>
         </main>
-        <p className="text-center text-xs text-slate-400 lg:text-left">© 2026 StudyVerse · UI prototype — authentication is simulated.</p>
+        <p className="text-center text-xs text-slate-400 lg:text-left">© 2026 {company.legalName}{process.env.NEXT_PUBLIC_STUDYVERSE_AUTH !== "enabled" && " · UI prototype — authentication is simulated."}</p>
       </div>
 
       <aside className="relative hidden overflow-hidden bg-linear-to-br from-brand-600 via-brand-700 to-brand-900 lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-14">
@@ -23,11 +24,11 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="absolute -bottom-32 -left-20 size-96 rounded-full bg-brand-400/20 blur-2xl" />
         <div className="relative">
           <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/25">
-            JEE Main · JEE Advanced · MHT-CET
+            {company.tagline}
           </span>
-          <h2 className="mt-6 max-w-md text-4xl leading-tight font-extrabold text-white">Your entrance prep, organised in one place.</h2>
+          <h2 className="mt-6 max-w-md text-4xl leading-tight font-extrabold text-white">Our approach to learning</h2>
           <ul className="mt-8 space-y-4 text-brand-50">
-            {["Recorded lessons that remember where you stopped", "NTA-style tests with instant, section-wise results", "One all-access plan — activated after a quick payment check"].map((t) => (
+            {learningBenefits.map((t) => (
               <li key={t} className="flex items-start gap-3">
                 <BadgeCheck className="mt-0.5 size-5 shrink-0 text-brand-200" />
                 {t}
@@ -38,18 +39,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <figure className="relative rounded-2xl bg-white/10 p-6 ring-1 ring-white/20 backdrop-blur-sm">
           <Quote className="size-7 text-brand-200" />
           <blockquote className="mt-3 text-base leading-relaxed text-white">
-            “The mock interface felt exactly like the real exam. By test day I wasn&apos;t thinking about buttons — only questions.”
+            “Together, let’s build strong foundations today to empower the innovators of tomorrow.”
           </blockquote>
-          <figcaption className="mt-4 flex items-center justify-between">
-            <span>
-              <span className="block text-sm font-bold text-white">Aditi R.</span>
-              <span className="block text-xs text-brand-100">JEE Main 2026 aspirant (placeholder testimonial)</span>
-            </span>
-            <span className="flex">
-              {Array.from({ length: 5 }, (_, i) => (
-                <Star key={i} className="size-4 fill-amber-400 text-amber-400" />
-              ))}
-            </span>
+          <figcaption className="mt-4 text-sm text-brand-50">
+            {company.founder} · Founder, CEO &amp; Faculty
           </figcaption>
         </figure>
       </aside>

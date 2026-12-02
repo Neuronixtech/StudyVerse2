@@ -1,3 +1,4 @@
+import { company } from "@/lib/brand";
 import { scoreSnapshot, snapshotOf } from "../exam";
 import type {
   Address,
@@ -306,7 +307,7 @@ export function createSeed(anchor: number): AppState {
         "Fees are non-refundable once a subscription has been activated.",
       ],
     },
-    platform: { supportEmail: "support@studyverse.example", supportPhone: "+91 20 4000 1234", allowSignups: true },
+    platform: { supportEmail: company.email, supportPhone: company.mobile, allowSignups: true },
     session: { learnerId: null, adminId: null },
     prefs: { simulateLatency: false, simulateError: false },
     ...seedBookstore(anchor),

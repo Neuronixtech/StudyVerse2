@@ -1,8 +1,10 @@
+import { company } from "@/lib/brand";
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { Logo } from "../brand";
 
 const COLUMNS = [
+  { title: "Company", links: [{ href: "/about", label: "About us" }, { href: "/contact", label: "Contact" }] },
   {
     title: "Learn",
     links: [
@@ -34,21 +36,21 @@ const COLUMNS = [
 export function SiteFooter() {
   return (
     <footer className="mt-auto bg-brand-950 text-brand-100/80">
-      <div className="container-page grid grid-cols-1 gap-10 py-14 lg:grid-cols-[1.4fr_repeat(3,1fr)]">
+      <div className="container-page grid grid-cols-1 gap-10 py-14 lg:grid-cols-[1.5fr_repeat(4,1fr)]">
         <div className="max-w-sm">
           <Logo light />
           <p className="mt-4 text-sm leading-relaxed">
-            Structured recorded courses, NTA-style practice tests and one simple all-access subscription for engineering entrance aspirants across India.
+            {company.overview}
           </p>
           <ul className="mt-5 space-y-2 text-sm">
             <li className="flex items-center gap-2.5">
-              <Mail className="size-4 text-brand-300" /> support@studyverse.example
+              <Mail className="size-4 text-brand-300" /> <a href={`mailto:${company.email}`}>{company.email}</a>
             </li>
             <li className="flex items-center gap-2.5">
-              <Phone className="size-4 text-brand-300" /> +91 20 4000 1234
+              <Phone className="size-4 text-brand-300" /> <a href={`tel:+91${company.mobile}`}>{company.mobile}</a>
             </li>
             <li className="flex items-center gap-2.5">
-              <MapPin className="size-4 text-brand-300" /> Pune, Maharashtra
+              <MapPin className="size-4 text-brand-300" /> {company.addressPlaceholder}
             </li>
           </ul>
         </div>
@@ -69,8 +71,8 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-white/10">
         <div className="container-page flex flex-col gap-2 py-5 text-xs sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 StudyVerse. UI prototype — all names, figures and data are mock content.</p>
-          <p className="text-brand-200/60">Made for JEE Main · JEE Advanced · MHT-CET aspirants</p>
+          <p>© 2026 {company.legalName}</p>
+          <p className="text-brand-200/60">{company.tagline}</p>
         </div>
       </div>
     </footer>

@@ -171,7 +171,7 @@ test.describe("RESP-007 — no page-level horizontal overflow on core routes", (
  * Wide data tables may scroll inside their own container; the page itself may not.
  */
 const ALL_ROUTES = [
-  "/", "/courses", "/courses/jee-physics-mechanics", "/learn/jee-physics-mechanics/c-mechanics-m1-l2", "/tests", "/tests/t-demo",
+  "/", "/about", "/contact", "/courses", "/courses/jee-physics-mechanics", "/learn/jee-physics-mechanics/c-mechanics-m1-l2", "/tests", "/tests/t-demo",
   "/exam/t-demo", "/subscribe", "/login", "/signup", "/forgot-password", "/reset-password", "/books", "/books/catalog",
   "/books/calculus-workbook", "/books/cart", "/books/checkout", "/books/orders/o-10241/payment", "/dashboard", "/dashboard/courses",
   "/dashboard/attempts", "/dashboard/subscription", "/dashboard/profile", "/dashboard/orders", "/dashboard/orders/o-10241",

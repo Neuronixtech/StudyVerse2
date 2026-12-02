@@ -247,7 +247,7 @@ export function ResultView({ attemptId }: { attemptId: string }) {
             </Callout>
           ) : (
             <Callout tone="info" icon={<Lock />} title="Solutions not yet released">
-              Your score is final. Detailed solutions and correct answers for this test will appear here once the StudyVerse team releases them.
+              Your score is final. Detailed solutions and correct answers for this test will appear here once the teaching team releases them.
             </Callout>
           )}
           <div className="flex flex-wrap gap-2">

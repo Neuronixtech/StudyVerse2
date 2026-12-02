@@ -5,7 +5,7 @@ import { SubscribeView } from "@/features/subscribe/subscribe-view";
 
 export const metadata: Metadata = {
   title: "Subscribe",
-  description: "One all-access subscription for every StudyVerse course and test. Pay via UPI or bank transfer.",
+  description: "View subscription options and payment instructions.",
 };
 
 export default function SubscribePage() {

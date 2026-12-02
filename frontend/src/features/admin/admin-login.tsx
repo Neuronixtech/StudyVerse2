@@ -44,7 +44,7 @@ export function AdminLogin() {
     setTimeout(() => {
       setLoading(false);
       const admin = state.admins.find((a) => a.email.toLowerCase() === email.trim().toLowerCase());
-      if (!admin) return setErrors({ form: "This email isn't registered as a StudyVerse admin. Admin accounts are created by owner invitation only." });
+      if (!admin) return setErrors({ form: "This email isn't registered as an admin. Admin accounts are created by owner invitation only." });
       enter(admin.id);
     }, 600);
   };

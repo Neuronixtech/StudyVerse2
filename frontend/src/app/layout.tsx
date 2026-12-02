@@ -1,3 +1,4 @@
+import { brandName, company } from "@/lib/brand";
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { ThemeProvider } from "@/components/theme/theme-provider";
@@ -15,12 +16,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(company.website),
   title: {
-    default: "StudyVerse — JEE & MHT-CET preparation",
-    template: "%s · StudyVerse",
+    default: brandName,
+    template: `%s · ${brandName}`,
   },
-  description:
-    "Structured recorded courses, NTA-style practice tests and one all-access subscription for engineering entrance aspirants.",
+  description: company.overview,
 };
 
 export const viewport: Viewport = {

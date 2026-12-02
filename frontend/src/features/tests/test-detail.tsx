@@ -173,7 +173,7 @@ export function TestDetail({ testId }: { testId: string }) {
                     ? "Score and detailed solutions are shown immediately after submission."
                     : test.solutionsReleased
                       ? "Score is shown immediately. Detailed solutions have been released."
-                      : "Score is shown immediately. Detailed solutions are released later by the StudyVerse team."}
+                      : "Score is shown immediately. Detailed solutions are released later by the teaching team."}
                 </span>
               </li>
             </ul>

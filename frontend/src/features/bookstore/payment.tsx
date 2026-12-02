@@ -135,7 +135,7 @@ export function OrderPayment({ orderId }: { orderId: string }) {
           {canSubmit && (
             <>
               <Card>
-                <CardHeader title="1. Pay outside StudyVerse" description="Transfer the exact amount using UPI or bank transfer." />
+                <CardHeader title="1. Pay outside the platform" description="Transfer the exact amount using UPI or bank transfer." />
                 <div className="p-5">
                   <div className="flex items-center justify-between rounded-xl bg-brand-50 dark:bg-brand-400/10 px-4 py-3">
                     <span className="text-sm font-semibold text-brand-900 dark:text-brand-100">Amount to pay</span>
