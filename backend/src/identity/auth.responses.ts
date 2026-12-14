@@ -83,4 +83,19 @@ export class StaffMember {
   @ApiProperty({ type: String }) status!: string;
   @ApiProperty({ type: Number }) permissionRevision!: number;
   @ApiProperty({ type: [PermissionOverride] }) permissionOverrides!: PermissionOverride[];
+  @ApiProperty({
+    type: [String],
+    description: "Role grants plus ALLOW overrides, minus DENY overrides, as evaluated now.",
+  })
+  effectivePermissions!: string[];
+}
+
+export class PermissionDefinition {
+  @ApiProperty({ type: String }) key!: string;
+  @ApiProperty({ type: String, nullable: true }) description!: string | null;
+}
+
+export class PermissionCatalogue {
+  @ApiProperty({ type: Number }) maxPermissionKeys!: number;
+  @ApiProperty({ type: [PermissionDefinition] }) permissions!: PermissionDefinition[];
 }

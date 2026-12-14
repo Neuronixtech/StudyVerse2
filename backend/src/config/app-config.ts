@@ -41,9 +41,28 @@ export interface AppConfig {
     trustProxy: boolean | number;
   };
   log: { level: LogLevel };
-  database: { url: string; poolMax: number; connectTimeoutMs: number };
+  database: {
+    url: string;
+    poolMax: number;
+    connectTimeoutMs: number;
+    /** Bounds for authorization and Staff administration transactions (AUTHZ-08). */
+    transactions: TransactionLimits;
+  };
   health: { databaseTimeoutMs: number };
   swagger: { enabled: boolean };
+}
+
+/**
+ * Bounds applied to each authorization transaction. maxWaitMs limits waiting for a
+ * pooled connection to start it; timeoutMs limits the whole interactive transaction.
+ * The PostgreSQL timeouts are set for that transaction only (SET LOCAL semantics).
+ */
+export interface TransactionLimits {
+  maxWaitMs: number;
+  timeoutMs: number;
+  lockTimeoutMs: number;
+  statementTimeoutMs: number;
+  idleTimeoutMs: number;
 }
 
 /** Fixed rather than configurable: no endpoint needs large JSON bodies (§9.7). */
@@ -128,6 +147,37 @@ class EnvironmentVariables {
   @Max(30_000)
   HEALTH_DB_TIMEOUT_MS: number = 2_000;
 
+  // Starting values for AUTHZ-08, measured by contention tests rather than production load.
+  @Type(() => Number)
+  @IsInt()
+  @Min(100)
+  @Max(60_000)
+  AUTHZ_TX_MAX_WAIT_MS: number = 3_000;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(100)
+  @Max(120_000)
+  AUTHZ_TX_TIMEOUT_MS: number = 10_000;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(10)
+  @Max(60_000)
+  AUTHZ_LOCK_TIMEOUT_MS: number = 2_000;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(10)
+  @Max(120_000)
+  AUTHZ_STATEMENT_TIMEOUT_MS: number = 5_000;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(10)
+  @Max(120_000)
+  AUTHZ_IDLE_TIMEOUT_MS: number = 5_000;
+
   @IsOptional()
   @Transform(({ value }: { value: unknown }) => parseBoolean(value))
   @IsBoolean({ message: "SWAGGER_ENABLED must be true or false" })
@@ -195,6 +245,13 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       url: vars.DATABASE_URL,
       poolMax: vars.DATABASE_POOL_MAX,
       connectTimeoutMs: vars.DATABASE_CONNECT_TIMEOUT_MS,
+      transactions: {
+        maxWaitMs: vars.AUTHZ_TX_MAX_WAIT_MS,
+        timeoutMs: vars.AUTHZ_TX_TIMEOUT_MS,
+        lockTimeoutMs: vars.AUTHZ_LOCK_TIMEOUT_MS,
+        statementTimeoutMs: vars.AUTHZ_STATEMENT_TIMEOUT_MS,
+        idleTimeoutMs: vars.AUTHZ_IDLE_TIMEOUT_MS,
+      },
     },
     health: { databaseTimeoutMs: vars.HEALTH_DB_TIMEOUT_MS },
     // API docs are on by default except in production (§9.7).

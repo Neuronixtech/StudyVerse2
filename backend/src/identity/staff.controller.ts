@@ -1,4 +1,10 @@
-import { Enrollment, StaffGrant, StaffInvitation, StaffMember } from "./auth.responses.js";
+import {
+  Enrollment,
+  PermissionCatalogue,
+  StaffGrant,
+  StaffInvitation,
+  StaffMember,
+} from "./auth.responses.js";
 import { createValidationPipe } from "../common/errors/validation.js";
 import {
   Body,
@@ -27,6 +33,12 @@ export class StaffController {
   @BrowserRoute("owner")
   list(@Req() req: Request, @Query("after", new ParseUUIDPipe({ optional: true })) after?: string) {
     return this.staff.list(req, false, after);
+  }
+  @Get("permissions")
+  @ApiResponse({ status: 200, type: PermissionCatalogue })
+  @BrowserRoute("owner")
+  permissions(@Req() req: Request) {
+    return this.staff.catalogue(req);
   }
   @Get("invitations")
   @ApiResponse({ status: 200, type: [StaffInvitation] })

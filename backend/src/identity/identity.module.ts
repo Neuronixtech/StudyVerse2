@@ -1,7 +1,9 @@
 import { Module } from "@nestjs/common";
-import { APP_GUARD } from "@nestjs/core";
+import { RoutePolicyValidator } from "./access-policy.js";
+import { APP_GUARD, DiscoveryModule } from "@nestjs/core";
 import { AccountController, AuthController } from "./auth.controller.js";
 import { AuthGuard } from "./auth.guard.js";
+import { Authorization } from "./authorization.js";
 import { GoogleIdentity } from "./google.service.js";
 import { Identity } from "./identity.service.js";
 import { AuthMail } from "./mail.service.js";
@@ -12,8 +14,11 @@ import { AcceptInvitationController, StaffController } from "./staff.controller.
 import { Staff } from "./staff.service.js";
 
 @Module({
+  imports: [DiscoveryModule],
   controllers: [AuthController, AccountController, StaffController, AcceptInvitationController],
   providers: [
+    RoutePolicyValidator,
+    Authorization,
     Sessions,
     Passkeys,
     Passwords,
@@ -23,5 +28,6 @@ import { Staff } from "./staff.service.js";
     GoogleIdentity,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
+  exports: [Authorization],
 })
 export class IdentityModule {}

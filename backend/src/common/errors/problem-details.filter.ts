@@ -10,6 +10,10 @@ import {
 import type { Request, Response } from "express";
 import { PROBLEM_CONTENT_TYPE, type ProblemDetails } from "./problem-details.js";
 import { RequestValidationException } from "./validation.js";
+import {
+  isTransientDatabaseError,
+  TransientDatabaseException,
+} from "../../database/bounded-transaction.js";
 
 type RequestWithId = Request & { id?: unknown };
 
@@ -43,6 +47,7 @@ const BODY_PARSER_PROBLEMS: Record<string, { status: number; detail: string; cod
 };
 
 const GENERIC_SERVER_ERROR = "An unexpected error occurred.";
+const TRANSIENT_DETAIL = "The service is busy. Nothing was changed. Try again shortly.";
 
 const pathOf = (url: string): string => url.split("?")[0] ?? "";
 
@@ -81,6 +86,25 @@ function httpExceptionDetail(exception: HttpException, status: number): string {
   return titleFor(status);
 }
 
+/** Seconds an exception asks the client to wait, such as `{ retryAfterSeconds: 2 }`. */
+function retryAfterOf(exception: unknown): number | undefined {
+  if (!(exception instanceof HttpException)) return undefined;
+  const response = exception.getResponse();
+  if (typeof response !== "object" || response === null) return undefined;
+  const seconds: unknown = Reflect.get(response, "retryAfterSeconds");
+  return typeof seconds === "number" && Number.isInteger(seconds) && seconds > 0
+    ? seconds
+    : undefined;
+}
+
+/** A stable code an exception was created with, such as `{ message, code }`. */
+function httpExceptionCode(exception: HttpException): string | undefined {
+  const response = exception.getResponse();
+  if (typeof response !== "object" || response === null) return undefined;
+  const code: unknown = Reflect.get(response, "code");
+  return typeof code === "string" && /^[a-z][a-z_]{0,63}$/.test(code) ? code : undefined;
+}
+
 /**
  * Renders every error as application/problem+json (§9.4). Never returns stack traces,
  * internal error messages, SQL or query strings. Unexpected errors become a generic
@@ -90,7 +114,13 @@ function httpExceptionDetail(exception: HttpException, status: number): string {
 export class ProblemDetailsFilter implements ExceptionFilter {
   private readonly logger = new Logger("ProblemDetailsFilter");
 
-  catch(exception: unknown, host: ArgumentsHost): void {
+  catch(caught: unknown, host: ArgumentsHost): void {
+    // A lock, timeout or connection failure outside a bounded transaction is still
+    // transient: answer 503 with Retry-After rather than an unexplained 500.
+    const exception =
+      !(caught instanceof HttpException) && isTransientDatabaseError(caught)
+        ? new TransientDatabaseException(caught)
+        : caught;
     const http = host.switchToHttp();
     const request = http.getRequest<RequestWithId>();
     const response = http.getResponse<Response>();
@@ -111,6 +141,8 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       );
     }
 
+    const retryAfter = retryAfterOf(exception);
+    if (retryAfter !== undefined) response.set("Retry-After", String(retryAfter));
     response.status(problem.status).type(PROBLEM_CONTENT_TYPE).json(problem);
   }
 
@@ -134,13 +166,27 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       return { ...base, title: titleFor(status), status, detail, code };
     }
 
+    if (exception instanceof TransientDatabaseException) {
+      // A fixed, client-facing message: the operation was rolled back and may be retried.
+      const status = HttpStatus.SERVICE_UNAVAILABLE;
+      return {
+        ...base,
+        title: titleFor(status),
+        status,
+        detail: TRANSIENT_DETAIL,
+        code: "database_busy",
+      };
+    }
+
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
+      const code = httpExceptionCode(exception);
       return {
         ...base,
         title: titleFor(status),
         status,
         detail: httpExceptionDetail(exception, status),
+        ...(code === undefined ? {} : { code }),
       };
     }
 

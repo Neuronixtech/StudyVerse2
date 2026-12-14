@@ -883,6 +883,44 @@
         ]
       }
     },
+    "/api/v1/admin/staff/permissions": {
+      "get": {
+        "operationId": "StaffController_permissions_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionCatalogue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "staff"
+        ]
+      }
+    },
     "/api/v1/admin/staff/invitations": {
       "get": {
         "operationId": "StaffController_invitations_v1",
@@ -1781,6 +1819,13 @@
             "items": {
               "$ref": "#/components/schemas/PermissionOverride"
             }
+          },
+          "effectivePermissions": {
+            "description": "Role grants plus ALLOW overrides, minus DENY overrides, as evaluated now.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -1789,7 +1834,42 @@
           "displayName",
           "status",
           "permissionRevision",
-          "permissionOverrides"
+          "permissionOverrides",
+          "effectivePermissions"
+        ]
+      },
+      "PermissionDefinition": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "key",
+          "description"
+        ]
+      },
+      "PermissionCatalogue": {
+        "type": "object",
+        "properties": {
+          "maxPermissionKeys": {
+            "type": "number"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionDefinition"
+            }
+          }
+        },
+        "required": [
+          "maxPermissionKeys",
+          "permissions"
         ]
       },
       "PermissionGrant": {

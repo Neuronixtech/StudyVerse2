@@ -6,6 +6,14 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { effectiveGrants } from "./session.service.js";
+import { boundedTransaction } from "../database/bounded-transaction.js";
+import {
+  deniedPermission,
+  MAX_PERMISSION_KEYS,
+  revisionConflict,
+  unknownPermission,
+} from "./staff-permissions.js";
 import type { Request } from "express";
 import { Identity } from "./identity.service.js";
 import { AuthMail } from "./mail.service.js";
@@ -37,12 +45,15 @@ export class Staff {
   private get sessions() {
     return this.identity.sessions;
   }
+  private get limits() {
+    return this.sessions.config.database.transactions;
+  }
   private async keys(tx: Transaction, keys: string[]) {
     const found = await tx.permission.findMany({
       where: { key: { in: keys } },
-      select: { id: true },
+      select: { id: true, key: true },
     });
-    if (found.length !== keys.length) throw new BadRequestException("Unknown staff permission.");
+    if (found.length !== keys.length) throw unknownPermission();
     return found;
   }
   private audit(
@@ -55,7 +66,7 @@ export class Staff {
     return tx.auditLog.create({ data: { actorUserId, action, targetType, targetId } });
   }
   async list(req: Request, invitations: boolean, after?: string) {
-    return this.identity.db.$transaction(async (tx) => {
+    return boundedTransaction(this.identity.db, this.limits, async (tx) => {
       await this.sessions.current(tx, req, "owner", true);
       const page = {
         take: 50,
@@ -63,7 +74,7 @@ export class Staff {
         ...(after ? { where: { id: { gt: after } } } : {}),
       };
       if (invitations) return tx.adminInvitation.findMany({ ...page, select: inviteView });
-      return tx.user.findMany({
+      const members = await tx.user.findMany({
         ...page,
         where: { ...page.where, roles: { some: { role: { key: "STAFF" } } } },
         select: {
@@ -73,12 +84,35 @@ export class Staff {
           status: true,
           permissionRevision: true,
           permissionOverrides: { select: { effect: true, permission: { select: { key: true } } } },
+          roles: {
+            select: {
+              role: {
+                select: { permissions: { select: { permission: { select: { key: true } } } } },
+              },
+            },
+          },
         },
       });
+      // Effective access as the server evaluates it, so the screen never infers it.
+      return members.map(({ roles, ...member }) => ({
+        ...member,
+        effectivePermissions: effectiveGrants(roles, member.permissionOverrides),
+      }));
+    });
+  }
+  // The registered catalogue is the authoritative list the Staff screen offers.
+  async catalogue(req: Request) {
+    return boundedTransaction(this.identity.db, this.limits, async (tx) => {
+      await this.sessions.current(tx, req, "owner", true);
+      const permissions = await tx.permission.findMany({
+        select: { key: true, description: true },
+        orderBy: { key: "asc" },
+      });
+      return { maxPermissionKeys: MAX_PERMISSION_KEYS, permissions };
     });
   }
   async invite(req: Request, data: InviteDto) {
-    return this.identity.db.$transaction(async (tx) => {
+    return boundedTransaction(this.identity.db, this.limits, async (tx) => {
       const { user } = await this.sessions.current(tx, req, "recentOwner", true);
       const email = normalizeEmail(data.email);
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${email}, 4321))`;
@@ -117,7 +151,7 @@ export class Staff {
     });
   }
   async updateInvite(req: Request, id: string, revoke: boolean) {
-    await this.identity.db.$transaction(async (tx) => {
+    await boundedTransaction(this.identity.db, this.limits, async (tx) => {
       const { user } = await this.sessions.current(tx, req, "recentOwner", true);
       const changed = await tx.adminInvitation.updateMany({
         where: { id, status: "PENDING", expiresAt: { gt: new Date() } },
@@ -143,7 +177,7 @@ export class Staff {
       throw invalidLink();
     const hash = input.newPassword ? await this.passwords.hash(input.newPassword) : undefined;
     const setupCode = randomProof();
-    await this.identity.db.$transaction(async (tx) => {
+    await boundedTransaction(this.identity.db, this.limits, async (tx) => {
       await lockUser(tx, candidate.invitedById);
       const issuer = await tx.user.findFirst({
         where: {
@@ -210,12 +244,14 @@ export class Staff {
           assigner: { connect: { id: issuer.id } },
         },
       });
+      // An existing explicit override for an invited key, including DENY, is kept.
       await tx.userPermission.createMany({
         data: invite.permissions.map((p) => ({
           userId: target.id,
           permissionId: p.permissionId,
           grantedById: issuer.id,
         })),
+        skipDuplicates: true,
       });
       await tx.adminInvitation.update({ where, data: { acceptedById: target.id } });
       await this.sessions.revokeAll(tx, target.id);
@@ -224,8 +260,7 @@ export class Staff {
     return { setupCode };
   }
   private async target(tx: Transaction, req: Request, id: string) {
-    const { user } = await this.sessions.current(tx, req, "recentOwner", true);
-    await lockUser(tx, id);
+    const { user } = await this.sessions.current(tx, req, "recentOwner", { staffId: id });
     const target = await tx.user.findUnique({
       where: { id },
       include: { roles: { include: { role: true } } },
@@ -238,19 +273,35 @@ export class Staff {
       throw new ForbiddenException();
     return { actor: user.id, target };
   }
+  // Replaces the member's explicit ALLOW grants. Explicit DENY overrides are kept and
+  // cannot be lifted here: a request that would ALLOW a denied key is refused whole.
   async grants(req: Request, id: string, data: GrantDto) {
-    return this.identity.db.$transaction(async (tx) => {
+    return boundedTransaction(this.identity.db, this.limits, async (tx) => {
       const { actor, target } = await this.target(tx, req, id);
-      if (target.permissionRevision !== data.expectedRevision)
-        throw new ConflictException("Staff permissions changed. Reload before saving.");
-      const keys = await this.keys(tx, data.permissionKeys);
-      const previous = await tx.userPermission.findMany({
+      if (target.permissionRevision !== data.expectedRevision) throw revisionConflict();
+      const requested = await this.keys(tx, data.permissionKeys);
+      const overrides = await tx.userPermission.findMany({
         where: { userId: id },
-        include: { permission: true },
+        select: { effect: true, permissionId: true, permission: { select: { key: true } } },
       });
-      await tx.userPermission.deleteMany({ where: { userId: id } });
+      const keysOf = (effect: "ALLOW" | "DENY") =>
+        overrides
+          .filter((o) => o.effect === effect)
+          .map((o) => o.permission.key)
+          .toSorted();
+      const denied = keysOf("DENY");
+      const blocked = requested.filter((p) => denied.includes(p.key)).map((p) => p.key);
+      if (blocked.length) throw deniedPermission(blocked.toSorted());
+      const before = keysOf("ALLOW");
+      const after = requested.map((p) => p.key).toSorted();
+      await tx.userPermission.deleteMany({ where: { userId: id, effect: "ALLOW" } });
       await tx.userPermission.createMany({
-        data: keys.map((p) => ({ userId: id, permissionId: p.id, grantedById: actor })),
+        data: requested.map((p) => ({
+          userId: id,
+          permissionId: p.id,
+          grantedById: actor,
+          effect: "ALLOW" as const,
+        })),
       });
       await tx.user.update({ where: { id }, data: { permissionRevision: { increment: 1 } } });
       await this.sessions.revokeAll(tx, id);
@@ -260,7 +311,17 @@ export class Staff {
           actorUserId: actor,
           targetType: "User",
           targetId: id,
-          metadata: { before: previous.map((p) => p.permission.key), after: data.permissionKeys },
+          // Version 2: before and after hold ALLOW keys only. Version 1 records (no
+          // version field) listed every override key, DENY included, under before.
+          metadata: {
+            version: 2,
+            before,
+            after,
+            added: after.filter((key) => !before.includes(key)),
+            removed: before.filter((key) => !after.includes(key)),
+            denied,
+            revision: target.permissionRevision + 1,
+          },
         },
       });
       return {
@@ -270,7 +331,7 @@ export class Staff {
     });
   }
   async status(req: Request, id: string, suspend: boolean, reason: string) {
-    await this.identity.db.$transaction(async (tx) => {
+    await boundedTransaction(this.identity.db, this.limits, async (tx) => {
       const { actor, target } = await this.target(tx, req, id);
       if (target.status !== (suspend ? "ACTIVE" : "SUSPENDED"))
         throw new ConflictException("Account state changed.");

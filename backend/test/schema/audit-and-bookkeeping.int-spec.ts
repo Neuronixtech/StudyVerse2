@@ -145,6 +145,7 @@ describe("Prisma migration bookkeeping (_prisma_migrations)", () => {
       expect(rows).toEqual([
         { migration_name: "20261125070533_init" },
         { migration_name: "20261130000000_auth_identity" },
+        { migration_name: "20261214000000_photon_exam_permissions" },
       ]);
     }, true);
     expect(runPrisma(["migrate", "status"], TEST_DATABASE_MIGRATION_URL)).toContain(

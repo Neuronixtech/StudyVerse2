@@ -4,22 +4,21 @@ import {
   HttpException,
   Inject,
   Injectable,
-  SetMetadata,
   UnsupportedMediaTypeException,
   type CanActivate,
   type ExecutionContext,
 } from "@nestjs/common";
-import { Reflector } from "@nestjs/core";
+import { browserAccess, resolvePolicy } from "./access-policy.js";
 import type { Request, Response } from "express";
 import { ApiCookieAuth, ApiResponse } from "@nestjs/swagger";
 import { Sessions, type SessionPolicy } from "./session.service.js";
 import { keyed, normalizeEmail } from "./security.js";
+import { Authorization } from "./authorization.js";
 
-const access = "studyverse:access";
-export const HealthRoute = () => SetMetadata(access, "health");
+export { HealthRoute, RequirePermissions } from "./access-policy.js";
 export const BrowserRoute = (policy: SessionPolicy | "public") =>
   applyDecorators(
-    SetMetadata(access, policy),
+    browserAccess(policy),
     ...(policy === "public"
       ? []
       : [
@@ -33,20 +32,16 @@ export const BrowserRoute = (policy: SessionPolicy | "public") =>
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
-    @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(Sessions) private readonly sessions: Sessions,
+    @Inject(Authorization) private readonly authorization: Authorization,
   ) {}
   async canActivate(context: ExecutionContext) {
-    const policy = this.reflector.getAllAndOverride<SessionPolicy | "health" | "public">(access, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+    const { access: policy } = resolvePolicy(context.getClass(), context.getHandler());
     if (policy === "health") return true;
     const http = context.switchToHttp();
     const req = http.getRequest<Request>(),
       res = http.getResponse<Response>();
     res.set("Cache-Control", "private, no-store");
-    if (!policy) throw new ForbiddenException();
     const cfg = this.sessions.settings;
     if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
       if (
@@ -77,7 +72,7 @@ export class AuthGuard implements CanActivate {
       const proof = this.sessions.proof(req);
       if (proof && req.method !== "GET")
         await this.limit(action + ":session:" + proof, 10, 900, res);
-      await this.sessions.current(this.sessions.db, req, policy);
+      await this.authorization.authorize(context);
     }
     return true;
   }

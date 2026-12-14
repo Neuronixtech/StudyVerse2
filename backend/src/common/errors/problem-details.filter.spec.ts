@@ -17,6 +17,7 @@ import { AppConfigModule } from "../../config/app-config.module.js";
 import { createTestApp, testConfig } from "../../testing/create-test-app.js";
 import { LoggingModule } from "../logging/logging.module.js";
 import type { ProblemDetails } from "./problem-details.js";
+import { TransientDatabaseException } from "../../database/bounded-transaction.js";
 
 const fieldsOf = ({ errors = [] }: ProblemDetails): string[] => errors.map((e) => e.field);
 
@@ -53,6 +54,35 @@ class ErrorsController {
   @Get("unavailable")
   unavailable() {
     throw new ServiceUnavailableException("pool exhausted at db.internal");
+  }
+
+  @Get("busy")
+  busy() {
+    throw new TransientDatabaseException(new Error("lock on db.internal"));
+  }
+
+  // As the pg driver and Prisma report a pool timeout and a lock timeout.
+  @Get("pool-timeout")
+  poolTimeout() {
+    throw new Error("timeout exceeded when trying to connect to db.internal");
+  }
+
+  @Get("lock-timeout")
+  lockTimeout() {
+    throw Object.assign(new Error("Raw query failed. Code: `55P03`. db.internal"), {
+      code: "P2010",
+      meta: { driverAdapterError: { cause: { originalCode: "55P03", kind: "postgres" } } },
+    });
+  }
+
+  @Get("coded")
+  coded() {
+    throw new ConflictException({ message: "Changed elsewhere.", code: "revision_conflict" });
+  }
+
+  @Get("bad-code")
+  badCode() {
+    throw new ConflictException({ message: "Changed elsewhere.", code: "Not A Code!" });
   }
 
   @Get("items/:id")
@@ -159,6 +189,34 @@ describe("ProblemDetailsFilter", () => {
       detail: "An unexpected error occurred.",
     });
     expect(JSON.stringify(res.body)).not.toContain("db.internal");
+  });
+
+  it.each(["busy", "pool-timeout", "lock-timeout"])(
+    "answers a transient database failure (%s) with 503, a fixed message and Retry-After",
+    async (path) => {
+      const res = await http()
+        .get("/api/v1/errors/" + path)
+        .expect(503);
+      expect(res.headers["retry-after"]).toBe("2");
+      expect(res.body).toMatchObject({
+        status: 503,
+        code: "database_busy",
+        detail: "The service is busy. Nothing was changed. Try again shortly.",
+      });
+      expect(JSON.stringify(res.body)).not.toContain("db.internal");
+    },
+  );
+
+  it("keeps an unexpected error at a generic 500 without Retry-After", async () => {
+    const res = await http().get("/api/v1/errors/crash").expect(500);
+    expect(res.headers["retry-after"]).toBeUndefined();
+  });
+
+  it("passes a well-formed problem code from an exception and ignores others", async () => {
+    const coded = await http().get("/api/v1/errors/coded").expect(409);
+    expect(coded.body).toMatchObject({ code: "revision_conflict", detail: "Changed elsewhere." });
+    const bad = await http().get("/api/v1/errors/bad-code").expect(409);
+    expect(bad.body.code).toBeUndefined();
   });
 
   it("lists field errors for an invalid body, including nested fields", async () => {

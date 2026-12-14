@@ -40,7 +40,63 @@ describe("initial migration on PostgreSQL", () => {
     expect(rows).toEqual([
       { migration_name: "20261125070533_init", finished: true, rolled_back: false },
       { migration_name: "20261130000000_auth_identity", finished: true, rolled_back: false },
+      {
+        migration_name: "20261214000000_photon_exam_permissions",
+        finished: true,
+        rolled_back: false,
+      },
     ]);
+  });
+
+  it("registers the 16 legacy and 17 Photon Exam permission keys exactly once", async () => {
+    const legacy = [
+      "books.edit",
+      "books.photos",
+      "cancellations.decide",
+      "courses",
+      "dispatch.manage",
+      "inventory.adjust",
+      "learners",
+      "orders.process",
+      "payments.verify",
+      "pricing",
+      "pricing.change",
+      "refunds.record",
+      "reports.view",
+      "returns.review",
+      "subscriptions",
+      "tests",
+    ];
+    const photon = [
+      "blueprint.manage",
+      "document.answers",
+      "document.generate",
+      "exam.archive",
+      "exam.publish",
+      "expert.manage",
+      "paper.generate",
+      "paper.read",
+      "question.answers.read",
+      "question.import",
+      "question.publish",
+      "question.read",
+      "question.review",
+      "question.write",
+      "result.read",
+      "result.release",
+      "taxonomy.manage",
+    ];
+    // Other suites add fixture.* keys to this shared database; ignore only those.
+    const { rows } = await db.query<{ key: string; description: string | null }>(
+      "SELECT key, description FROM permissions WHERE key NOT LIKE 'fixture.%' ORDER BY key",
+    );
+    expect(rows.map((r) => r.key)).toEqual([...legacy, ...photon].toSorted());
+    for (const row of rows) {
+      if (photon.includes(row.key)) expect(row.description).toMatch(/^[A-Z].{10,}\.$/);
+      else expect(row.description).toBeNull();
+    }
+    const restricted = rows.filter((r) => r.description?.startsWith("Restricted:"));
+    expect(restricted.map((r) => r.key)).toEqual(["document.answers", "question.answers.read"]);
   });
 
   it("a second deploy changes nothing", () => {

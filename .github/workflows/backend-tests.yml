@@ -94,6 +94,7 @@ jobs:
           sha256sum --check <<'SUMS'
           9a1419ebce1d2cd3ff754a58acd295e0cc2aff4f712f0e3f6b41dd56431d0f1b  20261125070533_init/migration.sql
           d0672d17a260c1eeca64a97f6889c906e7ad50609060787400764b78b1c859b0  20261130000000_auth_identity/migration.sql
+          d7472c1381c4cd06c107b284ce61efa574c579a6fe4cf53663c60d298e1a2034  20261214000000_photon_exam_permissions/migration.sql
           SUMS
 
       - name: Unit and HTTP tests (includes the OpenAPI contract check)

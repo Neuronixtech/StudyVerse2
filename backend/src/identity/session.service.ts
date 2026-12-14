@@ -1,3 +1,4 @@
+import { invalidPolicy, isSessionPolicy } from "./access-policy.js";
 import { claimGuestWork } from "./guest-continuation.js";
 import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import type { Request } from "express";
@@ -26,16 +27,22 @@ const identity = {
 } satisfies Prisma.UserInclude;
 
 export type SessionPolicy = "session" | "recent" | "owner" | "recentOwner";
-export function capabilities(user: Prisma.UserGetPayload<{ include: typeof identity }>) {
-  const roles = user.roles.map((r) => r.role.key);
-  const grants = new Set(
-    user.roles.flatMap((r) => r.role.permissions.map((p) => p.permission.key)),
-  );
-  for (const override of user.permissionOverrides) {
+// Role grants, plus explicit ALLOW overrides, minus explicit DENY overrides.
+export function effectiveGrants(
+  roles: readonly { role: { permissions: readonly { permission: { key: string } }[] } }[],
+  overrides: readonly { effect: string; permission: { key: string } }[],
+) {
+  const grants = new Set(roles.flatMap((r) => r.role.permissions.map((p) => p.permission.key)));
+  for (const override of overrides) {
     if (override.effect === "DENY") grants.delete(override.permission.key);
     else grants.add(override.permission.key);
   }
-  return { roles, permissions: roles.includes("STAFF") ? [...grants].toSorted() : [] };
+  return [...grants].toSorted();
+}
+export function capabilities(user: Prisma.UserGetPayload<{ include: typeof identity }>) {
+  const roles = user.roles.map((r) => r.role.key);
+  const permissions = effectiveGrants(user.roles, user.permissionOverrides);
+  return { roles, permissions: roles.includes("STAFF") ? permissions : [] };
 }
 @Injectable()
 export class Sessions {
@@ -50,7 +57,13 @@ export class Sessions {
     return readCookie(req, cookieName(this.settings));
   }
 
-  async current(tx: Transaction, req: Request, policy: SessionPolicy = "session", lock = false) {
+  async current(
+    tx: Transaction,
+    req: Request,
+    policy: SessionPolicy = "session",
+    lock: boolean | { staffId: string } = false,
+  ) {
+    if (!isSessionPolicy(policy)) return invalidPolicy("Invalid session policy.");
     const raw = this.proof(req);
     if (!raw) throw denied();
     const where = { tokenHash: digest(raw) };
@@ -58,6 +71,15 @@ export class Sessions {
       const owner = await tx.userSession.findUnique({ where, select: { userId: true } });
       if (!owner) throw denied();
       await lockUser(tx, owner.userId);
+      // Acquire both principals before the session. A Staff sign-in may rotate
+      // an old Owner session while it holds that Staff user row.
+      if (typeof lock === "object") await lockUser(tx, lock.staffId);
+      // Session rotation can revoke a previous browser session for a different user.
+      // Lock it after the actor and before reading the final authorization snapshot.
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM user_sessions
+          WHERE token_hash = ${where.tokenHash} AND user_id = ${owner.userId}::uuid FOR UPDATE`;
+      if (!rows.length) throw denied();
     }
     const session = await tx.userSession.findUnique({
       where,

@@ -14,7 +14,7 @@ The current global guard rejects missing route policy and checks origin, fetch s
 
 ## Staff permission catalogue
 
-Each row lists the complete conjunction for that action. A plus means every listed grant is required. The two additional read permissions split paper browsing and private bank content from generation and workflow authority. The legacy **tests** permission confers zero Photon grants. Provision keys with empty Staff assignments, review role defaults and invitations, issue explicit Owner-approved grants and audit changes.
+Each row lists the complete conjunction for that action. A plus means every listed grant is required. The two additional read permissions split paper browsing and private bank content from generation and workflow authority. The legacy **tests** permission confers zero Photon grants. Provision keys with empty Staff assignments, review role defaults and invitations, issue explicit Owner-approved grants and audit changes. The 17 keys are registered, without assignments, by migration `20261214000000_photon_exam_permissions` (Phase 3B).
 
 | Operation | Required Staff grants | Additional resource check |
 |---|---|---|
@@ -78,3 +78,61 @@ Internal restricted authoring remains a trusted staff purpose. Block learner or 
 | Candidate integration | Swap actor, sitting, version, option, section, file and guest proofs. Race claim versus claim, save versus revocation, natural expiry versus resume and submit versus timeout. Verify ownership, preserved history and one result. |
 | End-to-end leakage tests | Seed distinctive secret markers and inspect HTML, network, server-component payloads, bundles, logs, caches, preview metadata and rendered PDFs. Try direct asset access before close, after release and after withholding. Check reused items across sittings. |
 | Jobs and perimeter | Revoke after enqueue and before promotion. Replay old receipts and test unauthorized storage access. Verify origin, header, body-size and request-type rejection plus legitimate shared-IP save and mass-submit traffic. |
+
+## Phase 3A implementation status
+
+The [remediation report](AUTHORIZATION_REMEDIATION_REPORT.md) records the changes following independent review. The [independent re-review](AUTHORIZATION_SECURITY_REREVIEW.md) resolved AUTHZ-01 and AUTHZ-02 and found RR-01. RR-01 and RR-04 are corrected in [section 13](AUTHORIZATION_REMEDIATION_REPORT.md#13-final-targeted-remediation-rr-01-and-rr-04). Targeted acceptance confirmed them and found F-1, which is corrected in [section 14](AUTHORIZATION_REMEDIATION_REPORT.md#14-f-1-targeted-remediation-controller-identity-across-a-proxy). The project owner waived a further independent review of F-1 on 2026-12-14 on the strength of its regression tests. Phase 3B then resolved AUTHZ-05, RR-02 and AUTHZ-08 and registered the Photon Exam permissions; see the [Phase 3B report](AUTHORIZATION_PHASE_3B_REPORT.md). The following contract supersedes the original method-only declaration mechanism.
+
+### Access policy composition
+
+Read the controller down the left and method across the top. A dash denotes no declaration. Reject means a configuration error, including attempts to redeclare a strictly weaker session requirement. Omit the method declaration to inherit. Use the separate health decorator only for health checks.
+
+| Controller / method | — | public | health | session | recent | owner | recentOwner |
+|---|---|---|---|---|---|---|---|
+| — | Reject | public | health | session | recent | owner | recentOwner |
+| public | public | public | Reject | Reject | Reject | Reject | Reject |
+| health | health | Reject | health | Reject | Reject | Reject | Reject |
+| session | session | Reject | Reject | session | recent | owner | recentOwner |
+| recent | recent | Reject | Reject | Reject | recent | recentOwner | recentOwner |
+| owner | owner | Reject | Reject | Reject | recentOwner | owner | recentOwner |
+| recentOwner | recentOwner | Reject | Reject | Reject | Reject | Reject | recentOwner |
+
+Each class and each handler can declare one access policy and one permission group. A second declaration of the same kind on one target is an error in either order, including identical duplicates. The same rules apply along an inheritance chain: base classes, then the controller, then the route method's declarations from the base prototype to the nearest. Each step may only strengthen the accumulated policy, and every group found must pass. Only the access-policy decorators may write these metadata keys. A raw `SetMetadata` on them, or a declaration changed after decoration, is rejected at startup and at request time. `RequirePermissions` stores a frozen copy, so later changes to a shared requirement object have no effect. Public and health routes cannot carry permission requirements. A public browser mutation still goes through request-integrity checks and quotas. Health retains its existing distinct path. The only authenticated identifiers are session, recent, owner and recentOwner. Session accepts a valid browser session. Recent also requires authentication within ten minutes. Owner requires an administrative session and current OWNER membership. RecentOwner combines both restrictions. There is no separate learner or admin policy identifier. Any permission group additionally requires an administrative session and current Staff or Owner membership.
+
+**Method identity.** A method declaration belongs to the prototype that declares it and the method's property key, not to the function object or its name. The route's key is the single property key under which the controller's prototype chain exposes the handler Nest invokes, found by function identity. Overrides, inherited methods and wrapping decorators therefore keep every declaration for that key. A wrapper may sit above or below the policy decorators, copy or discard function metadata, and be stacked. A handler reachable under no key or under several keys (an alias) is invalid. So is a declaration on a static method or field, a second declaration of one kind across a wrapper, and policy metadata on any function for that key that differs from what a decorator recorded. Startup validation and the request guard resolve each route through the same function. Both use the class Nest registered and the handler on its prototype. A handler rebound on the instance in a constructor is refused for every principal. Copying a wrapped route function onto another prototype, or exposing it under a new key, is unsupported (F-2). Define routes as class methods and use inheritance.
+
+**Controller identity.** A class declaration belongs to the class's `prototype`, not to the constructor object that received it. A class decorator that returns a transparent `Proxy` of the controller or of a base class therefore keeps every class declaration, whether the Proxy sits above, below or between the policy decorators, and whether it is stacked. Only class syntax may carry a class declaration. Its `prototype` cannot be reassigned, and a Proxy cannot misreport it. The static class chain and the prototype chain Nest routes must describe the same classes level by level. A Proxy that reports a different base class, a constructor whose base was changed after declaration, and a base class that is not class syntax are all rejected as an unsupported controller identity at startup and at request time.
+
+**Composition limitation (RR-03).** The strict-strengthening rule applies step by step in chain order, and class declarations precede method declarations. A subclass that strengthens the class policy can therefore make a now-redundant inherited method declaration invalid. For example, an `owner` base class with a `recent` base method resolves to recentOwner, but adding a `recent` subclass is rejected at startup. This fails closed. Remove the redundant declaration, or declare the stronger requirement on the method instead.
+
+A controller group and a method group must **both** pass. For example, ANY(A, B) together with ANY(C, D) requires at least one from each pair. An ALL group requires all of its keys. Overlapping keys may occur across groups. Keys must be unique within each group. Every key must be registered, including unused ANY alternatives and Owner requirements. Explicit DENY removes that Staff grant before evaluation. The existing Owner branch satisfies only validated action grants.
+
+The [resolver](../../../backend/src/identity/access-policy.ts) validates structural metadata at application bootstrap and again at request time. It rejects missing effective access, incompatible audiences, malformed metadata, invalid modes, empty groups and invalid keys. Catalogue membership is checked at decision time against the database. Invalid configuration produces a startup diagnostic or a generic HTTP 403 with a fixed internal diagnostic. Unauthenticated or stale sessions receive 401, ordinary insufficient authority receives 403 and a stale expected revision receives 409. Never use a request parameter to choose policy.
+
+### Implementation gates
+
+- **Resolved in Phase 3B.** AUTHZ-05: replacement changes ALLOW overrides only, refuses to grant over an explicit DENY (409 `permission_denied_override`) and audits keys and effects (metadata version 2).
+- **Resolved in Phase 3B.** RR-02: authenticated context is created only by the guard from the execution context. See the contract below.
+- **Resolved in Phase 3B.** AUTHZ-08: bounded transactions with lock, statement, idle, acquisition and total-time limits. Transient failures return 503 `database_busy` with `Retry-After`. There are no automatic retries. The limits are starting values; tune them from a production-like load test before production workloads.
+- **Still open.** No role defaults or role-wide grant writer may be introduced until AUTHZ-06, role-wide synchronization, is resolved.
+- **Every new action route** declares the route policy and Staff grants of the [action-level matrix](AUTHORIZATION_PHASE_3B_REPORT.md#6-action-level-permission-matrix). Answer-bearing actions require the recent policy.
+
+### Protected mutation contract
+
+The [guard](../../../backend/src/identity/auth.guard.ts) calls `Authorization.authorize(context)` with Nest's execution context, and nothing else. [Authorization](../../../backend/src/identity/authorization.ts) resolves the route's policy and groups itself through the same resolver as startup validation. It accepts only HTTP contexts whose route uses a session-based policy: public and health routes, non-HTTP contexts and a second binding of one request are refused. After successful authentication and any required permission checks, the service binds a private snapshot to the original request object. The snapshot includes the expected actor and session IDs. No caller can supply a principal or a policy. The guard's initial decision does not reserve access.
+
+Pass the original request, a server-defined service permission group and a transaction callback to `Authorization.mutate`. An optional service session policy can strengthen the route. All route groups and the service group must pass under lock. Missing context, replacement of a binding, session substitution and actor substitution fail closed. The optional expected revision is the actor's permission revision. Pass resource revisions separately. `check(req, requirement)` is a read-only decision for the bound request. It reloads the principal, requires the same session and user as the binding, and evaluates the route groups plus the requirement. It cannot authorize a subsequent write. `mutate` runs in a [bounded transaction](../../../backend/src/database/bounded-transaction.ts) and locks in the order actor user, target user, session rows. Jobs and non-HTTP commands require their own trusted entry point.
+
+### Future module responsibilities
+
+| Responsibility | Enforcement and required integration evidence |
+|---|---|
+| Authentication and administration | The foundation checks current session, status, verification, role, recency and action grants. Test ordinary sessions, expired sessions, revocation and missing grants on every administrative endpoint. |
+| Ownership and academic scope | Load the actual owner and parent category under the relevant locks. Test another learner, sibling category, mixed-scope bulk operations and Owner outside workflow limits. |
+| Question and paper lifecycle | Check pinned versions, review decisions, eligibility and expected revision. Reject stale, unreviewed or sealed changes even after a valid action grant. |
+| Subscription and admission | Compute entitlement, consumption, deadlines and demo eligibility on the server. Race admission and saves against suspension and entitlement correction. |
+| Answer release and assets | Resolve approved projections, channel, embargo, document audience and private storage authorization per delivery. Test early and withdrawn access, reused items, signed paths and response leakage. |
+| Learner privacy | Restrict records to the authorized learner or assigned sitting and minimum fields. Test unrelated identities, report exports, cache boundaries and inference-prone summaries. |
+| Transaction and audit | The caller checks resources after waits, writes through the supplied transaction and records required audit evidence. Test rollback on failed audit, authorization changes and reauthorization of background work. |
+
+The catalogue above is proposed for Phase 3B. Category assignments, exam traffic classes, resource delivery and examination workflows are still design requirements. See [implemented interfaces, negative cases and verification](AUTHORIZATION_IMPLEMENTATION_REPORT.md).

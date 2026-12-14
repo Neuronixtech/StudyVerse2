@@ -26,7 +26,18 @@ describe("loadConfig", () => {
         trustProxy: false,
       },
       log: { level: "info" },
-      database: { url: DB, poolMax: 10, connectTimeoutMs: 5000 },
+      database: {
+        url: DB,
+        poolMax: 10,
+        connectTimeoutMs: 5000,
+        transactions: {
+          maxWaitMs: 3000,
+          timeoutMs: 10000,
+          lockTimeoutMs: 2000,
+          statementTimeoutMs: 5000,
+          idleTimeoutMs: 5000,
+        },
+      },
       health: { databaseTimeoutMs: 2000 },
       swagger: { enabled: true },
     });

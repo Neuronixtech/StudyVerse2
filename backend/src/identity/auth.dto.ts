@@ -17,6 +17,7 @@ import {
   Max,
   Min,
 } from "class-validator";
+import { MAX_PERMISSION_KEYS } from "./staff-permissions.js";
 export class EmailDto {
   @ApiProperty({ type: String })
   @IsEmail()
@@ -60,7 +61,7 @@ export class GrantDto {
   @ApiProperty({ type: [String] })
   @IsArray()
   @ArrayUnique()
-  @ArrayMaxSize(32)
+  @ArrayMaxSize(MAX_PERMISSION_KEYS)
   @IsString({ each: true })
   @MaxLength(120, { each: true })
   permissionKeys!: string[];
@@ -70,7 +71,7 @@ export class InviteDto extends EmailDto {
   @ApiProperty({ type: [String] })
   @IsArray()
   @ArrayUnique()
-  @ArrayMaxSize(32)
+  @ArrayMaxSize(MAX_PERMISSION_KEYS)
   @IsString({ each: true })
   @MaxLength(120, { each: true })
   permissionKeys!: string[];

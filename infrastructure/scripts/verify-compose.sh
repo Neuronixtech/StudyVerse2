@@ -14,7 +14,7 @@ curl -fsS "$web/file.svg" >/dev/null
 sql() { "${dc[@]}" exec -T postgres psql -X -U postgres -d studyverse_test -Atqc "$1"; }
 migrate="$("${dc[@]}" ps -aq migrate)"
 [[ "$(docker inspect -f '{{.State.ExitCode}}' "$migrate")" == 0 ]]
-[[ "$(sql "SELECT string_agg(migration_name, ',' ORDER BY migration_name) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")" == "20261125070533_init,20261130000000_auth_identity" ]]
+[[ "$(sql "SELECT string_agg(migration_name, ',' ORDER BY migration_name) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")" == "20261125070533_init,20261130000000_auth_identity,20261214000000_photon_exam_permissions" ]]
 for service in frontend backend; do
   id="$("${dc[@]}" ps -q "$service")"
   [[ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" == healthy ]]

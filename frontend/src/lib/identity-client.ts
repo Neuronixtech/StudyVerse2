@@ -32,6 +32,8 @@ export class IdentityError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Stable problem code from the API, such as permission_revision_conflict. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -48,7 +50,11 @@ export async function identityApi<T>(path: string, method = "GET", body?: object
   if (!res.ok) {
     const details = await res.json().catch(() => ({}));
     if (res.status === 401 && path !== "auth/session" && path !== "auth/login") void refreshIdentity();
-    throw new IdentityError(res.status, details.detail ?? "Unable to reach the sign-in service. Try again.");
+    throw new IdentityError(
+      res.status,
+      details.detail ?? "Unable to reach the sign-in service. Try again.",
+      typeof details.code === "string" ? details.code : undefined,
+    );
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
