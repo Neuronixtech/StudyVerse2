@@ -25,6 +25,19 @@ describe("committed migrations", () => {
     expect(sql.match(/^(BEGIN|COMMIT);$/gm)).toEqual(["BEGIN;", "COMMIT;"]);
   });
 
+  it("runs the academic taxonomy migration in one transaction, adding rules only", () => {
+    const sql = read("migrations/20261215120000_academic_taxonomy/migration.sql");
+    const statements = sql
+      .split("\n")
+      .filter((line) => line.trim() !== "" && !line.startsWith("--"));
+    expect(statements[0]).toBe("BEGIN;");
+    expect(statements.at(-1)).toBe("COMMIT;");
+    expect(sql.match(/^(BEGIN|COMMIT);$/gm)).toEqual(["BEGIN;", "COMMIT;"]);
+    // Additive: nothing is dropped, renamed or rewritten, and no data is changed.
+    expect(sql).not.toMatch(/\b(DROP|RENAME|TRUNCATE\s+(TABLE\s+)?")|\b(DELETE FROM|UPDATE ")/i);
+    expect(sql).not.toMatch(/\bINSERT INTO\b/i);
+  });
+
   it("contains prisma/extra-constraints.sql verbatim as its second part", () => {
     const sql = read(`migrations/${INIT}/migration.sql`);
     const marker = "-- Part 2: prisma/extra-constraints.sql (verbatim)\n";

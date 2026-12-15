@@ -444,6 +444,7 @@ model User {
   orderEventsRecorded          OrderEvent[]               @relation("OrderEventActor")
   storeSettingsUpdated         StoreSetting[]             @relation("StoreSettingUpdater")
   correctionsMade              DecisionCorrection[]       @relation("DecisionCorrector")
+  syllabusVersionsEdited       SyllabusVersion[]          @relation("SyllabusVersionEditor")
 
   @@index([status, createdAt])
   @@map("users")
@@ -705,12 +706,18 @@ model ExamCategory {
   slug        String   @unique @db.VarChar(140)
   description String?  @db.Text
   isActive    Boolean  @default(true) @map("is_active")
+  // Optimistic-concurrency counter for academic taxonomy edits (Phase 4).
+  edit        Int      @default(0)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  courses  CourseExamCategory[]
-  tests    TestExamCategory[]
-  products Product[]
+  courses          CourseExamCategory[]
+  tests            TestExamCategory[]
+  products         Product[]
+  programmes       AcademicProgramme[]
+  syllabi          Syllabus[]
+  syllabusVersions SyllabusVersion[]
+  offerings        Offering[]
 
   @@map("exam_categories")
 }
@@ -720,6 +727,8 @@ model Subject {
   name      String   @db.VarChar(120)
   slug      String   @unique @db.VarChar(140)
   isActive  Boolean  @default(true) @map("is_active")
+  // Optimistic-concurrency counter for academic taxonomy edits (Phase 4).
+  edit      Int      @default(0)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -727,8 +736,190 @@ model Subject {
   tests        TestSubject[]
   products     Product[]
   testSections TestVersionSection[]
+  offerings    Offering[]
 
   @@map("subjects")
+}
+
+// -----------------------------------------------------------------------------
+// ACADEMIC TAXONOMY (Photon Exam Phase 4)
+// -----------------------------------------------------------------------------
+// ExamCategory is the programme family and question-pool key. A programme is one
+// valid combination of a category with an optional board and level. A syllabus is
+// one programme's curriculum for an academic year; its versions (editions) move
+// DRAFT -> ACTIVE -> RETIRED. Offerings (subject placements), chapters and topics
+// belong to exactly one version and can change only while it is a DRAFT. Composite
+// keys keep every child in its parent's category and version. Partial unique
+// indexes, CHECK constraints and triggers live in the 20261215120000_academic_taxonomy
+// migration (Prisma cannot express them).
+
+model Board {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(64)
+  name      String   @db.VarChar(160)
+  isActive  Boolean  @default(true) @map("is_active")
+  edit      Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  programmes AcademicProgramme[]
+
+  @@map("boards")
+}
+
+model AcademicLevel {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(64)
+  name      String   @db.VarChar(160)
+  position  Int
+  isActive  Boolean  @default(true) @map("is_active")
+  edit      Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  programmes AcademicProgramme[]
+
+  @@index([position, id])
+  @@map("academic_levels")
+}
+
+model AcademicProgramme {
+  id         String   @id @default(uuid()) @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  boardId    String?  @map("board_id") @db.Uuid
+  levelId    String?  @map("level_id") @db.Uuid
+  isActive   Boolean  @default(true) @map("is_active")
+  edit       Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category ExamCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  board    Board?         @relation(fields: [boardId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  level    AcademicLevel? @relation(fields: [levelId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  syllabi  Syllabus[]
+
+  @@unique([id, categoryId])
+  @@index([categoryId, isActive])
+  @@index([boardId])
+  @@index([levelId])
+  @@map("academic_programmes")
+}
+
+model Syllabus {
+  id           String   @id @default(uuid()) @db.Uuid
+  programmeId  String   @map("programme_id") @db.Uuid
+  categoryId   String   @map("category_id") @db.Uuid
+  academicYear String   @map("academic_year") @db.VarChar(64)
+  name         String   @db.VarChar(160)
+  isActive     Boolean  @default(true) @map("is_active")
+  edit         Int      @default(0)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  programme AcademicProgramme @relation(fields: [programmeId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  category  ExamCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  versions  SyllabusVersion[]
+
+  @@unique([programmeId, academicYear])
+  @@unique([id, categoryId])
+  @@index([categoryId, academicYear])
+  @@map("syllabi")
+}
+
+model SyllabusVersion {
+  id          String    @id @default(uuid()) @db.Uuid
+  syllabusId  String    @map("syllabus_id") @db.Uuid
+  categoryId  String    @map("category_id") @db.Uuid
+  edition     Int
+  // DRAFT -> ACTIVE -> RETIRED, or DRAFT -> RETIRED (abandoned draft).
+  state       String    @default("DRAFT") @db.VarChar(16)
+  // Category, programme, board, level and subject labels frozen at activation.
+  labels      Json?
+  editorId    String?   @map("editor_id") @db.Uuid
+  edit        Int       @default(0)
+  activatedAt DateTime? @map("activated_at") @db.Timestamptz(6)
+  retiredAt   DateTime? @map("retired_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  syllabus  Syllabus     @relation(fields: [syllabusId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  category  ExamCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  editor    User?        @relation("SyllabusVersionEditor", fields: [editorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  offerings Offering[]
+
+  @@unique([syllabusId, edition])
+  @@unique([id, categoryId])
+  @@index([categoryId, state])
+  @@index([editorId])
+  @@map("syllabus_versions")
+}
+
+model Offering {
+  id                String   @id @default(uuid()) @db.Uuid
+  syllabusVersionId String   @map("syllabus_version_id") @db.Uuid
+  categoryId        String   @map("category_id") @db.Uuid
+  subjectId         String   @map("subject_id") @db.Uuid
+  label             String   @db.VarChar(160)
+  position          Int
+  edit              Int      @default(0)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  version  SyllabusVersion @relation(fields: [syllabusVersionId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  category ExamCategory    @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  subject  Subject         @relation(fields: [subjectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  chapters Chapter[]
+
+  @@unique([syllabusVersionId, subjectId])
+  @@unique([syllabusVersionId, position])
+  // Targets for future composite references (question revisions, blueprints).
+  @@unique([id, categoryId])
+  @@unique([id, syllabusVersionId])
+  @@index([categoryId, subjectId, syllabusVersionId])
+  @@index([subjectId])
+  @@map("offerings")
+}
+
+model Chapter {
+  id                String   @id @default(uuid()) @db.Uuid
+  offeringId        String   @map("offering_id") @db.Uuid
+  syllabusVersionId String   @map("syllabus_version_id") @db.Uuid
+  code              String   @db.VarChar(64)
+  name              String   @db.VarChar(240)
+  position          Int
+  edit              Int      @default(0)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  offering Offering @relation(fields: [offeringId, syllabusVersionId], references: [id, syllabusVersionId], onDelete: Restrict, onUpdate: Restrict)
+  topics   Topic[]
+
+  @@unique([offeringId, code])
+  @@unique([offeringId, position])
+  @@unique([id, offeringId])
+  @@unique([id, syllabusVersionId])
+  @@index([syllabusVersionId])
+  @@map("chapters")
+}
+
+model Topic {
+  id                String   @id @default(uuid()) @db.Uuid
+  chapterId         String   @map("chapter_id") @db.Uuid
+  syllabusVersionId String   @map("syllabus_version_id") @db.Uuid
+  code              String   @db.VarChar(64)
+  name              String   @db.VarChar(240)
+  position          Int
+  edit              Int      @default(0)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  chapter Chapter @relation(fields: [chapterId, syllabusVersionId], references: [id, syllabusVersionId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([chapterId, code])
+  @@unique([chapterId, position])
+  @@unique([id, chapterId])
+  @@index([syllabusVersionId])
+  @@map("topics")
 }
 
 model Course {

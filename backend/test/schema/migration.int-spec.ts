@@ -10,7 +10,18 @@ const EXTRA_SQL = readFileSync(
   fileURLToPath(new URL("../../../database/prisma/extra-constraints.sql", import.meta.url)),
   "utf8",
 );
-const namesIn = (pattern: RegExp) => [...EXTRA_SQL.matchAll(pattern)].map((m) => m[1]).toSorted();
+// Phase 4 adds its own reviewed rules in a later migration; the frozen file stays as it is.
+const TAXONOMY_SQL = readFileSync(
+  fileURLToPath(
+    new URL(
+      "../../../database/prisma/migrations/20261215120000_academic_taxonomy/migration.sql",
+      import.meta.url,
+    ),
+  ),
+  "utf8",
+);
+const namesIn = (pattern: RegExp, sql = EXTRA_SQL + "\n" + TAXONOMY_SQL) =>
+  [...sql.matchAll(pattern)].map((m) => m[1]).toSorted();
 
 describe("initial migration on PostgreSQL", () => {
   let db: Db;
@@ -45,6 +56,7 @@ describe("initial migration on PostgreSQL", () => {
         finished: true,
         rolled_back: false,
       },
+      { migration_name: "20261215120000_academic_taxonomy", finished: true, rolled_back: false },
     ]);
   });
 
@@ -126,12 +138,14 @@ describe("initial migration on PostgreSQL", () => {
   });
 
   it("creates every partial unique index named in extra-constraints.sql", async () => {
-    const expected = namesIn(/CREATE UNIQUE INDEX "([a-z_]+)"/g);
+    // Only partial (WHERE) unique indexes: Prisma's own unique indexes are in the schema.
+    const expected = namesIn(/CREATE UNIQUE INDEX "([a-z_]+)"[^;]*\bWHERE\b/g);
     const { rows } = await db.query<{ indexname: string }>(
       "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexdef LIKE '% WHERE %' ORDER BY 1",
     );
     expect(rows.map((r) => r.indexname)).toEqual(expected);
-    expect(expected).toHaveLength(10);
+    expect(namesIn(/CREATE UNIQUE INDEX "([a-z_]+)"/g, EXTRA_SQL)).toHaveLength(10);
+    expect(expected).toHaveLength(16);
   });
 
   it("creates every CHECK constraint named in extra-constraints.sql", async () => {
@@ -141,7 +155,8 @@ describe("initial migration on PostgreSQL", () => {
        WHERE n.nspname = 'public' AND k.contype = 'c' ORDER BY 1`,
     );
     expect(rows.map((r) => r.conname)).toEqual(expected);
-    expect(expected).toHaveLength(42);
+    expect(namesIn(/ADD CONSTRAINT "([a-z_]+_check)"/g, EXTRA_SQL)).toHaveLength(42);
+    expect(expected).toHaveLength(53);
   });
 
   it("creates every trigger and function named in extra-constraints.sql", async () => {
@@ -167,7 +182,7 @@ describe("initial migration on PostgreSQL", () => {
                     WHERE has_table_privilege('studyverse_app', format('public.%I', t.tablename), p)) AS privileges
        FROM pg_tables t WHERE t.schemaname = 'public'`,
     );
-    expect(rows.length).toBe(75); // 74 application tables + _prisma_migrations
+    expect(rows.length).toBe(83); // 82 application tables + _prisma_migrations
     expect(rows.filter((r) => r.owner !== "studyverse_migrator")).toEqual([]);
     const ROW_ACCESS = ["SELECT", "INSERT", "UPDATE", "DELETE"];
     const EXPECTED: Record<string, string[]> = {
@@ -177,6 +192,12 @@ describe("initial migration on PostgreSQL", () => {
       subscription_periods: ["SELECT", "INSERT", "UPDATE"], // never deleted
       subscription_requests: ["SELECT", "INSERT", "UPDATE"], // never deleted
       payment_submissions: ["SELECT", "INSERT", "UPDATE"], // never deleted
+      // Academic taxonomy identities and editions are archived or retired, never deleted.
+      boards: ["SELECT", "INSERT", "UPDATE"],
+      academic_levels: ["SELECT", "INSERT", "UPDATE"],
+      academic_programmes: ["SELECT", "INSERT", "UPDATE"],
+      syllabi: ["SELECT", "INSERT", "UPDATE"],
+      syllabus_versions: ["SELECT", "INSERT", "UPDATE"],
       _prisma_migrations: [], // migration bookkeeping: migrator only
     };
     const unexpected = rows.filter(
