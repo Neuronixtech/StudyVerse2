@@ -10,6 +10,7 @@ const ROUTES: [url: string, heading: RegExp][] = [
   ["/", /Why study with Photon Educare/i],
   ["/about", /About Photon Educare/],
   ["/contact", /Contact Photon Educare/],
+  ["/terms", /Terms of Use/],
   ["/courses", /Courses|courses/],
   ["/courses/jee-physics-mechanics", /JEE Physics: Mechanics Masterclass/],
   ["/tests", /./],
@@ -72,7 +73,7 @@ test.describe("Route resolution (production build)", () => {
 
   test("STATE-006 / route audit — every route in src/app resolves with HTTP 200 and renders its page", async ({ page }) => {
     test.setTimeout(120_000);
-    expect(ROUTES).toHaveLength(58);
+    expect(ROUTES).toHaveLength(59);
     for (const [url, heading] of ROUTES) {
       const res = await page.goto(url);
       expect(res?.status(), url).toBe(200);

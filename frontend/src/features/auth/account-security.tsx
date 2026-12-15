@@ -1,11 +1,14 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { identityApi, refreshIdentity, signOut, useIdentity } from "@/lib/identity-client";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Callout } from "@/components/ui/feedback";
+import { goToGoogle, googleMessage, googleStartMessage } from "./google-sign-in";
+
+const PROFILE_PATH = "/dashboard/profile";
 
 export function AccountSecurity() {
   const { principal } = useIdentity(),
@@ -13,6 +16,17 @@ export function AccountSecurity() {
   const [status, setStatus] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  // A failed Google link or confirmation returns here with an allowlisted code only. Nothing
+  // renders before the session loads in the browser, so reading the address here is safe.
+  const [googleNotice] = useState(() =>
+    typeof window === "undefined" ? null : googleMessage(new URLSearchParams(window.location.search).get("google")),
+  );
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("google")) return;
+    url.searchParams.delete("google");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, []);
   if (!principal) return null;
   async function submit(e: FormEvent<HTMLFormElement>, action: "profile" | "password" | "verify" | "close") {
     e.preventDefault();
@@ -47,17 +61,20 @@ export function AccountSecurity() {
   }
   async function google(intent: "link" | "reauthenticate") {
     try {
-      const result = await identityApi<{ authorizationUrl: string }>("auth/google", "POST", { intent });
-      window.location.assign(result.authorizationUrl);
+      const result = await identityApi<{ authorizationUrl: string }>("auth/google", "POST", {
+        intent,
+        returnTo: PROFILE_PATH,
+      });
+      goToGoogle(result.authorizationUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Google unavailable.");
+      setError(googleStartMessage(err));
     }
   }
   return (
     <div className="max-w-xl space-y-6">
       <h1 className="text-3xl font-bold">Profile &amp; security</h1>
       <p>{principal.email}</p>
-      {error && <Callout tone="danger">{error}</Callout>}
+      {(error || googleNotice) && <Callout tone="danger">{error || googleNotice}</Callout>}
       {status && <Callout tone="success">{status}</Callout>}
       <form onSubmit={(e) => void submit(e, "profile")} className="space-y-3">
         <Field label="Full name">{(p) => <Input {...p} name="name" defaultValue={principal.displayName} required minLength={2} />}</Field>

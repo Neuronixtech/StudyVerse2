@@ -16,7 +16,10 @@ const authenticatorOptions = {
   automaticPresenceSimulation: true,
 } as const;
 
-async function mailLink(request: Page["request"], email: string) {
+type MailpitMessage = { Subject: string; Text: string; HTML: string; From: { Name: string; Address: string } };
+
+/** Waits for the identity email to `email`, checks its branding and returns its one-time link. */
+async function mailLink(request: Page["request"], email: string, subject: string) {
   const mail = process.env.TEST_MAILPIT!;
   let messageId: string | undefined;
   await expect
@@ -30,8 +33,16 @@ async function mailLink(request: Page["request"], email: string) {
       { timeout: 20_000 },
     )
     .toBe(true);
-  const message = await (await request.get(mail + "/api/v1/message/" + messageId)).json();
-  return new URL(message.Text.trim().split(/\s+/).at(-1));
+  const message = (await (await request.get(mail + "/api/v1/message/" + messageId)).json()) as MailpitMessage;
+  expect(message.Subject).toBe(subject);
+  // The runner sees the sender settings only when it is given the backend's environment.
+  if (process.env.AUTH_MAIL_FROM) expect(message.From.Address).toBe(process.env.AUTH_MAIL_FROM);
+  if (process.env.AUTH_MAIL_FROM_NAME) expect(message.From.Name).toBe(process.env.AUTH_MAIL_FROM_NAME);
+  const href = /https?:\/\/\S+#token=\S+/.exec(message.Text)?.[0];
+  if (!href) throw new Error("The email has no one-time link");
+  // The HTML part offers the same link as its button and as a copyable fallback.
+  expect(message.HTML.split(`href="${href}"`)).toHaveLength(3);
+  return new URL(href);
 }
 
 test("a learner verifies the emailed link and signs in with the chosen password", async ({ page, request }) => {
@@ -43,21 +54,7 @@ test("a learner verifies the emailed link and signs in with the chosen password"
   await page.getByRole("button", { name: "Send verification link" }).click();
   await expect(page.getByText("If this email is eligible", { exact: false })).toBeVisible();
 
-  const mail = process.env.TEST_MAILPIT!;
-  let messageId: string | undefined;
-  await expect
-    .poll(
-      async () => {
-        const response = await request.get(mail + "/api/v1/messages");
-        const { messages } = (await response.json()) as { messages: { ID: string; To: { Address: string }[] }[] };
-        messageId = messages.find((entry) => entry.To.some((to) => to.Address === email))?.ID;
-        return Boolean(messageId);
-      },
-      { timeout: 20_000 },
-    )
-    .toBe(true);
-  const message = await (await request.get(mail + "/api/v1/message/" + messageId)).json();
-  const link = new URL(message.Text.trim().split(/\s+/).at(-1));
+  const link = await mailLink(request, email, "Verify your Photon Educare account");
   expect(link.origin).toBe(process.env.AUTH_PUBLIC_ORIGIN);
   expect(link.pathname).toBe("/verify-email");
   await page.goto(link.href);
@@ -130,7 +127,7 @@ test("saving an unrelated Staff permission change keeps Photon Exam grants (Phas
   await invite.getByRole("checkbox", { name: "Browse questions (no answers)" }).check();
   await invite.getByRole("button", { name: "Invite staff" }).click();
 
-  const link = await mailLink(page.request, email);
+  const link = await mailLink(page.request, email, "You're invited to join Photon Educare");
   expect(link.pathname).toBe("/admin/invite");
   const staffContext = await browser.newContext();
   const staffPage = await staffContext.newPage();

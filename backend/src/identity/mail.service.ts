@@ -8,7 +8,8 @@ import {
 import nodemailer from "nodemailer";
 import { Sessions } from "./session.service.js";
 import { day, digest, lockUser, minute, randomProof, type Transaction } from "./security.js";
-export type MailKind = "EMAIL_VERIFICATION" | "PASSWORD_RESET" | "STAFF_INVITATION";
+import { renderIdentityMail, type MailKind } from "./mail-templates.js";
+export type { MailKind } from "./mail-templates.js";
 
 @Injectable()
 export class AuthMail implements OnModuleInit, OnModuleDestroy {
@@ -45,18 +46,31 @@ export class AuthMail implements OnModuleInit, OnModuleDestroy {
     if (!(await tx.outboxEvent.findFirst({ where, select: { id: true } })))
       await tx.outboxEvent.create({ data: { ...where, payload: {} } });
   }
-  async deliver(to: string, path: string, proof: string) {
+  async deliver(
+    to: string,
+    path: string,
+    proof: string,
+    details: { kind: MailKind; expiresAt: Date },
+  ) {
     const cfg = this.sessions.settings;
     const transport = nodemailer.createTransport(cfg.smtpUrl, {
       disableFileAccess: true,
       disableUrlAccess: true,
     });
+    // The token stays in the URL fragment, so it never reaches a server log.
+    const mail = renderIdentityMail(details.kind, {
+      link: cfg.origin + path + "#token=" + proof,
+      recipient: to,
+      expiresInMs: details.expiresAt.getTime() - Date.now(),
+    });
     try {
       await transport.sendMail({
-        from: cfg.from,
+        // Nodemailer encodes and quotes the display name itself.
+        from: cfg.fromName ? { name: cfg.fromName, address: cfg.from } : cfg.from,
         to,
-        subject: "Your StudyVerse account",
-        text: "Continue with this one-time link:\n" + cfg.origin + path + "#token=" + proof,
+        subject: mail.subject,
+        text: mail.text,
+        html: mail.html,
       });
     } finally {
       transport.close();
@@ -97,7 +111,10 @@ export class AuthMail implements OnModuleInit, OnModuleDestroy {
       const { job, issued, proof } = message;
       const where = { id: job.id, status: "PENDING" as const, attempts: job.attempts };
       try {
-        await this.deliver(issued.email, issued.path, proof);
+        await this.deliver(issued.email, issued.path, proof, {
+          kind: issued.kind,
+          expiresAt: issued.expiresAt,
+        });
       } catch {
         await db.outboxEvent.updateMany({
           where,
@@ -135,7 +152,9 @@ export class AuthMail implements OnModuleInit, OnModuleDestroy {
         where: { id, status: "PENDING", expiresAt: { gt: new Date() } },
         data: { tokenHash: digest(proof) },
       });
-      return changed.count ? { email: invite.email, path: "/admin/invite" } : null;
+      return changed.count
+        ? { kind, email: invite.email, path: "/admin/invite", expiresAt: invite.expiresAt }
+        : null;
     }
     await lockUser(tx, id);
     const user = await tx.user.findUnique({ where: { id }, include: { credential: true } });
@@ -147,6 +166,7 @@ export class AuthMail implements OnModuleInit, OnModuleDestroy {
     )
       return null;
     const now = new Date();
+    const expiresAt = new Date(now.getTime() + (kind === "EMAIL_VERIFICATION" ? day : 30 * minute));
     await tx.authToken.updateMany({
       where: { userId: id, purpose: kind, consumedAt: null },
       data: { consumedAt: now },
@@ -156,11 +176,13 @@ export class AuthMail implements OnModuleInit, OnModuleDestroy {
         userId: id,
         purpose: kind,
         tokenHash: digest(proof),
-        expiresAt: new Date(now.getTime() + (kind === "EMAIL_VERIFICATION" ? day : 30 * minute)),
+        expiresAt,
       },
     });
     return {
+      kind,
       email: user.email,
+      expiresAt,
       path: kind === "EMAIL_VERIFICATION" ? "/verify-email" : "/reset-password",
     };
   }

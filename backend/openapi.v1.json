@@ -727,7 +727,7 @@
         "parameters": [],
         "responses": {
           "303": {
-            "description": ""
+            "description": "Signed in: to the requested page, /dashboard or /admin. Refused: to /login (or the account page) with ?google=<code>."
           },
           "400": {
             "description": "Invalid request or proof"
@@ -1701,6 +1701,11 @@
           },
           "termsVersion": {
             "type": "string"
+          },
+          "returnTo": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "A page on this site to return to after signing in, such as /courses."
           }
         },
         "required": [

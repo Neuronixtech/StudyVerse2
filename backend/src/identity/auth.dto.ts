@@ -18,6 +18,7 @@ import {
   Min,
 } from "class-validator";
 import { MAX_PERMISSION_KEYS } from "./staff-permissions.js";
+import { MAX_RETURN_PATH } from "./return-path.js";
 export class EmailDto {
   @ApiProperty({ type: String })
   @IsEmail()
@@ -100,6 +101,15 @@ export class GoogleDto {
   @IsString()
   @Length(1, 64)
   termsVersion?: string;
+  @ApiPropertyOptional({
+    type: String,
+    maxLength: MAX_RETURN_PATH,
+    description: "A page on this site to return to after signing in, such as /courses.",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_RETURN_PATH)
+  returnTo?: string;
 }
 
 export class ProfileDto {

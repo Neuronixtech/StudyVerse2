@@ -10,7 +10,18 @@ import {
 import { Passkeys } from "./passkeys.service.js";
 import type { Sessions } from "./session.service.js";
 import { createValidationPipe } from "../common/errors/validation.js";
-import { Body, Controller, Get, Patch, HttpCode, Inject, Post, Req, Res } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Patch,
+  HttpCode,
+  Inject,
+  Logger,
+  Post,
+  Req,
+  Res,
+} from "@nestjs/common";
 import { ApiBody, ApiResponse, ApiTags, ApiExtraModels, getSchemaPath } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { BrowserRoute } from "./auth.guard.js";
@@ -28,13 +39,41 @@ import {
   PasskeyResponseDto,
 } from "./auth.dto.js";
 import { Identity } from "./identity.service.js";
-import { GoogleIdentity } from "./google.service.js";
-import { cookie, cookieName, minute, readCookie, randomProof, day } from "./security.js";
+import { GoogleFailure, GoogleIdentity, type GoogleFailureCode } from "./google.service.js";
+import { learnerReturnPath } from "./return-path.js";
+import {
+  cookie,
+  cookieName,
+  minute,
+  readCookie,
+  readTextCookie,
+  randomProof,
+  day,
+} from "./security.js";
+
+const SITE = "https://studyverse.invalid";
+/**
+ * Where a failed Google sign-in lands: back to the account page for linking and
+ * confirmation, otherwise the login page. Only an allowlisted code and a validated
+ * internal path are ever placed in the URL.
+ */
+function googleFailureLocation(
+  code: GoogleFailureCode,
+  intent: string | undefined,
+  returnTo: string | null,
+) {
+  const account = intent === "link" || intent === "reauthenticate";
+  const url = new URL(account ? (returnTo ?? "/dashboard/profile") : "/login", SITE);
+  url.searchParams.set("google", code);
+  if (!account && returnTo) url.searchParams.set("next", returnTo);
+  return url.pathname + url.search;
+}
 
 @ApiTags("identity")
 @ApiExtraModels(Principal, PasskeyStep)
 @Controller("auth")
 export class AuthController {
+  private readonly logger = new Logger("GoogleSignIn");
   constructor(
     @Inject(Identity) private readonly identity: Identity,
     @Inject(Passkeys) private readonly passkeys: Passkeys,
@@ -220,17 +259,38 @@ export class AuthController {
   ) {
     const start = await this.google.begin(req, data);
     cookie(res, this.sessions.settings, "oidc", start.browser, 10 * minute);
+    if (start.returnTo)
+      cookie(res, this.sessions.settings, "oidc_return", start.returnTo, 10 * minute);
+    else cookie(res, this.sessions.settings, "oidc_return", "", 0);
     return { authorizationUrl: start.authorizationUrl };
   }
   @Get("google/callback")
-  @ApiResponse({ status: 303 })
+  @ApiResponse({
+    status: 303,
+    description:
+      "Signed in: to the requested page, /dashboard or /admin. Refused: to /login (or the account page) with ?google=<code>.",
+  })
   @BrowserRoute("public")
   async googleCallback(@Req() req: Request, @Res() res: Response) {
-    const browser = readCookie(req, cookieName(this.sessions.settings, "oidc"));
-    cookie(res, this.sessions.settings, "oidc", "", 0);
-    const result = await this.google.finish(req, browser);
+    const settings = this.sessions.settings;
+    const browser = readCookie(req, cookieName(settings, "oidc"));
+    // Re-validated here: the cookie is only as trustworthy as the browser holding it.
+    const returnTo = learnerReturnPath(readTextCookie(req, cookieName(settings, "oidc_return")));
+    cookie(res, settings, "oidc", "", 0);
+    cookie(res, settings, "oidc_return", "", 0);
+    let result: Awaited<ReturnType<GoogleIdentity["finish"]>>;
+    try {
+      result = await this.google.finish(req, browser);
+    } catch (error) {
+      const failure = error instanceof GoogleFailure ? error : new GoogleFailure("failed");
+      if (!(error instanceof GoogleFailure))
+        this.logger.error("Google sign-in failed unexpectedly", error);
+      else this.logger.warn("Google sign-in refused: " + failure.code);
+      res.redirect(303, googleFailureLocation(failure.code, failure.intent, returnTo));
+      return;
+    }
     this.set(res, result);
-    res.redirect(303, result.body.administrative ? "/admin" : "/dashboard");
+    res.redirect(303, result.body.administrative ? "/admin" : (returnTo ?? "/dashboard"));
   }
 }
 

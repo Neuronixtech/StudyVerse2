@@ -19,6 +19,7 @@ const encodeJwtPart = (value: object) => Buffer.from(JSON.stringify(value)).toSt
 describe("browser identity over HTTP and PostgreSQL", () => {
   let app: NestExpressApplication, db: PrismaService, mail: AuthMail;
   const inbox = new Map<string, string>();
+  const deliveries: Parameters<AuthMail["deliver"]>[] = [];
   const headers = { Origin: origin, "X-StudyVerse-Request": "1" };
   const post = (route: string, body: object = {}, cookie = "") =>
     request(app.getHttpServer())
@@ -75,8 +76,9 @@ describe("browser identity over HTTP and PostgreSQL", () => {
     mail = app.get(AuthMail);
   });
   beforeEach(() => {
-    vi.spyOn(mail, "deliver").mockImplementation(async (to, _path, proof) => {
+    vi.spyOn(mail, "deliver").mockImplementation(async (to, path, proof, details) => {
       inbox.set(to, proof);
+      deliveries.push([to, path, proof, details]);
     });
   });
   afterAll(async () => {
@@ -139,9 +141,19 @@ describe("browser identity over HTTP and PostgreSQL", () => {
       const start = await post("auth/google", { intent: "login", termsVersion: "v1" }).expect(200);
       params = new URL(start.body.authorizationUrl).searchParams;
       const callback = "auth/google/callback?code=fixture&state=" + params.get("state");
-      await get(callback, "").expect(401);
+      // Failures redirect to a friendly page and never set a session cookie.
+      const noFlow = await get(callback, "").expect(303);
+      expect(noFlow.headers.location).toBe("/login?google=expired");
+      expect(JSON.stringify(noFlow.headers["set-cookie"] ?? [])).not.toMatch(
+        /studyverse_session=[^;]/,
+      );
       const completed = await get(callback, cookieOf(start)).expect(303);
-      await get(callback, cookieOf(start)).expect(401);
+      expect(completed.headers.location).toBe("/dashboard");
+      const replay = await get(callback, cookieOf(start)).expect(303);
+      expect(replay.headers.location).toBe("/login?google=invalid");
+      expect(JSON.stringify(replay.headers["set-cookie"] ?? [])).not.toMatch(
+        /studyverse_session=[^;]/,
+      );
       const cookies: unknown = completed.headers["set-cookie"];
       if (!Array.isArray(cookies)) throw new Error("Expected session cookies");
       const cookie: unknown = cookies.find(
@@ -158,6 +170,24 @@ describe("browser identity over HTTP and PostgreSQL", () => {
       });
     } finally {
       outgoing.mockRestore();
+    }
+  });
+  it("tells each email its purpose and the stored token's real expiry", async () => {
+    const email = address();
+    await enroll(email);
+    await post("auth/forgot-password", { email }).expect(202);
+    await mail.drain();
+    const sent = deliveries.filter(([to]) => to === email);
+    expect(sent.map(([, path, , details]) => [path, details.kind])).toEqual([
+      ["/verify-email", "EMAIL_VERIFICATION"],
+      ["/reset-password", "PASSWORD_RESET"],
+    ]);
+    for (const [, , proof, details] of sent) {
+      const token = await db.authToken.findUniqueOrThrow({ where: { tokenHash: digest(proof) } });
+      expect(details.expiresAt).toEqual(token.expiresAt);
+      const lifetime = token.expiresAt.getTime() - Date.now();
+      if (details.kind === "PASSWORD_RESET") expect(lifetime).toBeLessThanOrEqual(30 * 60_000);
+      else expect(lifetime).toBeGreaterThan(23 * 3600_000);
     }
   });
   it("enrolls once without storing the cookie, and revokes both devices on reset", async () => {

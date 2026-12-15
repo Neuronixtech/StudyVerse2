@@ -48,9 +48,11 @@ services:
       TRUST_PROXY: "1"
       DATABASE_URL: postgresql://studyverse_app:${STUDYVERSE_APP_PASSWORD}@postgres:5432/${STUDYVERSE_DATABASE:-studyverse}
       AUTH_PUBLIC_ORIGIN: http://localhost:${WEB_PORT:-8080}
-      AUTH_SMTP_URL: smtp://mailpit:1025
+      # Local Mailpit unless .env names a real relay (see .env.example).
+      AUTH_SMTP_URL: ${AUTH_SMTP_URL:-smtp://mailpit:1025}
       AUTH_AUDIT_KEY: ${AUTH_AUDIT_KEY:?configure a 64-character hex AUTH_AUDIT_KEY}
       AUTH_MAIL_FROM: ${AUTH_MAIL_FROM:-identity@example.test}
+      AUTH_MAIL_FROM_NAME: ${AUTH_MAIL_FROM_NAME:-Photon Educare}
       AUTH_TERMS_VERSION: ${AUTH_TERMS_VERSION:-local-v1}
       AUTH_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:-}
       AUTH_GOOGLE_SECRET: ${AUTH_GOOGLE_SECRET:-}

@@ -26,7 +26,7 @@ The host API and Prisma CLI load `backend/.env`. Root `.env` is for Compose. Bot
 
 ## Authentication
 
-Set the five identity settings in [the API environment example](../../backend/.env.example). Use the frontend origin for `AUTH_PUBLIC_ORIGIN`, including its port. The production API requires HTTPS and an SMTPS relay. For local development, run a mail sink such as Mailpit and point the API at its SMTP port. The API sends verification, reset and invitation links from its PostgreSQL outbox. Links are issued at dispatch and single-use proofs are stored as digests.
+Set the five identity settings in [the API environment example](../../backend/.env.example). Use the frontend origin for `AUTH_PUBLIC_ORIGIN`, including its port. The production API requires HTTPS and an SMTPS relay. For local development, run a mail sink such as Mailpit and point the API at its SMTP port. The API sends verification, reset and invitation links from its PostgreSQL outbox, as branded HTML emails with a plain-text alternative. `AUTH_MAIL_FROM` is a bare address; the optional `AUTH_MAIL_FROM_NAME` (for example `Photon Educare`) sets the display name. Links are issued at dispatch and single-use proofs are stored as digests.
 
 Run `npm run db:migrate:deploy` in `backend` with a local migrator URL, then start the API with its runtime database role. In `frontend/`, start Next.js with `STUDYVERSE_API_ORIGIN=http://127.0.0.1:3001 npm run dev`. The same variable must be set at build time for a production frontend.
 

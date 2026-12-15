@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Callout } from "@/components/ui/feedback";
 import { integratedIdentity, identityApi, refreshIdentity, returnPath, useIdentity } from "@/lib/identity-client";
+import { GoogleButton, goToGoogle, googleMessage, googleReturnTo, googleStartMessage } from "./google-sign-in";
 
 type Mode = "login" | "admin" | "register" | "forgot" | "reset" | "verify" | "invite";
 const titles: Record<Mode, string> = {
@@ -50,6 +51,9 @@ export function IdentityForm({ mode }: { mode: Mode }) {
     };
   }, []);
   const next = returnPath(params.get("next"), mode === "admin");
+  // Failed Google callbacks land here with an allowlisted code; unknown codes are ignored.
+  const googleProblem = mode === "login" || mode === "register" ? googleMessage(params.get("google")) : null;
+  const shown = error || googleProblem;
   const loginLink = "/login?next=" + encodeURIComponent(next);
   const needsEmail = ["login", "admin", "register", "forgot"].includes(mode);
   const needsStaffPassword = !existing || identity.principal?.hasPassword === false;
@@ -132,15 +136,22 @@ export function IdentityForm({ mode }: { mode: Mode }) {
       setBusy(false);
     }
   }
-  async function google(termsVersion?: string) {
+  // One flow for both pages: Google signs returning learners in, and creates an account for a
+  // first-time learner who agreed to the current terms by continuing.
+  async function google() {
+    if (!options) return;
+    setError("");
+    setBusy(true);
     try {
       const { authorizationUrl } = await identityApi<{ authorizationUrl: string }>("auth/google", "POST", {
         intent: "login",
-        termsVersion,
+        termsVersion: options.termsVersion,
+        returnTo: googleReturnTo(next),
       });
-      window.location.assign(authorizationUrl);
+      goToGoogle(authorizationUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Google sign-in unavailable.");
+      setError(googleStartMessage(err));
+      setBusy(false);
     }
   }
   return (
@@ -148,7 +159,7 @@ export function IdentityForm({ mode }: { mode: Mode }) {
       {(mode === "admin" || mode === "invite") && <Logo suffix="Admin" />}
       <h1 className="text-3xl font-extrabold tracking-tight">{titles[mode]}</h1>
       {!integratedIdentity && <Callout tone="info">Email links are available when the account service is connected.</Callout>}
-      {error && <Callout tone="danger">{error}</Callout>}
+      {shown && <Callout tone="danger">{shown}</Callout>}
       {message ? (
         <>
           <Callout tone="success">{message}</Callout>
@@ -217,15 +228,17 @@ export function IdentityForm({ mode }: { mode: Mode }) {
               <Link href={"/signup?next=" + encodeURIComponent(next)}>Create an account</Link>
             </div>
           )}
-          {options?.google && mode === "login" && (
-            <Button type="button" variant="secondary" block onClick={() => void google()}>
-              Continue with Google
-            </Button>
-          )}
-          {options?.google && mode === "register" && (
-            <Button type="button" variant="secondary" block onClick={() => void google(options.termsVersion)}>
-              Accept terms ({options.termsVersion}) and join with Google
-            </Button>
+          {options?.google && (mode === "login" || mode === "register") && (
+            <div className="space-y-2">
+              <GoogleButton disabled={busy} onClick={() => void google()} />
+              <p className="text-center text-xs text-slate-600">
+                By continuing with Google, you agree to our{" "}
+                <Link className="font-medium underline" href="/terms">
+                  Terms of Use
+                </Link>
+                .
+              </p>
+            </div>
           )}
           {mode === "register" && <Link href={loginLink}>Already registered? Log in</Link>}
         </form>

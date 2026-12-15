@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   Inject,
   Injectable,
   ServiceUnavailableException,
@@ -8,16 +7,47 @@ import {
 import * as oidc from "openid-client";
 import type { Request } from "express";
 import { Sessions } from "./session.service.js";
-import {
-  denied,
-  digest,
-  isProof,
-  lockUser,
-  minute,
-  normalizeEmail,
-  randomProof,
-} from "./security.js";
+import { digest, isProof, lockUser, minute, normalizeEmail, randomProof } from "./security.js";
 import type { GoogleDto } from "./auth.dto.js";
+import { learnerReturnPath } from "./return-path.js";
+
+/**
+ * Why a Google sign-in ended without a session. Only these identifiers ever reach the
+ * browser (as ?google=<code>); details stay in the server log.
+ */
+export const GOOGLE_FAILURES = [
+  "cancelled",
+  "account_exists",
+  "expired",
+  "invalid",
+  "terms",
+  "unavailable",
+  "failed",
+] as const;
+export type GoogleFailureCode = (typeof GOOGLE_FAILURES)[number];
+
+export class GoogleFailure extends Error {
+  constructor(
+    readonly code: GoogleFailureCode,
+    /** The flow's intent once its transaction is known: decides where the browser returns. */
+    readonly intent?: string,
+  ) {
+    super("Google sign-in failed: " + code);
+    this.name = "GoogleFailure";
+  }
+}
+
+// Google's authorization error codes (RFC 6749 §4.1.2.1) that mean "try again later".
+const UPSTREAM_BUSY = new Set(["temporarily_unavailable", "server_error"]);
+
+/** A network failure or a 5xx answer from Google, as opposed to a rejected request. */
+function upstreamUnavailable(error: unknown) {
+  if (error instanceof TypeError) return true;
+  if (error instanceof oidc.ResponseBodyError)
+    return error.status >= 500 || UPSTREAM_BUSY.has(error.error);
+  const cause: unknown = error instanceof Error ? error.cause : undefined;
+  return cause instanceof Response && cause.status >= 500;
+}
 
 @Injectable()
 export class GoogleIdentity {
@@ -25,7 +55,7 @@ export class GoogleIdentity {
   constructor(@Inject(Sessions) private readonly sessions: Sessions) {}
   private async provider() {
     const google = this.sessions.settings.google;
-    if (!google) throw new ServiceUnavailableException("Google sign-in is unavailable.");
+    if (!google) throw unavailable();
     if (!this.configuration) {
       this.configuration = await oidc.discovery(
         new URL("https://accounts.google.com"),
@@ -40,7 +70,15 @@ export class GoogleIdentity {
     return this.sessions.settings.origin + "/api/v1/auth/google/callback";
   }
   async begin(req: Request, input: GoogleDto) {
-    const config = await this.provider();
+    const returnTo = input.returnTo === undefined ? null : learnerReturnPath(input.returnTo);
+    if (input.returnTo !== undefined && !returnTo)
+      throw new BadRequestException({
+        message: "The page to return to is not valid.",
+        code: "invalid_return_path",
+      });
+    const config = await this.provider().catch((error: unknown) => {
+      throw error instanceof ServiceUnavailableException ? error : unavailable();
+    });
     const state = randomProof(),
       browser = randomProof(),
       verifier = oidc.randomPKCECodeVerifier(),
@@ -54,7 +92,10 @@ export class GoogleIdentity {
           )
         : null;
     if (input.termsVersion && input.termsVersion !== this.sessions.settings.termsVersion)
-      throw new BadRequestException("Review current terms.");
+      throw new BadRequestException({
+        message: "Our Terms of Use have changed. Reload the page and try again.",
+        code: "terms_outdated",
+      });
     await this.sessions.db.oidcTransaction.create({
       data: {
         stateHash: digest(state),
@@ -77,25 +118,43 @@ export class GoogleIdentity {
       nonce,
       ...(input.intent === "reauthenticate" ? { max_age: "0", prompt: "login" } : {}),
     });
-    return { browser, authorizationUrl: url.href };
+    return { browser, authorizationUrl: url.href, returnTo };
   }
+  /**
+   * Completes the callback and issues a session, or throws GoogleFailure. No session or
+   * account change happens on any failure path.
+   */
   async finish(req: Request, browser: string) {
     const state = req.query.state;
-    if (typeof state !== "string" || !isProof(state) || !browser) throw denied();
+    // The flow cookie lasts as long as the flow, so a missing cookie usually means it
+    // took too long or started in another browser.
+    if (!browser) throw new GoogleFailure("expired");
+    if (typeof state !== "string" || !isProof(state)) throw new GoogleFailure("invalid");
     const db = this.sessions.db;
+    // Single use: the flow is consumed even when it has expired or Google reports an error.
     const txn = await db.$transaction(async (tx) => {
-      const where = {
-        stateHash: digest(state),
-        browserHash: digest(browser),
-        expiresAt: { gt: new Date() },
-      };
+      const where = { stateHash: digest(state), browserHash: digest(browser) };
       const saved = await tx.oidcTransaction.findFirst({ where });
-      if (!saved || !(await tx.oidcTransaction.deleteMany({ where })).count) throw denied();
+      if (!saved || !(await tx.oidcTransaction.deleteMany({ where })).count) return null;
       return saved;
     });
+    if (!txn) throw new GoogleFailure("invalid");
+    if (txn.expiresAt <= new Date()) throw new GoogleFailure("expired", txn.intent);
+    const reported = req.query.error;
+    if (reported !== undefined)
+      throw new GoogleFailure(
+        reported === "access_denied"
+          ? "cancelled"
+          : typeof reported === "string" && UPSTREAM_BUSY.has(reported)
+            ? "unavailable"
+            : "failed",
+        txn.intent,
+      );
     const url = new URL(this.callback);
     url.search = new URL(req.originalUrl, "https://local.invalid").search;
-    const config = await this.provider();
+    const config = await this.provider().catch(() => {
+      throw new GoogleFailure("unavailable", txn.intent);
+    });
     const tokens = await oidc
       .authorizationCodeGrant(config, url, {
         pkceCodeVerifier: txn.verifier,
@@ -104,9 +163,10 @@ export class GoogleIdentity {
         idTokenExpected: true,
         ...(txn.intent === "reauthenticate" ? { maxAge: 60 } : {}),
       })
-      .catch(() => {
-        throw denied();
+      .catch((error: unknown) => {
+        throw new GoogleFailure(upstreamUnavailable(error) ? "unavailable" : "failed", txn.intent);
       });
+    const refuse = (code: GoogleFailureCode = "failed") => new GoogleFailure(code, txn.intent);
     const claims = tokens.claims();
     if (
       !claims ||
@@ -116,9 +176,9 @@ export class GoogleIdentity {
       !claims.sub ||
       claims.sub.length > 255
     )
-      throw denied();
+      throw refuse();
     const email = normalizeEmail(claims.email);
-    return db.$transaction(async (tx) => {
+    const issued = db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${email}, 4321))`;
       const where = {
         provider_providerSubject: { provider: "GOOGLE" as const, providerSubject: claims.sub },
@@ -139,21 +199,23 @@ export class GoogleIdentity {
           principal.session.id !== txn.linkSessionId ||
           (account && account.userId !== principal.user.id)
         )
-          throw denied();
-        if (txn.intent === "reauthenticate" && !account) throw denied();
-        if (!account && principal.user.normalizedEmail !== email) throw denied();
+          throw refuse();
+        if (txn.intent === "reauthenticate" && !account) throw refuse();
+        if (!account && principal.user.normalizedEmail !== email) throw refuse();
         id = principal.user.id;
         admin = principal.session.administrative;
         if (admin) {
-          if (txn.intent === "reauthenticate") throw denied();
+          if (txn.intent === "reauthenticate") throw refuse();
           adminVerifiedAt = principal.session.authenticatedAt;
         }
         bound = principal.session.expiresAt;
       } else if (!account) {
         if (!txn.termsVersion || txn.termsVersion !== this.sessions.settings.termsVersion)
-          throw new BadRequestException("Review the current terms before joining.");
+          throw refuse("terms");
+        // Never link an existing account by matching email: the owner links Google
+        // explicitly from a signed-in session.
         if (await tx.user.findUnique({ where: { normalizedEmail: email } }))
-          throw new ConflictException("Sign in with your existing method and link Google.");
+          throw refuse("account_exists");
         const user = await tx.user.create({
           data: {
             email,
@@ -171,7 +233,7 @@ export class GoogleIdentity {
           data: { userId: id, type: "ACCOUNT_REGISTERED", method: "GOOGLE" },
         });
       }
-      if (!id) throw denied();
+      if (!id) throw refuse();
       await lockUser(tx, id);
       const user = await tx.user.findUniqueOrThrow({
         where: { id },
@@ -182,7 +244,7 @@ export class GoogleIdentity {
         !user.emailVerifiedAt ||
         (!admin && !user.roles.some((r) => r.role.key === "LEARNER"))
       )
-        throw denied();
+        throw refuse();
       if (!account) {
         await tx.oAuthAccount.create({
           data: {
@@ -203,5 +265,17 @@ export class GoogleIdentity {
       await tx.user.update({ where: { id }, data: { lastLoginAt: new Date() } });
       return this.sessions.issue(tx, id, admin, req, bound, adminVerifiedAt);
     });
+    // Anything else (a signed-in session that changed under a link flow, a database
+    // failure) is reported generically.
+    return issued.catch((error: unknown) => {
+      throw error instanceof GoogleFailure ? error : refuse();
+    });
   }
 }
+
+const unavailable = () =>
+  new ServiceUnavailableException({
+    message:
+      "Google sign-in is temporarily unavailable. Try again later or use your email and password.",
+    code: "google_unavailable",
+  });

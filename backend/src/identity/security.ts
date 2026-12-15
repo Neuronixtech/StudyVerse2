@@ -38,6 +38,19 @@ export function readCookie(req: Request, name: string) {
   const value = matches[0].slice(name.length + 1);
   return isProof(value) ? value : "";
 }
+/** A cookie holding free text (set with res.cookie, so URI-encoded), or "" when absent or ambiguous. */
+export function readTextCookie(req: Request, name: string) {
+  const matches = (req.headers.cookie ?? "")
+    .split(";")
+    .map((v) => v.trim())
+    .filter((v) => v.startsWith(name + "="));
+  if (matches.length !== 1) return "";
+  try {
+    return decodeURIComponent(matches[0].slice(name.length + 1));
+  } catch {
+    return "";
+  }
+}
 export function cookieName(cfg: AuthConfig, purpose = "session") {
   return (cfg.origin.startsWith("https:") ? "__Host-" : "") + "studyverse_" + purpose;
 }

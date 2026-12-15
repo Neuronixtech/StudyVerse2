@@ -15,6 +15,7 @@ import { LEARNER_PERSONAS } from "@/lib/mock/seed";
 import { claimAttempt, loginLearner, signupLearner } from "@/lib/store";
 import type { ExamId } from "@/lib/types";
 import { cn, isValidEmail, isValidIndianPhone } from "@/lib/utils";
+import { GoogleMark } from "./google-sign-in";
 
 function safeNext(next: string | null, fallback = "/dashboard") {
   return next && next.startsWith("/") && !next.startsWith("//") ? next : fallback;
@@ -40,7 +41,7 @@ function PasswordInput(props: React.ComponentProps<typeof Input>) {
 function GoogleButton() {
   return (
     <Button variant="secondary" block disabled title="Google sign-in is not connected in the prototype">
-      <span className="grid size-5 place-items-center rounded-full bg-slate-100 text-[11px] font-black text-slate-500">G</span>
+      <GoogleMark />
       Continue with Google
       <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">Not in prototype</span>
     </Button>

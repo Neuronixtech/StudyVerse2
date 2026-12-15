@@ -121,8 +121,11 @@ export function returnPath(raw: string | null, admin = false) {
   const base = "https://studyverse.invalid";
   try {
     const url = new URL(raw, base);
-    if (url.origin !== base || (admin && url.pathname !== "/admin" && !url.pathname.startsWith("/admin/"))) return fallback;
-    if (["/login", "/signup", "/admin/login", "/reset-password", "/verify-email"].includes(url.pathname)) return fallback;
+    // Dot segments are resolved first, so "/..//host" must not become a protocol-relative "//host".
+    if (url.origin !== base || url.pathname.startsWith("//")) return fallback;
+    if (admin && url.pathname !== "/admin" && !url.pathname.startsWith("/admin/")) return fallback;
+    const signIn = ["/login", "/signup", "/forgot-password", "/admin/login", "/admin/invite", "/reset-password", "/verify-email"];
+    if (signIn.includes(url.pathname)) return fallback;
     return url.pathname + url.search;
   } catch {
     return fallback;
