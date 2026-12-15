@@ -54,6 +54,7 @@ const ROUTES: [url: string, heading: RegExp][] = [
   ["/admin/requests", /Activation requests/],
   ["/admin/subscriptions", /Subscriptions/],
   ["/admin/staff", /Admins & staff/],
+  ["/admin/taxonomy", /Academic taxonomy/],
   ["/admin/settings", /Settings/],
   ["/admin/profile", /./],
   ["/admin/bookstore", /./],
@@ -73,7 +74,7 @@ test.describe("Route resolution (production build)", () => {
 
   test("STATE-006 / route audit — every route in src/app resolves with HTTP 200 and renders its page", async ({ page }) => {
     test.setTimeout(120_000);
-    expect(ROUTES).toHaveLength(59);
+    expect(ROUTES).toHaveLength(60);
     for (const [url, heading] of ROUTES) {
       const res = await page.goto(url);
       expect(res?.status(), url).toBe(200);

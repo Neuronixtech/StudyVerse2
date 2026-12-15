@@ -178,6 +178,8 @@ export interface Admin {
   lastActiveAt?: number;
   /** Bookstore permissions (ignored for owners, who have all of them) */
   bookPermissions: BookPermission[];
+  /** Effective server permission keys (integrated identity only), for features without a prototype permission. */
+  grants?: string[];
 }
 
 /* ------------------------ Subscriptions ------------------------ */

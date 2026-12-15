@@ -16,6 +16,7 @@ import {
   Lock,
   LogOut,
   Menu as MenuIcon,
+  Network,
   Settings,
   ShieldCheck,
   UserCog,
@@ -53,6 +54,10 @@ interface NavItem {
   /** Visible when the admin has any of these bookstore permissions */
   bookPerms?: BookPermission[];
   ownerOnly?: boolean;
+  /** Visible to the Owner, and to Staff holding this server permission key */
+  grant?: string;
+  /** Shown only with the integrated identity service (no prototype data behind it) */
+  integratedOnly?: boolean;
   badge?: "pending" | "bookPayments" | "bookReturns";
 }
 
@@ -63,6 +68,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/courses", label: "Courses", icon: BookOpen, perm: "courses" },
       { href: "/admin/tests", label: "Tests", icon: ClipboardList, perm: "tests" },
+      { href: "/admin/taxonomy", label: "Academic taxonomy", icon: Network, grant: "taxonomy.manage", integratedOnly: true },
     ],
   },
   {
@@ -96,6 +102,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
 
 export function canSee(admin: Admin, item: NavItem) {
   if (item.ownerOnly) return admin.role === "owner";
+  if (item.grant) return admin.role === "owner" || !!admin.grants?.includes(item.grant);
   if (item.bookPerms) return hasAnyBookPermission(admin, item.bookPerms);
   return item.perm ? hasPermission(admin, item.perm) : true;
 }
@@ -163,7 +170,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <div key={g.group}>
           <p className="px-3 text-[11px] font-bold tracking-widest text-slate-500 uppercase">{g.group}</p>
           <ul className="mt-2 space-y-0.5">
-            {g.items.map((item) => {
+            {g.items.filter((item) => integratedIdentity || !item.integratedOnly).map((item) => {
               const allowed = canSee(admin, item);
               const active = isActive(item.href);
               const Icon = item.icon;

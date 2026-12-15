@@ -40,6 +40,7 @@ export function useSession() {
           invitedAt: Date.parse(principal.joinedAt),
           permissions: (Object.keys(PERMISSION_LABEL) as Permission[]).filter((p) => principal.permissions.includes(p)),
           bookPermissions: ALL_BOOK_PERMISSIONS.filter((p) => principal.permissions.includes(p)),
+          grants: principal.permissions,
         }
       : undefined
     : prototypeAdmin;
