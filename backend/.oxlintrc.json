@@ -6,7 +6,8 @@
   },
   "rules": {
     "typescript/no-extraneous-class": ["warn", { "allowWithDecorator": true }],
-    "typescript/no-unsafe-class-instance-assignment": "off"
+    "typescript/no-unsafe-class-instance-assignment": "off",
+    "no-underscore-dangle": ["warn", { "allow": ["_count", "_max"] }]
   },
   "ignorePatterns": ["dist/**", "coverage/**", "src/generated/**"]
 }
