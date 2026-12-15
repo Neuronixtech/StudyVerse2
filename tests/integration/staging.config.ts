@@ -1,0 +1,31 @@
+import { defineConfig } from "@playwright/test";
+
+// Runs the browser identity suite through a local, disposable copy of the staging stack
+// (infrastructure/scripts/verify-staging-compose.sh): HTTPS edge, staging gateway with
+// basic authentication, production API and frontend builds. It refuses any origin other
+// than localhost, so it can never create accounts on the real staging site.
+const web = new URL(process.env.AUTH_PUBLIC_ORIGIN ?? "");
+if (web.protocol !== "https:" || web.hostname !== "localhost" || !web.port)
+  throw new Error("AUTH_PUBLIC_ORIGIN must be a local https://localhost:<port> test gateway.");
+const mail = new URL(process.env.TEST_MAILPIT ?? "");
+if (mail.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(mail.hostname))
+  throw new Error("TEST_MAILPIT must be a local Mailpit API.");
+const username = process.env.STAGING_ACCESS_USER;
+const password = process.env.STAGING_ACCESS_PASSWORD;
+if (!username || !password) throw new Error("Supply the staging access credentials.");
+
+export default defineConfig({
+  testDir: ".",
+  testMatch: "**/*.spec.ts",
+  workers: 1,
+  retries: 0,
+  reporter: "list",
+  timeout: 60_000,
+  use: {
+    browserName: "chromium",
+    baseURL: web.origin,
+    // The local edge uses a throwaway certificate authority.
+    ignoreHTTPSErrors: true,
+    httpCredentials: { username, password, origin: web.origin },
+  },
+});

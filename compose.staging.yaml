@@ -1,0 +1,173 @@
+# StudyVerse staging (staging.photoneducare.com), deployed by Coolify as a Git-based Docker
+# Compose application. Guide: docs/deployment/COOLIFY_STAGING_DEPLOYMENT.md
+#
+# compose.yaml stays the local development stack (Mailpit, Adminer, loopback ports). This
+# file reuses its Dockerfiles and build targets but runs production builds, publishes no
+# host ports and keeps every secret in the platform's environment settings.
+#
+# Coolify routes the staging domain to the caddy service on container port 8080. It also
+# creates an isolated network for this resource, so no custom networks are declared.
+# No service publishes `ports:`: PostgreSQL, the API and the frontend are reachable only
+# from the other services of this stack and the platform proxy.
+
+services:
+  postgres:
+    build:
+      context: ./database
+      dockerfile: ../infrastructure/docker/postgres.Dockerfile
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?configure POSTGRES_PASSWORD}
+      STUDYVERSE_MIGRATOR_PASSWORD: ${STUDYVERSE_MIGRATOR_PASSWORD:?configure the migration role password}
+      STUDYVERSE_APP_PASSWORD: ${STUDYVERSE_APP_PASSWORD:?configure the runtime role password}
+      # Deployed databases get no shadow or test database.
+      STUDYVERSE_DEV_DATABASES: "false"
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - postgres-backups:/backups
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "studyverse"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    stop_grace_period: 30s
+    shm_size: 256m
+    deploy:
+      resources:
+        limits:
+          cpus: ${POSTGRES_CPUS:-1.0}
+          memory: ${POSTGRES_MEMORY:-1g}
+
+  # One-off job: applies committed migrations with the owner role, then exits. The API
+  # starts only after it succeeds. It never resets or drops anything.
+  migrate:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+      target: migrator
+    environment:
+      DATABASE_MIGRATION_URL: postgresql://studyverse_migrator:${STUDYVERSE_MIGRATOR_PASSWORD:?configure the migration role password}@postgres:5432/${STUDYVERSE_DATABASE:-studyverse}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    # Coolify extension: a finished job does not count against application health. Plain
+    # `docker compose` rejects the key; infrastructure/scripts/verify-staging-compose.sh
+    # removes it for local verification.
+    exclude_from_hc: true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
+
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+      target: runtime
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3001"
+      LOG_LEVEL: ${API_LOG_LEVEL:-info}
+      SWAGGER_ENABLED: "false"
+      # Two proxies: the platform proxy (TLS) and the caddy gateway.
+      TRUST_PROXY: ${TRUST_PROXY:-2}
+      DATABASE_URL: postgresql://studyverse_app:${STUDYVERSE_APP_PASSWORD:?configure the runtime role password}@postgres:5432/${STUDYVERSE_DATABASE:-studyverse}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+      AUTHZ_TX_MAX_WAIT_MS: ${AUTHZ_TX_MAX_WAIT_MS:-3000}
+      AUTHZ_TX_TIMEOUT_MS: ${AUTHZ_TX_TIMEOUT_MS:-10000}
+      AUTHZ_LOCK_TIMEOUT_MS: ${AUTHZ_LOCK_TIMEOUT_MS:-2000}
+      AUTHZ_STATEMENT_TIMEOUT_MS: ${AUTHZ_STATEMENT_TIMEOUT_MS:-5000}
+      AUTHZ_IDLE_TIMEOUT_MS: ${AUTHZ_IDLE_TIMEOUT_MS:-5000}
+      AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:?configure the exact https origin, e.g. https://staging.photoneducare.com}
+      AUTH_AUDIT_KEY: ${AUTH_AUDIT_KEY:?configure a 64-character hex AUTH_AUDIT_KEY}
+      AUTH_SMTP_URL: ${AUTH_SMTP_URL:?configure an smtps:// transactional mail URL}
+      AUTH_MAIL_FROM: ${AUTH_MAIL_FROM:?configure the sender address}
+      AUTH_MAIL_FROM_NAME: ${AUTH_MAIL_FROM_NAME:-Photon Educare}
+      AUTH_TERMS_VERSION: ${AUTH_TERMS_VERSION:-staging-v1}
+      AUTH_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:-}
+      AUTH_GOOGLE_SECRET: ${AUTH_GOOGLE_SECRET:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/v1/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 18
+      start_period: 15s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    stop_grace_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: ${BACKEND_CPUS:-1.0}
+          memory: ${BACKEND_MEMORY:-768m}
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../infrastructure/docker/frontend.Dockerfile
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 18
+      start_period: 15s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: ${FRONTEND_CPUS:-1.0}
+          memory: ${FRONTEND_MEMORY:-768m}
+
+  # Gateway: the only service the platform proxy routes to (container port 8080).
+  caddy:
+    build:
+      context: ./infrastructure/caddy
+      dockerfile: ../docker/caddy.Dockerfile
+    environment:
+      STAGING_ACCESS_USER: ${STAGING_ACCESS_USER:?configure the staging access user name}
+      # A bcrypt hash from `caddy hash-password`. Mark it Literal in Coolify: it contains $.
+      STAGING_ACCESS_PASSWORD_HASH: ${STAGING_ACCESS_PASSWORD_HASH:?configure the staging access password hash}
+    tmpfs: [/data, /config]
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128m
+
+volumes:
+  # Persistent data. Never delete these with the resource; see the guide's recovery section.
+  postgres-data:
+  postgres-backups:

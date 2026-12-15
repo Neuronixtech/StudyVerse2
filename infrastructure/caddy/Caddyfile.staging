@@ -1,0 +1,41 @@
+# Staging gateway (compose.staging.yaml). The platform proxy terminates TLS and forwards
+# here; this server joins the frontend and the API on one origin, keeps the site private
+# and out of search engines.
+{
+	admin off
+	servers {
+		# Trust X-Forwarded-For from the platform proxy on the private Docker network, so the
+		# API sees the browser's address (TRUST_PROXY=2: platform proxy plus this gateway).
+		trusted_proxies static private_ranges
+	}
+}
+
+:8080 {
+	header {
+		X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	# Health checks and robots.txt stay reachable without the staging password.
+	@protected not path /api/v1/health/live /api/v1/health/ready /robots.txt
+	basic_auth @protected {
+		{$STAGING_ACCESS_USER} {$STAGING_ACCESS_PASSWORD_HASH}
+	}
+
+	handle /robots.txt {
+		respond "User-agent: *
+Disallow: /
+" 200
+	}
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy backend:3001
+	}
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
