@@ -21,21 +21,45 @@
 	}
 
 	# Health checks and robots.txt stay reachable without the staging password.
-	@protected not path /api/v1/health/live /api/v1/health/ready /robots.txt
-	basic_auth @protected {
-		{$STAGING_ACCESS_USER} {$STAGING_ACCESS_PASSWORD_HASH}
-	}
-
-	handle /robots.txt {
-		respond "User-agent: *
-Disallow: /
-" 200
+	# A browser that has passed the staging sign-in also gets a secret session cookie, and the
+	# cookie alone is accepted afterwards. Chromium deletes its stored staging password whenever
+	# an application 401 (such as the anonymous session check) answers a request that carried
+	# it; without the cookie, every later request would show the password prompt again.
+	@challenge {
+		not path /api/v1/health/live /api/v1/health/ready /robots.txt
+		# The size check keeps a missing or short secret from ever matching.
+		not expression `"{$STAGING_ACCESS_COOKIE}".size() >= 32 && {http.request.cookie.__Host-studyverse-staging} == "{$STAGING_ACCESS_COOKIE}"`
 	}
 	@api path /api /api/*
-	handle @api {
-		reverse_proxy backend:3001
-	}
-	handle {
-		reverse_proxy frontend:3000
+
+	# One route keeps this order: the cookie is issued only after basic_auth has accepted the
+	# password, and never with a 401.
+	route {
+		basic_auth @challenge {
+			{$STAGING_ACCESS_USER} {$STAGING_ACCESS_PASSWORD_HASH}
+		}
+		header @challenge Set-Cookie "__Host-studyverse-staging={$STAGING_ACCESS_COOKIE}; Path=/; Secure; HttpOnly; SameSite=Lax"
+		# The response that carries the cookie must never be stored by a shared cache; ">" applies
+		# this after the upstream headers, replacing theirs.
+		header @challenge >Cache-Control "no-store"
+
+		handle /robots.txt {
+			respond "User-agent: *
+Disallow: /
+" 200
+		}
+		# The applications never see the gateway cookie or the staging password.
+		handle @api {
+			reverse_proxy backend:3001 {
+				header_up Cookie "__Host-studyverse-staging=[^;]*(;\s*)?" ""
+				header_up -Authorization
+			}
+		}
+		handle {
+			reverse_proxy frontend:3000 {
+				header_up Cookie "__Host-studyverse-staging=[^;]*(;\s*)?" ""
+				header_up -Authorization
+			}
+		}
 	}
 }

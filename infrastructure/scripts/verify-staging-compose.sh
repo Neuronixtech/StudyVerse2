@@ -65,6 +65,7 @@ AUTH_MAIL_FROM=identity@example.test
 AUTH_TERMS_VERSION=staging-test
 STAGING_ACCESS_USER=staging
 STAGING_ACCESS_PASSWORD_HASH='$access_hash'
+STAGING_ACCESS_COOKIE=$(openssl rand -hex 32)
 EOF
 cat >"$work/local.yaml" <<EOF
 services:

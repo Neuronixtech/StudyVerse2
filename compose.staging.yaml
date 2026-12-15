@@ -145,6 +145,9 @@ services:
       STAGING_ACCESS_USER: ${STAGING_ACCESS_USER:?configure the staging access user name}
       # A bcrypt hash from `caddy hash-password`. Mark it Literal in Coolify: it contains $.
       STAGING_ACCESS_PASSWORD_HASH: ${STAGING_ACCESS_PASSWORD_HASH:?configure the staging access password hash}
+      # Random secret for the cookie that keeps a signed-in browser from being asked again
+      # (openssl rand -hex 32). Shorter values are never accepted.
+      STAGING_ACCESS_COOKIE: ${STAGING_ACCESS_COOKIE:?configure the staging access cookie secret}
     tmpfs: [/data, /config]
     depends_on:
       frontend:

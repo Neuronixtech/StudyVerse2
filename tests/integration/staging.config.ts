@@ -16,7 +16,6 @@ if (!username || !password) throw new Error("Supply the staging access credentia
 
 export default defineConfig({
   testDir: ".",
-  testMatch: "**/*.spec.ts",
   workers: 1,
   retries: 0,
   reporter: "list",
@@ -26,6 +25,11 @@ export default defineConfig({
     baseURL: web.origin,
     // The local edge uses a throwaway certificate authority.
     ignoreHTTPSErrors: true,
-    httpCredentials: { username, password, origin: web.origin },
   },
+  projects: [
+    // The identity suite signs in to the staging gate up front, as a tester's browser would.
+    { name: "identity", testMatch: "**/*.spec.ts", use: { httpCredentials: { username, password, origin: web.origin } } },
+    // The gate's own tests answer (or withhold) the staging password themselves.
+    { name: "staging-gate", testMatch: "**/*.staging.ts" },
+  ],
 });

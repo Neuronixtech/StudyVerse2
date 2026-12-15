@@ -84,6 +84,7 @@ openssl rand -hex 24   # POSTGRES_PASSWORD
 openssl rand -hex 24   # STUDYVERSE_MIGRATOR_PASSWORD
 openssl rand -hex 24   # STUDYVERSE_APP_PASSWORD
 openssl rand -hex 32   # AUTH_AUDIT_KEY (exactly 64 hex characters)
+openssl rand -hex 32   # STAGING_ACCESS_COOKIE
 openssl rand -base64 24  # staging access password, which you share with testers
 ```
 
@@ -143,6 +144,7 @@ Fill them in from the template [`infrastructure/coolify/staging.env.example`](..
 | `AUTH_MAIL_FROM_NAME` | `Photon Educare` (optional; this is also the default) |
 | `STAGING_ACCESS_USER` | e.g. `photon-staging` |
 | `STAGING_ACCESS_PASSWORD_HASH` | the `$2a$14$…` hash. **Set Interpolation to "Literal (keep $ characters as-is)".** |
+| `STAGING_ACCESS_COOKIE` | from section 3 (64 hex characters). Mark it as a secret. |
 
 Leave `AUTH_GOOGLE_CLIENT_ID` and `AUTH_GOOGLE_SECRET` empty unless you created the staging OAuth client. Section 14 explains how to create the client and which URIs it needs.
 
@@ -224,6 +226,8 @@ curl -s https://staging.photoneducare.com/api/v1/health/ready      # 200 {"statu
 curl -s -o /dev/null -w '%{http_code}\n' https://staging.photoneducare.com/          # 401
 curl -s https://staging.photoneducare.com/robots.txt                # Disallow: /
 curl -sI -u 'photon-staging:THE-PASSWORD' https://staging.photoneducare.com/ | grep -i x-robots-tag
+curl -sI -u 'photon-staging:THE-PASSWORD' https://staging.photoneducare.com/ | grep -ci '^set-cookie: __Host-studyverse-staging='   # 1
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Cookie: __Host-studyverse-staging=wrong' https://staging.photoneducare.com/   # 401
 nc -vz -w 5 staging.photoneducare.com 5432                          # must fail (port closed)
 ```
 
@@ -251,6 +255,8 @@ docker ps --format '{{.Names}}\t{{.Ports}}' | grep -E '^(postgres|backend|fronte
 ```
 
 The `Ports` column must not show any `0.0.0.0:` or `:::` mapping for these services.
+
+**Browser.** In a fresh private window, open the site, enter the staging password once and browse several pages. The password dialog must not appear again until the browser session ends. If it does, check that `STAGING_ACCESS_COOKIE` is set (at least 32 characters) and that the browser accepts cookies for the site.
 
 ## 11. Bootstrap the Owner
 
@@ -604,6 +610,7 @@ API logs are structured JSON, one line per request. They record method, path wit
 | Variable | Notes |
 |---|---|
 | `STAGING_ACCESS_USER`, `STAGING_ACCESS_PASSWORD_HASH` | Browser password for the whole site. Health endpoints and `robots.txt` stay open. The hash must be marked **Literal** in Coolify. |
+| `STAGING_ACCESS_COOKIE` | Secret for the `__Host-studyverse-staging` cookie (HttpOnly, Secure, SameSite=Lax, ends with the browser session) that the gateway sets after a correct staging password and accepts in its place. Without it, Chrome and Edge forget the staging password whenever the app answers 401 (for example the signed-out session check) and ask again on the next page. Use `openssl rand -hex 32`; values under 32 characters are never accepted. The gateway removes the cookie before requests reach the site or API. Changing it makes every browser enter the staging password again. |
 
 ### Tuning and limits (optional)
 
