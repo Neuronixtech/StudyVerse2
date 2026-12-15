@@ -1,6 +1,7 @@
 import {
   applyDecorators,
   ForbiddenException,
+  SetMetadata,
   HttpException,
   Inject,
   Injectable,
@@ -29,6 +30,35 @@ export const BrowserRoute = (policy: SessionPolicy | "public") =>
     ApiResponse({ status: 403, description: "Forbidden" }),
     ApiResponse({ status: 429, description: "Rate limit exceeded" }),
   );
+// Change limits, per action (route handler), for each 15 minutes: one bucket per action
+// and session, and one per action and client IP. They are not shared across actions.
+// The default suits account and Staff actions; "editing" is for authenticated
+// content-management routes, where one person legitimately makes many small changes (a
+// syllabus has hundreds of topics). It never applies to public routes, and the request
+// limit per IP for each minute (all routes together) is unchanged.
+const RATE_TIER = "studyverse:rate-tier";
+export const CHANGE_LIMITS = {
+  default: { session: 10, ip: 45 },
+  editing: { session: 300, ip: 600 },
+} as const;
+export type RateTier = keyof typeof CHANGE_LIMITS;
+export const EditingRoute = () => SetMetadata(RATE_TIER, "editing");
+export function rateTier(handler: object, controller: object, policy: string): RateTier {
+  const declared: unknown =
+    Reflect.getMetadata(RATE_TIER, handler) ?? Reflect.getMetadata(RATE_TIER, controller);
+  return declared === "editing" && policy !== "public" ? "editing" : "default";
+}
+// The bucket name for an action. Default-tier names are the handler name, as before.
+// Editing-tier names carry the tier and controller, so an editing route never shares a
+// bucket (and so a higher limit) with a default-tier handler of the same name.
+export function rateAction(tier: RateTier, controller: object, handler: object) {
+  return tier === "editing" ? `editing:${nameOf(controller)}.${nameOf(handler)}` : nameOf(handler);
+}
+function nameOf(target: object) {
+  const name: unknown = Reflect.get(target, "name");
+  return typeof name === "string" ? name : "";
+}
+
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
@@ -52,11 +82,13 @@ export class AuthGuard implements CanActivate {
         throw new ForbiddenException();
       if (!req.is("application/json")) throw new UnsupportedMediaTypeException();
     }
-    const action = context.getHandler().name;
+    const tier = rateTier(context.getHandler(), context.getClass(), policy);
+    const action = rateAction(tier, context.getClass(), context.getHandler());
     const ip = req.ip ?? "unknown";
+    const changes = CHANGE_LIMITS[tier];
     await this.limit("ip:" + ip, 240, 60, res);
     if (req.method !== "GET") {
-      await this.limit(action + ":ip:" + ip, 45, 900, res);
+      await this.limit(action + ":ip:" + ip, changes.ip, 900, res);
       const email: unknown = req.body?.email;
       if (typeof email === "string" && email.length <= 320) {
         const mail = ["register", "forgot", "resend"].includes(action);
@@ -71,7 +103,7 @@ export class AuthGuard implements CanActivate {
     if (policy !== "public") {
       const proof = this.sessions.proof(req);
       if (proof && req.method !== "GET")
-        await this.limit(action + ":session:" + proof, 10, 900, res);
+        await this.limit(action + ":session:" + proof, changes.session, 900, res);
       await this.authorization.authorize(context);
     }
     return true;
