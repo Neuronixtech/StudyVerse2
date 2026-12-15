@@ -1,4 +1,4 @@
-import { expect, test, type CDPSession, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type CDPSession, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { mailLink } from "./mail.js";
@@ -17,7 +17,8 @@ const authenticatorOptions = {
   automaticPresenceSimulation: true,
 } as const;
 
-test("a learner verifies the emailed link and signs in with the chosen password", async ({ page, request }) => {
+/** Registers a learner through the emailed verification link and signs them in. */
+async function registerLearner(page: Page, request: APIRequestContext) {
   const email = "learner-" + randomUUID() + "@example.test";
   const password = randomUUID();
   await page.goto("/signup");
@@ -43,6 +44,10 @@ test("a learner verifies the emailed link and signs in with the chosen password"
   await expect(page).toHaveURL(/\/dashboard$/);
   const session = await page.request.get("/api/v1/auth/session");
   expect((await session.json()).displayName).toBe("Verified Learner");
+}
+
+test("a learner verifies the emailed link and signs in with the chosen password", async ({ page, request }) => {
+  await registerLearner(page, request);
 });
 
 test("an owner enrolls a passkey and uses it again after logout", async ({ page, context }) => {
@@ -86,6 +91,8 @@ async function ownerLogin(page: Page, cdp: CDPSession) {
   await page.locator('input[name="password"]').fill(process.env.TEST_OWNER_PASSWORD!);
   await page.getByRole("button", { name: "Admin console" }).click();
   await expect(page).toHaveURL(/\/admin$/);
+  // Keep the advanced signature counter, so the next replay is not refused as a cloned authenticator.
+  ownerPasskey = (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials[0];
 }
 
 test("saving an unrelated Staff permission change keeps Photon Exam grants (Phase 3B)", async ({ page, context, browser }) => {
@@ -129,4 +136,156 @@ test("saving an unrelated Staff permission change keeps Photon Exam grants (Phas
   const allowed = member?.permissionOverrides.filter((o) => o.effect === "ALLOW").map((o) => o.permission.key);
   expect(allowed?.sort()).toEqual(["courses", "learners", "question.read"]);
   expect(member?.effectivePermissions).toEqual(expect.arrayContaining(["courses", "learners", "question.read"]));
+});
+
+// Phase 4: academic taxonomy through the real UI, API and PostgreSQL.
+test("the Owner builds a syllabus; Staff with taxonomy.manage edits it until revoked; learners are refused", async ({
+  page,
+  context,
+  browser,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  await ownerLogin(page, await context.newCDPSession(page));
+  const t = randomUUID().slice(0, 6);
+  const category = "Category " + t;
+  const subject = "Subject " + t;
+  const syllabus = "Syllabus " + t;
+
+  // Catalogue entries, then a programme for the category.
+  await page.goto("/admin/taxonomy");
+  await page.getByRole("tab", { name: "Catalogue" }).click();
+  const addCategory = page.getByRole("form", { name: "Add category" });
+  await addCategory.getByLabel("Name").fill(category);
+  await addCategory.getByRole("button", { name: "Add category" }).click();
+  await expect(page.getByText(category, { exact: true })).toBeVisible();
+  await page.getByLabel("Catalogue").selectOption("subjects");
+  const addSubject = page.getByRole("form", { name: "Add subject" });
+  await addSubject.getByLabel("Name").fill(subject);
+  await addSubject.getByRole("button", { name: "Add subject" }).click();
+  await expect(page.getByText(subject, { exact: true })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Programmes" }).click();
+  const addProgramme = page.getByRole("form", { name: "Add programme" });
+  await addProgramme.getByLabel("Exam category").selectOption({ label: category });
+  await addProgramme.getByRole("button", { name: "Add programme" }).click();
+  await expect(page.getByText(`${category} · Any board · All levels`)).toBeVisible();
+
+  // Syllabus, draft edition, subject, chapter and topic.
+  await page.getByRole("tab", { name: "Syllabi" }).click();
+  const create = page.getByRole("form", { name: "Create syllabus" });
+  await create.getByLabel("Exam category").selectOption({ label: category });
+  await create.getByLabel("Programme").selectOption({ label: `${category} · Any board · All levels` });
+  await create.getByLabel("Academic year").fill("2026-27");
+  await create.getByLabel("Name").fill(syllabus);
+  await create.getByRole("button", { name: "Create syllabus" }).click();
+  await page.getByRole("button", { name: "New draft edition" }).click();
+  await expect(page.getByRole("heading", { name: "Edition 1 Draft" })).toBeVisible();
+  const addToEdition = page.getByRole("form", { name: "Add subject to edition" });
+  await addToEdition.getByLabel("Add subject").selectOption({ label: subject });
+  await addToEdition.getByRole("button", { name: "Add subject" }).click();
+  const addChapter = page.getByRole("form", { name: "Add chapter" });
+  await addChapter.getByLabel("New chapter code").fill("ch-1");
+  await addChapter.getByLabel("New chapter name").fill("Kinematics");
+  await addChapter.getByRole("button", { name: "Add chapter" }).click();
+  const addTopic = page.getByRole("form", { name: "Add topic" });
+  await addTopic.getByLabel("New topic code").fill("t1");
+  await addTopic.getByLabel("New topic name").fill("Motion in a straight line");
+  await addTopic.getByRole("button", { name: "Add topic" }).click();
+  await expect(page.getByText("Motion in a straight line")).toBeVisible();
+
+  // Everything shown after a reload comes from the server.
+  await page.reload();
+  await page.getByRole("button", { name: new RegExp(syllabus) }).click();
+  await expect(page.getByText("Kinematics")).toBeVisible();
+  await expect(page.getByText("Motion in a straight line")).toBeVisible();
+
+  // Invite Staff with taxonomy.manage only.
+  const email = "taxonomy-" + randomUUID() + "@example.test";
+  await page.goto("/admin/staff");
+  const invite = page.getByRole("form", { name: "Invite staff" });
+  await invite.getByLabel("Work email").fill(email);
+  await invite.getByRole("checkbox", { name: "Manage categories, syllabi and topic pools" }).check();
+  await invite.getByRole("button", { name: "Invite staff" }).click();
+  const link = await mailLink(page.request, email, "You're invited to join Photon Educare");
+
+  const staffContext = await browser.newContext();
+  const staffPage = await staffContext.newPage();
+  await staffPage.goto(link.href);
+  const password = randomUUID();
+  await staffPage.getByLabel("Full name").fill("Taxonomy Staff");
+  await staffPage.getByLabel("New password").fill(password);
+  await staffPage.getByLabel("Confirm password").fill(password);
+  await staffPage.getByRole("button", { name: "Accept your staff invitation" }).click();
+  const setupCode = (await staffPage.locator("code").textContent())?.trim() ?? "";
+  expect(setupCode).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  const staffCdp = await staffContext.newCDPSession(staffPage);
+  await staffCdp.send("WebAuthn.enable");
+  await staffCdp.send("WebAuthn.addVirtualAuthenticator", { options: authenticatorOptions });
+  await staffPage.goto("/admin/login");
+  await staffPage.getByLabel("Email address").fill(email);
+  await staffPage.locator('input[name="password"]').fill(password);
+  await staffPage.getByLabel("Setup or recovery code", { exact: false }).fill(setupCode);
+  await staffPage.getByRole("button", { name: "Admin console" }).click();
+  await expect(staffPage.getByText("Passkey registered.", { exact: false })).toBeVisible();
+  await staffPage.getByRole("link", { name: "Continue to admin console" }).click();
+
+  // Shared exam categories are global: taxonomy.manage alone neither offers nor allows changing them.
+  await staffPage.goto("/admin/taxonomy");
+  await staffPage.getByRole("tab", { name: "Catalogue" }).click();
+  await expect(staffPage.getByText("Exam categories are shared")).toBeVisible();
+  await expect(staffPage.getByRole("form", { name: "Add category" })).toHaveCount(0);
+  const listed = (await (
+    await staffPage.request.get("/api/v1/admin/taxonomy/categories?q=" + encodeURIComponent(category))
+  ).json()) as { items: { id: string; edit: number }[] };
+  const [shared] = listed.items;
+  const archive = await staffPage.request.post(`/api/v1/admin/taxonomy/categories/${shared.id}/archive`, {
+    headers: { Origin: process.env.AUTH_PUBLIC_ORIGIN!, "X-StudyVerse-Request": "1" },
+    data: { expectedEdit: shared.edit, acknowledgeImpact: true },
+  });
+  expect(archive.status()).toBe(403);
+
+  // Permitted: Staff renames the chapter in the draft.
+  await staffPage.goto("/admin/taxonomy");
+  await staffPage.getByRole("button", { name: new RegExp(syllabus) }).click();
+  await staffPage.getByRole("button", { name: "Edit Kinematics" }).click();
+  const edit = staffPage.getByRole("form", { name: "Edit Kinematics" });
+  await edit.getByLabel("Name").fill("Kinematics in one dimension");
+  const renamed = staffPage.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/chapters/"));
+  await edit.getByRole("button", { name: "Save" }).click();
+  expect((await renamed).status()).toBe(200);
+  await expect(staffPage.getByText("Kinematics in one dimension")).toBeVisible();
+
+  // The Owner revokes the grant; the Staff member's next change is refused and nothing changes.
+  await page.reload();
+  const form = page.getByRole("form", { name: "Permissions for Taxonomy Staff" });
+  await form.getByRole("checkbox", { name: "Manage categories, syllabi and topic pools" }).uncheck();
+  const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/permissions"));
+  await form.getByRole("button", { name: "Save permissions" }).click();
+  expect((await saved).ok()).toBe(true);
+
+  const add = staffPage.getByRole("form", { name: "Add topic" });
+  await add.getByLabel("New topic code").fill("t2");
+  await add.getByLabel("New topic name").fill("Added after revocation");
+  const refused = staffPage.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/topics"));
+  await add.getByRole("button", { name: "Add topic" }).click();
+  // Changing a Staff member's permissions also ends their sessions (Phase 3B), so the refusal is
+  // 401; a session that survived would get 403. Either way the screen stops offering the change.
+  expect([401, 403]).toContain((await refused).status());
+  await expect(add).toBeHidden();
+  await staffContext.close();
+
+  // The Owner still sees the edition unchanged by the refused request.
+  await page.goto("/admin/taxonomy");
+  await page.getByRole("button", { name: new RegExp(syllabus) }).click();
+  await expect(page.getByText("Kinematics in one dimension")).toBeVisible();
+  await expect(page.getByText("Added after revocation")).toHaveCount(0);
+
+  // A signed-in learner is refused by the API and offered nothing by the screen.
+  const learnerContext = await browser.newContext();
+  const learner = await learnerContext.newPage();
+  await registerLearner(learner, request);
+  expect((await learner.request.get("/api/v1/admin/taxonomy/syllabi")).status()).toBe(403);
+  expect((await learner.request.get("/api/v1/taxonomy/paths")).status()).toBe(403);
+  await learnerContext.close();
 });
