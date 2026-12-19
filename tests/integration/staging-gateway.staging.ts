@@ -1,6 +1,5 @@
 import { expect, test, type APIResponse, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { mailLink } from "./mail.js";
 
 // The staging gateway's access gate (infrastructure/caddy/Caddyfile.staging), through the
 // local staging stack only (staging.config.ts). Chromium deletes its stored staging password
@@ -56,7 +55,7 @@ test("the staging gate challenges every protected path until the password or its
   await anonymous.dispose();
 });
 
-test("one staging password prompt covers browsing, background session checks and learner login", async ({ browser, request }) => {
+test("one staging password prompt covers browsing, background session checks and institution sign-in", async ({ browser }) => {
   // No httpCredentials: count the password dialogs a person would see, answering each one.
   const context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true });
   const page = await context.newPage();
@@ -78,6 +77,7 @@ test("one staging password prompt covers browsing, background session checks and
     if (new URL(response.url()).pathname === "/api/v1/auth/session") sessionChecks.push(response.status());
   });
   const settle = () => page.waitForLoadState("networkidle");
+  // The router keeps the previous page mounted but hidden, so form fields are matched when visible.
   async function navigate(target: Page, path: string) {
     const link = target.locator(`a[href="${path}"]:visible`).first();
     if (await link.count()) {
@@ -88,42 +88,46 @@ test("one staging password prompt covers browsing, background session checks and
     await settle();
   }
 
-  // Anonymous browsing: the signed-out session check answers 401 on each page.
+  // Anonymous browsing of the institutional edition: the signed-out session check answers 401
+  // on each page, and the hidden learner pages answer 404 without a new prompt.
   await page.goto("/");
   await settle();
   expect(prompts).toEqual(["/"]);
-  for (const path of ["/about", "/contact", "/tests", "/books", "/login", "/signup", "/"]) await navigate(page, path);
+  for (const path of ["/about", "/contact", "/login", "/forgot-password", "/"]) await navigate(page, path);
+  for (const hidden of ["/signup", "/courses", "/books/cart"]) expect((await page.goto(hidden))?.status(), hidden).toBe(404);
+  // Every signed-out session check is a plain 401 (a 429 here means the per-address limit was hit).
+  expect(sessionChecks.filter((status) => status !== 401), "signed-out session checks").toEqual([]);
+  await page.goto("/institution");
+  await expect(page).toHaveURL(/\/login\?next=%2Finstitution$/);
+  await settle();
   await page.reload();
   await settle();
   expect(sessionChecks).toContain(401);
   expect(prompts, "after anonymous browsing").toEqual(["/"]);
 
-  // Learner sign-up, emailed verification and password login in the same browser.
-  const email = "gate-learner-" + randomUUID() + "@example.test";
-  const learnerPassword = randomUUID();
-  await navigate(page, "/signup");
-  await page.getByLabel("Full name").fill("Gate Learner");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByRole("button", { name: "Send verification link" }).click();
-  await expect(page.getByText("If this email is eligible", { exact: false })).toBeVisible();
-  const link = await mailLink(request, email, "Verify your Photon Educare account");
-  await page.goto(link.href);
-  await page.getByLabel("Full name").fill("Gate Learner");
-  await page.getByLabel("New password").fill(learnerPassword);
-  await page.getByLabel("Confirm password").fill(learnerPassword);
-  await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Verify your email" }).click();
-  await expect(page.getByText("Email verified. You can now sign in.")).toBeVisible();
-  await page.getByRole("link", { name: "Go to login" }).click();
-  await page.getByLabel("Email address").fill(email);
-  await page.locator('input[name="password"]').fill(learnerPassword);
+  // A refused sign-in is an application 401 on a request that carried the staging password,
+  // the case that makes Chromium forget it; then a password-reset request.
+  const email = "gate-institution-" + randomUUID() + "@example.test";
+  await page.getByLabel("Email address").filter({ visible: true }).fill(email);
+  await page.locator('input[name="password"]').filter({ visible: true }).fill(randomUUID());
+  const refused = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/auth/login");
   await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  expect((await refused).status()).toBe(401);
   await settle();
-  const session = await page.request.get("/api/v1/auth/session");
-  expect((await session.json()).displayName).toBe("Gate Learner");
+  await navigate(page, "/forgot-password");
+  await page.getByLabel("Email address").filter({ visible: true }).fill(email);
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByText("If this email is eligible", { exact: false })).toBeVisible();
+  // An invitation link that is not valid is refused by the API, still without a new prompt.
+  await page.goto("/institution/accept#token=" + "A".repeat(43));
+  await page.getByLabel("New password").filter({ visible: true }).fill(email);
+  await page.getByLabel("Confirm password").filter({ visible: true }).fill(email);
+  await page.getByRole("button", { name: "Set up your institution account" }).click();
+  await expect(page.getByText("This link is invalid or has expired.")).toBeVisible();
   await page.goto("/about");
   await settle();
+  // Successful institution sign-in through the gate is covered by the identity project's
+  // institution journey (identity.spec.ts), which runs through this same gateway.
 
   expect(prompts, "the staging password is asked for once").toEqual(["/"]);
   await context.close();

@@ -17,38 +17,8 @@ const authenticatorOptions = {
   automaticPresenceSimulation: true,
 } as const;
 
-/** Registers a learner through the emailed verification link and signs them in. */
-async function registerLearner(page: Page, request: APIRequestContext) {
-  const email = "learner-" + randomUUID() + "@example.test";
-  const password = randomUUID();
-  await page.goto("/signup");
-  await page.getByLabel("Full name").fill("Browser Learner");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByRole("button", { name: "Send verification link" }).click();
-  await expect(page.getByText("If this email is eligible", { exact: false })).toBeVisible();
-
-  const link = await mailLink(request, email, "Verify your Photon Educare account");
-  expect(link.origin).toBe(process.env.AUTH_PUBLIC_ORIGIN);
-  expect(link.pathname).toBe("/verify-email");
-  await page.goto(link.href);
-  await page.getByLabel("Full name").fill("Verified Learner");
-  await page.getByLabel("New password").fill(password);
-  await page.getByLabel("Confirm password").fill(password);
-  await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Verify your email" }).click();
-  await expect(page.getByText("Email verified. You can now sign in.")).toBeVisible();
-  await page.getByRole("link", { name: "Go to login" }).click();
-  await page.getByLabel("Email address").fill(email);
-  await page.locator('input[name="password"]').fill(password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-  const session = await page.request.get("/api/v1/auth/session");
-  expect((await session.json()).displayName).toBe("Verified Learner");
-}
-
-test("a learner verifies the emailed link and signs in with the chosen password", async ({ page, request }) => {
-  await registerLearner(page, request);
-});
+// Learner self-registration is closed in the institutional edition; its browser journey runs
+// against a learner-edition build (learner.config.ts, *.learner.ts).
 
 test("an owner enrolls a passkey and uses it again after logout", async ({ page, context }) => {
   const cdp = await context.newCDPSession(page);
@@ -139,11 +109,10 @@ test("saving an unrelated Staff permission change keeps Photon Exam grants (Phas
 });
 
 // Phase 4: academic taxonomy through the real UI, API and PostgreSQL.
-test("the Owner builds a syllabus; Staff with taxonomy.manage edits it until revoked; learners are refused", async ({
+test("the Owner builds a syllabus; Staff with taxonomy.manage edits it until revoked", async ({
   page,
   context,
   browser,
-  request,
 }) => {
   test.setTimeout(180_000);
   await ownerLogin(page, await context.newCDPSession(page));
@@ -280,12 +249,153 @@ test("the Owner builds a syllabus; Staff with taxonomy.manage edits it until rev
   await page.getByRole("button", { name: new RegExp(syllabus) }).click();
   await expect(page.getByText("Kinematics in one dimension")).toBeVisible();
   await expect(page.getByText("Added after revocation")).toHaveCount(0);
+  // Learners are refused these APIs too: covered by the learner-edition run (signup.learner.ts).
+});
 
-  // A signed-in learner is refused by the API and offered nothing by the screen.
-  const learnerContext = await browser.newContext();
-  const learner = await learnerContext.newPage();
-  await registerLearner(learner, request);
-  expect((await learner.request.get("/api/v1/admin/taxonomy/syllabi")).status()).toBe(403);
-  expect((await learner.request.get("/api/v1/taxonomy/paths")).status()).toBe(403);
-  await learnerContext.close();
+// Photon Exam Phase 4.1: an institution's access through the real UI, API, PostgreSQL and SMTP.
+const csrf = { Origin: process.env.AUTH_PUBLIC_ORIGIN!, "X-StudyVerse-Request": "1" };
+async function send<T>(request: APIRequestContext, method: "post" | "put", path: string, data: object = {}) {
+  const response = await request[method]("/api/v1/" + path, { headers: csrf, data });
+  expect(response.ok(), `${method.toUpperCase()} ${path}: ${response.status()}`).toBe(true);
+  return (await response.json()) as T;
+}
+/** A category with one published syllabus edition (one subject, one chapter), built by the Owner. */
+async function publishedCategory(request: APIRequestContext, name: string, syllabus: string) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const category = await send<{ id: string }>(request, "post", "admin/taxonomy/categories", { name, slug });
+  const subject = await send<{ id: string }>(request, "post", "admin/taxonomy/subjects", { name: "Biology " + slug, slug: "biology-" + slug });
+  const programme = await send<{ id: string }>(request, "post", "admin/taxonomy/programmes", { categoryId: category.id });
+  const created = await send<{ id: string }>(request, "post", "admin/taxonomy/syllabi", {
+    programmeId: programme.id,
+    academicYear: "2026-27",
+    name: syllabus,
+  });
+  const version = await send<{ id: string }>(request, "post", `admin/taxonomy/syllabi/${created.id}/versions`);
+  const offering = await send<{ id: string }>(request, "post", `admin/taxonomy/versions/${version.id}/offerings`, { subjectId: subject.id });
+  await send(request, "post", `admin/taxonomy/offerings/${offering.id}/chapters`, { code: "ch-1", name: "Cell biology" });
+  await send(request, "post", `admin/taxonomy/versions/${version.id}/activate`, { expectedEdit: 0 });
+  return category.id;
+}
+const indiaDate = (days = 0) => new Date(Date.now() + 330 * 60_000 + days * 86_400_000).toISOString().slice(0, 10);
+
+test("the Owner invites an institution; it sees only its licensed category until expiry, renewal and suspension", async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  await ownerLogin(page, await context.newCDPSession(page));
+  const t = randomUUID().slice(0, 6);
+  const neet = "NEET " + t;
+  const jee = "JEE " + t;
+  await publishedCategory(page.request, neet, "NEET syllabus " + t);
+  const jeeId = await publishedCategory(page.request, jee, "JEE syllabus " + t);
+
+  // The Owner creates the institution and sends the invitation from its page.
+  const email = "institution-" + randomUUID() + "@example.test";
+  const name = "Sunrise Academy " + t;
+  await page.goto("/admin/institutions");
+  await page.getByRole("button", { name: "New institution" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Institution name").fill(name);
+  await dialog.getByLabel("Contact email").fill(email);
+  await dialog.getByRole("button", { name: "Create institution" }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(page.getByText("No invitation sent yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Send invitation" }).click();
+  await expect(page.getByText(/the link expires/)).toBeVisible();
+
+  // The institution accepts from Mailpit; the link works once.
+  const link = await mailLink(page.request, email, "Set up your institution's Photon Educare account");
+  expect(link.origin).toBe(process.env.AUTH_PUBLIC_ORIGIN);
+  expect(link.pathname).toBe("/institution/accept");
+  const institutionContext = await browser.newContext();
+  const institution = await institutionContext.newPage();
+  const password = randomUUID();
+  for (const replay of [false, true]) {
+    // A fresh load each time: revisiting the same link from the page would only change its fragment.
+    await institution.goto("about:blank");
+    await institution.goto(link.href);
+    await institution.getByLabel("New password").fill(password);
+    await institution.getByLabel("Confirm password").fill(password);
+    await institution.getByRole("button", { name: "Set up your institution account" }).click();
+    await expect(
+      institution.getByText(replay ? "This link is invalid or has expired." : "Your institution account is ready. You can now sign in."),
+    ).toBeVisible();
+  }
+
+  // Sign-in lands on the institution's page: no subscription yet, so no content.
+  await institution.goto("/login");
+  await institution.getByLabel("Email address").fill(email);
+  await institution.locator('input[name="password"]').fill(password);
+  await institution.getByRole("button", { name: "Log in" }).click();
+  await expect(institution).toHaveURL(/\/institution$/);
+  await expect(institution.getByRole("heading", { name })).toBeVisible();
+  await expect(institution.getByText("No active subscription")).toBeVisible();
+  expect((await institution.request.get("/api/v1/institution/categories")).status()).toBe(403);
+  // Institutions are kept out of administration, and learner pages do not exist in this edition.
+  expect((await institution.request.get("/api/v1/admin/institutions")).status()).toBe(403);
+  expect((await institution.request.get("/api/v1/admin/taxonomy/syllabi")).status()).toBe(403);
+  for (const hidden of ["/courses", "/books/cart", "/signup", "/dashboard"])
+    expect((await institution.goto(hidden))?.status(), hidden).toBe(404);
+  // And the Owner's administrative session is not an institution.
+  expect((await page.request.get("/api/v1/institution/account")).status()).toBe(403);
+
+  // The Owner licenses NEET only and records a period from today.
+  await page.getByRole("checkbox", { name: neet }).check();
+  await page.getByRole("button", { name: "Save categories" }).click();
+  await expect(page.getByRole("button", { name: "Save categories" })).toBeDisabled();
+  await page.getByLabel("Last day").fill(indiaDate(30));
+  await page.getByRole("button", { name: "Add period" }).click();
+  await expect(page.getByText("Active until", { exact: false }).first()).toBeVisible();
+
+  // The same session now sees NEET, its published syllabus, and nothing of JEE.
+  await institution.goto("/institution");
+  await institution.getByRole("link", { name: neet }).click();
+  await expect(institution.getByRole("heading", { name: "NEET syllabus " + t })).toBeVisible();
+  await expect(institution.getByText("1 chapter")).toBeVisible();
+  await expect(institution.getByRole("link", { name: jee })).toHaveCount(0);
+  await institution.goto("/institution/categories/" + jeeId);
+  await expect(institution.getByText("Category not available")).toBeVisible();
+  expect((await institution.request.get("/api/v1/institution/categories/" + jeeId)).status()).toBe(404);
+
+  // Access ends while signed in (the Owner cancels the running period): information stays, content goes.
+  await page.getByRole("button", { name: "Cancel period" }).click();
+  await page.getByRole("dialog").getByLabel("Reason").fill("Recorded for the wrong dates");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel period" }).click();
+  await expect(page.getByText("Cancelled: Recorded for the wrong dates")).toBeVisible();
+  await institution.goto("/institution");
+  await expect(institution.getByText("No active subscription")).toBeVisible();
+  await expect(institution.getByRole("link", { name: neet })).toHaveCount(0);
+  expect((await institution.request.get("/api/v1/institution/categories")).status()).toBe(403);
+  expect((await institution.request.get("/api/v1/auth/session")).status()).toBe(200);
+
+  // Renewal restores the licensed category only.
+  await page.getByLabel("Last day").fill(indiaDate(364));
+  await page.getByRole("button", { name: "Add period" }).click();
+  await institution.goto("/institution");
+  await expect(institution.getByRole("link", { name: neet })).toBeVisible();
+  await expect(institution.getByRole("link", { name: jee })).toHaveCount(0);
+
+  // Suspension ends the session at once and blocks signing in again.
+  await page.getByRole("button", { name: "Suspend" }).click();
+  await page.getByRole("dialog").getByLabel("Reason").fill("Agreement under review");
+  await page.getByRole("dialog").getByRole("button", { name: "Suspend" }).click();
+  await expect(page.getByText("Agreement under review", { exact: false })).toBeVisible();
+  expect((await institution.request.get("/api/v1/institution/account")).status()).toBe(401);
+  await institution.goto("/institution");
+  await expect(institution).toHaveURL(/\/login\?next=%2Finstitution$/);
+  await institution.getByLabel("Email address").fill(email);
+  await institution.locator('input[name="password"]').fill(password);
+  await institution.getByRole("button", { name: "Log in" }).click();
+  await expect(institution).toHaveURL(/\/login/);
+  expect((await institution.request.get("/api/v1/auth/session")).status()).toBe(401);
+  await institutionContext.close();
+
+  // The Owner's list shows the institution, suspended, with its renewed period on record.
+  await page.goto("/admin/institutions");
+  await page.getByLabel("Search institutions").fill(t);
+  const row = page.getByRole("link", { name: new RegExp(name) });
+  await expect(row).toContainText("Suspended");
+  await expect(row).toContainText("1 category");
 });

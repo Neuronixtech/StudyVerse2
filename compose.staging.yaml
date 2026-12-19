@@ -92,6 +92,8 @@ services:
       AUTH_TERMS_VERSION: ${AUTH_TERMS_VERSION:-staging-v1}
       AUTH_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:-}
       AUTH_GOOGLE_SECRET: ${AUTH_GOOGLE_SECRET:-}
+      # Learner self-registration: closed in the institutional (Photon Exam) release.
+      AUTH_LEARNER_SIGNUP: ${AUTH_LEARNER_SIGNUP:-closed}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -117,6 +119,9 @@ services:
     build:
       context: ./frontend
       dockerfile: ../infrastructure/docker/frontend.Dockerfile
+      args:
+        # Build-time only (baked into the image): institution (default) or learner.
+        STUDYVERSE_EDITION: ${STUDYVERSE_EDITION:-institution}
     read_only: true
     tmpfs:
       - /tmp

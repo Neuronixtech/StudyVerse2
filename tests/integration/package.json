@@ -6,7 +6,8 @@
   "scripts": {
     "test": "playwright test",
     "test:compose": "playwright test --config compose.config.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:learner": "playwright test --config learner.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

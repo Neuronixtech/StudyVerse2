@@ -96,6 +96,7 @@ jobs:
           d0672d17a260c1eeca64a97f6889c906e7ad50609060787400764b78b1c859b0  20261130000000_auth_identity/migration.sql
           d7472c1381c4cd06c107b284ce61efa574c579a6fe4cf53663c60d298e1a2034  20261214000000_photon_exam_permissions/migration.sql
           c045eb7a7916b7c19f72250ed219421dfb96aad2e03879b8fe5a3f68ce37e3f2  20261215120000_academic_taxonomy/migration.sql
+          ba29a81f1389866330805a67974d06795cb8e0693046c71fa95264e01d439ab7  20261219000000_institution_access/migration.sql
           SUMS
 
       - name: Unit and HTTP tests (includes the OpenAPI contract check)
@@ -134,7 +135,11 @@ jobs:
           export AUTH_AUDIT_KEY="$(openssl rand -hex 32)" TEST_OWNER_PASSWORD="$(openssl rand -hex 24)"
           npm --prefix backend run db:migrate:deploy
           printf '%s\n' "$TEST_OWNER_PASSWORD" | NODE_ENV=development npm --prefix backend run auth:bootstrap-owner -- --email "$TEST_OWNER_EMAIL" --name Owner --enrollment-file "$TEST_OWNER_SETUP_FILE"
+          # The institutional edition (default build): Owner, Staff, taxonomy and the institution journey.
           npm --prefix tests/integration test
+          # The learner edition: learner sign-up open, learner frontend build. A separate API
+          # process with its own audit key, so it shares no rate-limit buckets with the run above.
+          AUTH_AUDIT_KEY="$(openssl rand -hex 32)" npm --prefix tests/integration run test:learner
 
       - name: Integration tests (PostgreSQL 18.7; applies the committed migrations first)
         run: npm run test:integration
