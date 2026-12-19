@@ -38,6 +38,24 @@ describe("committed migrations", () => {
     expect(sql).not.toMatch(/\bINSERT INTO\b/i);
   });
 
+  it("runs the institution access migration in one transaction, adding only the role row", () => {
+    const sql = read("migrations/20261219000000_institution_access/migration.sql");
+    const statements = sql
+      .split("\n")
+      .filter((line) => line.trim() !== "" && !line.startsWith("--"));
+    expect(statements[0]).toBe("BEGIN;");
+    expect(statements.at(-1)).toBe("COMMIT;");
+    expect(sql.match(/^(BEGIN|COMMIT);$/gm)).toEqual(["BEGIN;", "COMMIT;"]);
+    // Additive: nothing is dropped, renamed or rewritten, and existing rows are untouched.
+    expect(sql).not.toMatch(/\b(DROP|RENAME|TRUNCATE\s+(TABLE\s+)?")|\b(DELETE FROM|UPDATE ")/i);
+    expect(sql).not.toMatch(/\bALTER TABLE "(?!institution)/);
+    // The only data written is the new role, and an existing role of that key is kept.
+    expect(sql.match(/\bINSERT INTO\b/gi)).toHaveLength(1);
+    expect(sql).toMatch(
+      /INSERT INTO roles[\s\S]*'INSTITUTION'[\s\S]*ON CONFLICT \(key\) DO NOTHING;/,
+    );
+  });
+
   it("contains prisma/extra-constraints.sql verbatim as its second part", () => {
     const sql = read(`migrations/${INIT}/migration.sql`);
     const marker = "-- Part 2: prisma/extra-constraints.sql (verbatim)\n";

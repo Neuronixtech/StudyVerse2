@@ -364,6 +364,13 @@ enum CorrectionAccessEffect {
   ACCESS_GRANTED
 }
 
+// ACTIVE: the institution may sign in and use what its subscription allows.
+// SUSPENDED: the Owner blocked all institutional access; sessions are revoked.
+enum InstitutionStatus {
+  ACTIVE
+  SUSPENDED
+}
+
 // -----------------------------------------------------------------------------
 // IDENTITY, AUTHENTICATION AND AUTHORIZATION
 // -----------------------------------------------------------------------------
@@ -445,6 +452,13 @@ model User {
   storeSettingsUpdated         StoreSetting[]             @relation("StoreSettingUpdater")
   correctionsMade              DecisionCorrection[]       @relation("DecisionCorrector")
   syllabusVersionsEdited       SyllabusVersion[]          @relation("SyllabusVersionEditor")
+  institution                  Institution?               @relation("InstitutionAccount")
+  institutionsCreated          Institution[]              @relation("InstitutionCreator")
+  institutionInvitationsSent   InstitutionInvitation[]    @relation("InstitutionInviter")
+  institutionPeriodsCreated    InstitutionSubscription[]  @relation("InstitutionPeriodCreator")
+  institutionPeriodsCancelled  InstitutionSubscription[]  @relation("InstitutionPeriodCanceller")
+  institutionGrantsMade        InstitutionCategoryGrant[] @relation("InstitutionGrantor")
+  institutionGrantsRevoked     InstitutionCategoryGrant[] @relation("InstitutionGrantRevoker")
 
   @@index([status, createdAt])
   @@map("users")
@@ -711,13 +725,14 @@ model ExamCategory {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  courses          CourseExamCategory[]
-  tests            TestExamCategory[]
-  products         Product[]
-  programmes       AcademicProgramme[]
-  syllabi          Syllabus[]
-  syllabusVersions SyllabusVersion[]
-  offerings        Offering[]
+  courses           CourseExamCategory[]
+  tests             TestExamCategory[]
+  products          Product[]
+  programmes        AcademicProgramme[]
+  syllabi           Syllabus[]
+  syllabusVersions  SyllabusVersion[]
+  offerings         Offering[]
+  institutionGrants InstitutionCategoryGrant[]
 
   @@map("exam_categories")
 }
@@ -1192,6 +1207,115 @@ model DecisionCorrection {
 
   @@index([correctedById, createdAt])
   @@map("decision_corrections")
+}
+
+// -----------------------------------------------------------------------------
+// INSTITUTIONS (Photon Exam Phase 4.1: institutional access)
+// -----------------------------------------------------------------------------
+// An institution is a customer of the examination paper service. It has exactly one
+// sign-in account (users row with the INSTITUTION role), bound when the institution
+// accepts its password-setup invitation; an account belongs to at most one
+// institution. Access needs an ACTIVE institution, a subscription period containing
+// the current server time (start inclusive, end exclusive) and at least one active
+// category grant; it is evaluated from these rows on every request. Periods and
+// grants are never deleted or edited: a mistake is cancelled (period) or revoked
+// (grant), and a change is a new row, so earlier decisions stay on record. These
+// tables are separate from the learner subscription tables, which model priced plans
+// and payment review. Partial unique indexes, checks and triggers live in the
+// 20261219000000_institution_access migration.
+
+model Institution {
+  id                     String            @id @default(uuid()) @db.Uuid
+  name                   String            @db.VarChar(200)
+  contactEmail           String            @map("contact_email") @db.VarChar(320)
+  normalizedContactEmail String            @unique @map("normalized_contact_email") @db.VarChar(320)
+  userId                 String?           @unique @map("user_id") @db.Uuid
+  status                 InstitutionStatus @default(ACTIVE)
+  suspendedAt            DateTime?         @map("suspended_at") @db.Timestamptz(6)
+  suspensionReason       String?           @map("suspension_reason") @db.VarChar(160)
+  // Optimistic-concurrency counter for category assignments.
+  edit                   Int               @default(0)
+  createdById            String            @map("created_by_id") @db.Uuid
+  createdAt              DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user        User?                      @relation("InstitutionAccount", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User                       @relation("InstitutionCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  invitations InstitutionInvitation[]
+  periods     InstitutionSubscription[]
+  grants      InstitutionCategoryGrant[]
+
+  @@index([status, name])
+  @@index([createdById])
+  @@map("institutions")
+}
+
+// Single-use, expiring password-setup invitation for the institution's account. Only
+// the digest of the emailed proof is stored; the mail outbox rotates it at dispatch.
+model InstitutionInvitation {
+  id            String           @id @default(uuid()) @db.Uuid
+  institutionId String           @map("institution_id") @db.Uuid
+  tokenHash     String           @unique @map("token_hash") @db.Char(64)
+  status        InvitationStatus @default(PENDING)
+  invitedById   String           @map("invited_by_id") @db.Uuid
+  expiresAt     DateTime         @map("expires_at") @db.Timestamptz(6)
+  acceptedAt    DateTime?        @map("accepted_at") @db.Timestamptz(6)
+  revokedAt     DateTime?        @map("revoked_at") @db.Timestamptz(6)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  inviter     User        @relation("InstitutionInviter", fields: [invitedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([institutionId, status])
+  @@index([invitedById])
+  @@map("institution_invitations")
+}
+
+// A dated access window. Access is current iff cancelledAt is null and
+// startsAt <= now < endsAt (server time).
+model InstitutionSubscription {
+  id                 String    @id @default(uuid()) @db.Uuid
+  institutionId      String    @map("institution_id") @db.Uuid
+  startsAt           DateTime  @map("starts_at") @db.Timestamptz(6)
+  endsAt             DateTime  @map("ends_at") @db.Timestamptz(6)
+  note               String?   @db.VarChar(500)
+  createdById        String    @map("created_by_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  cancelledAt        DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledById      String?   @map("cancelled_by_id") @db.Uuid
+  cancellationReason String?   @map("cancellation_reason") @db.VarChar(500)
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User        @relation("InstitutionPeriodCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cancelledBy User?       @relation("InstitutionPeriodCanceller", fields: [cancelledById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([institutionId, startsAt, endsAt])
+  @@index([createdById])
+  @@index([cancelledById])
+  @@map("institution_subscriptions")
+}
+
+// A licence for one exam category (the question-pool key). Active while revokedAt is
+// null; a removed category is revoked, and granting it again adds a new row.
+model InstitutionCategoryGrant {
+  id            String    @id @default(uuid()) @db.Uuid
+  institutionId String    @map("institution_id") @db.Uuid
+  categoryId    String    @map("category_id") @db.Uuid
+  grantedById   String    @map("granted_by_id") @db.Uuid
+  grantedAt     DateTime  @default(now()) @map("granted_at") @db.Timestamptz(6)
+  revokedById   String?   @map("revoked_by_id") @db.Uuid
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  category    ExamCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  grantedBy   User         @relation("InstitutionGrantor", fields: [grantedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revokedBy   User?        @relation("InstitutionGrantRevoker", fields: [revokedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([institutionId, revokedAt])
+  @@index([categoryId])
+  @@index([grantedById])
+  @@index([revokedById])
+  @@map("institution_category_grants")
 }
 
 // -----------------------------------------------------------------------------
