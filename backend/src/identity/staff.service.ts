@@ -129,8 +129,12 @@ export class Staff {
         include: { roles: { include: { role: true } } },
       });
       if (
-        target &&
-        (target.status !== "ACTIVE" || target.roles.some((r) => r.role.key !== "LEARNER"))
+        (target &&
+          (target.status !== "ACTIVE" || target.roles.some((r) => r.role.key !== "LEARNER"))) ||
+        (await tx.institution.findUnique({
+          where: { normalizedContactEmail: email },
+          select: { id: true },
+        }))
       )
         throw new ConflictException("Account is ineligible.");
       const perms = await this.keys(tx, data.permissionKeys);

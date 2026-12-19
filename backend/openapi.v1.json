@@ -4625,6 +4625,696 @@
           "taxonomy"
         ]
       }
+    },
+    "/api/v1/admin/institutions": {
+      "get": {
+        "operationId": "InstitutionAdminController_listInstitutions_v1",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name or contact email contains.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "active",
+                "suspended",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 10000,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      },
+      "post": {
+        "operationId": "InstitutionAdminController_createInstitution_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInstitutionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "duplicate or account_collision"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}": {
+      "get": {
+        "operationId": "InstitutionAdminController_getInstitution_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}/invitation": {
+      "post": {
+        "operationId": "InstitutionAdminController_sendInstitutionInvitation_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A new invitation is queued; older links stop working.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "account_exists, institution_suspended or account_collision"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}/suspend": {
+      "post": {
+        "operationId": "InstitutionAdminController_suspendInstitution_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstitutionReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}/reactivate": {
+      "post": {
+        "operationId": "InstitutionAdminController_reactivateInstitution_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstitutionReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}/periods": {
+      "post": {
+        "operationId": "InstitutionAdminController_addInstitutionPeriod_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPeriodDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "period_overlap"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}/periods/{periodId}/cancel": {
+      "post": {
+        "operationId": "InstitutionAdminController_cancelInstitutionPeriod_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "periodId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelPeriodDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}/categories": {
+      "put": {
+        "operationId": "InstitutionAdminController_replaceInstitutionCategories_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceCategoriesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict or archived_reference"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/institution/account": {
+      "get": {
+        "operationId": "InstitutionPortalController_institutionAccount_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/categories": {
+      "get": {
+        "operationId": "InstitutionPortalController_institutionCategories_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionCategoryList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "subscription_inactive or institution_only"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/categories/{categoryId}": {
+      "get": {
+        "operationId": "InstitutionPortalController_institutionCategory_v1",
+        "parameters": [
+          {
+            "name": "categoryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionCategoryDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not a licensed active category."
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/auth/institution-invitations/accept": {
+      "post": {
+        "operationId": "InstitutionInvitationController_acceptInstitutionInvitation_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInstitutionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The account is ready; sign in with the new password."
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "account_collision"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "tags": [
+          "institution"
+        ]
+      }
     }
   },
   "info": {
@@ -4959,7 +5649,8 @@
             "type": "string",
             "enum": [
               "learner",
-              "admin"
+              "admin",
+              "institution"
             ]
           }
         },
@@ -6663,6 +7354,708 @@
         "required": [
           "id",
           "name"
+        ]
+      },
+      "InstitutionPeriodWindow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Access starts (inclusive)."
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Access ends (exclusive)."
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Asia/Kolkata calendar date."
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day of access, inclusive (Asia/Kolkata)."
+          }
+        },
+        "required": [
+          "id",
+          "startsAt",
+          "endsAt",
+          "startDate",
+          "endDate"
+        ]
+      },
+      "InstitutionSubscriptionStatus": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "scheduled",
+              "expired",
+              "none"
+            ]
+          },
+          "current": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionPeriodWindow"
+              }
+            ]
+          },
+          "accessEndsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When access stops, counting back-to-back renewals."
+          },
+          "accessEndDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Last day of access, inclusive."
+          },
+          "next": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionPeriodWindow"
+              }
+            ]
+          },
+          "last": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionPeriodWindow"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "current",
+          "accessEndsAt",
+          "accessEndDate",
+          "next",
+          "last"
+        ]
+      },
+      "InstitutionSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "contactEmail": {
+            "type": "string",
+            "format": "email"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED"
+            ]
+          },
+          "hasAccount": {
+            "type": "boolean",
+            "description": "The institution accepted its invitation."
+          },
+          "subscription": {
+            "$ref": "#/components/schemas/InstitutionSubscriptionStatus"
+          },
+          "categoryCount": {
+            "type": "number",
+            "description": "Active category licences."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "contactEmail",
+          "status",
+          "hasAccount",
+          "subscription",
+          "categoryCount"
+        ]
+      },
+      "InstitutionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstitutionSummary"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ]
+      },
+      "CreateInstitutionDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "contactEmail": {
+            "type": "string",
+            "format": "email",
+            "description": "The institution's sign-in email. Unique, and it cannot be changed later."
+          }
+        },
+        "required": [
+          "name",
+          "contactEmail"
+        ]
+      },
+      "InstitutionAccount": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED",
+              "PENDING_DELETION",
+              "DEACTIVATED"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation was accepted."
+          },
+          "lastLoginAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "createdAt",
+          "lastLoginAt"
+        ]
+      },
+      "InstitutionInvitationView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACCEPTED",
+              "EXPIRED",
+              "REVOKED"
+            ],
+            "description": "EXPIRED once the expiry time has passed, even before cleanup."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "expiresAt",
+          "createdAt",
+          "acceptedAt"
+        ]
+      },
+      "InstitutionPeriod": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Access starts (inclusive)."
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Access ends (exclusive)."
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Asia/Kolkata calendar date."
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day of access, inclusive (Asia/Kolkata)."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "scheduled",
+              "ended",
+              "cancelled"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancellationReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "startsAt",
+          "endsAt",
+          "startDate",
+          "endDate",
+          "state",
+          "note",
+          "createdAt",
+          "cancelledAt",
+          "cancellationReason"
+        ]
+      },
+      "InstitutionGrant": {
+        "type": "object",
+        "properties": {
+          "grantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "False once the category is archived: no access."
+          },
+          "grantedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "grantId",
+          "id",
+          "name",
+          "isActive",
+          "grantedAt",
+          "revokedAt"
+        ]
+      },
+      "InstitutionDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "contactEmail": {
+            "type": "string",
+            "format": "email"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED"
+            ]
+          },
+          "suspendedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "suspensionReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "edit": {
+            "type": "number",
+            "description": "Send back as expectedEdit to change categories."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "account": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionAccount"
+              }
+            ]
+          },
+          "invitation": {
+            "nullable": true,
+            "description": "The latest invitation.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionInvitationView"
+              }
+            ]
+          },
+          "subscription": {
+            "$ref": "#/components/schemas/InstitutionSubscriptionStatus"
+          },
+          "periods": {
+            "description": "Every period, newest first, cancelled included.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstitutionPeriod"
+            }
+          },
+          "categories": {
+            "description": "Active licences.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstitutionGrant"
+            }
+          },
+          "categoryHistory": {
+            "description": "Revoked licences, newest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstitutionGrant"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "contactEmail",
+          "status",
+          "suspendedAt",
+          "suspensionReason",
+          "edit",
+          "createdAt",
+          "account",
+          "invitation",
+          "subscription",
+          "periods",
+          "categories",
+          "categoryHistory"
+        ]
+      },
+      "InstitutionReasonDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "AddPeriodDto": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "description": "First day of access (YYYY-MM-DD, Asia/Kolkata). Access starts at 00:00 IST."
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day of access, inclusive (YYYY-MM-DD, Asia/Kolkata). Access ends at 00:00 IST on the next day."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "For example the invoice or payment reference."
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate"
+        ]
+      },
+      "CancelPeriodDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ReplaceCategoriesDto": {
+        "type": "object",
+        "properties": {
+          "categoryIds": {
+            "description": "The complete set of licensed categories.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "expectedEdit": {
+            "type": "number",
+            "description": "The institution's edit counter, as last read."
+          }
+        },
+        "required": [
+          "categoryIds",
+          "expectedEdit"
+        ]
+      },
+      "InstitutionIdentity": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "contactEmail": {
+            "type": "string",
+            "format": "email"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "contactEmail"
+        ]
+      },
+      "InstitutionCategoryRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug"
+        ]
+      },
+      "InstitutionOverview": {
+        "type": "object",
+        "properties": {
+          "institution": {
+            "$ref": "#/components/schemas/InstitutionIdentity"
+          },
+          "subscription": {
+            "$ref": "#/components/schemas/InstitutionSubscriptionStatus"
+          },
+          "licensedCategories": {
+            "description": "Licensed active categories. Usable only while the subscription is active.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstitutionCategoryRef"
+            }
+          }
+        },
+        "required": [
+          "institution",
+          "subscription",
+          "licensedCategories"
+        ]
+      },
+      "InstitutionCategoryList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstitutionCategoryRef"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "InstitutionSubjectView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "chapterCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "chapterCount"
+        ]
+      },
+      "InstitutionSyllabusView": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "academicYear": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "number"
+          },
+          "board": {
+            "type": "string",
+            "nullable": true
+          },
+          "level": {
+            "type": "string",
+            "nullable": true
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstitutionSubjectView"
+            }
+          }
+        },
+        "required": [
+          "versionId",
+          "name",
+          "academicYear",
+          "edition",
+          "board",
+          "level",
+          "subjects"
+        ]
+      },
+      "InstitutionCategoryDetail": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/InstitutionCategoryRef"
+          },
+          "syllabi": {
+            "description": "Published (active) syllabus editions.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstitutionSyllabusView"
+            }
+          }
+        },
+        "required": [
+          "category",
+          "syllabi"
+        ]
+      },
+      "AcceptInstitutionDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 15,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "token",
+          "newPassword"
         ]
       },
       "FieldErrorSchema": {

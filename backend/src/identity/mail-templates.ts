@@ -2,7 +2,8 @@
 // No remote images, fonts or tracking: the HTML carries inline styles only, so opening a
 // message reveals nothing to a third party. Every dynamic value is escaped before use.
 
-export type MailKind = "EMAIL_VERIFICATION" | "PASSWORD_RESET" | "STAFF_INVITATION";
+export type MailKind =
+  "EMAIL_VERIFICATION" | "PASSWORD_RESET" | "STAFF_INVITATION" | "INSTITUTION_INVITATION";
 
 export interface IdentityMail {
   subject: string;
@@ -49,6 +50,14 @@ const COPY: Record<
     action: "Accept invitation",
     ignore: "If you were not expecting this invitation, you can ignore this email.",
   },
+  INSTITUTION_INVITATION: {
+    subject: `Set up your institution's ${BRAND} account`,
+    heading: "Set up your institution's sign-in",
+    intro: `${BRAND} has created an institution account for this email address. Choose a password to finish setting up your sign-in.`,
+    action: "Set your password",
+    ignore:
+      "If you were not expecting this invitation, you can ignore this email and no account will be created.",
+  },
 };
 
 const ESCAPES: Record<string, string> = {
@@ -79,7 +88,7 @@ export function renderIdentityMail(
   const copy = COPY[kind];
   const lifetime = formatLifetime(input.expiresInMs);
   const expiry =
-    kind === "STAFF_INVITATION"
+    kind === "STAFF_INVITATION" || kind === "INSTITUTION_INVITATION"
       ? `This invitation expires in ${lifetime} and can be used once.`
       : `This link expires in ${lifetime} and can be used once.`;
   const sentTo = `This email was sent to ${input.recipient}.`;

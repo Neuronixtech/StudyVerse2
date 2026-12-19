@@ -70,6 +70,8 @@ describe("browser identity over HTTP and PostgreSQL", () => {
       AUTH_TERMS_VERSION: "v1",
       AUTH_GOOGLE_CLIENT_ID: "test-client",
       AUTH_GOOGLE_SECRET: "test-only",
+      // These suites cover learner self-registration, which the institutional release closes.
+      AUTH_LEARNER_SIGNUP: "open",
     });
     app = await createTestApp({ imports: [AppModule.forRoot(config)] }, config);
     db = app.get(PrismaService);

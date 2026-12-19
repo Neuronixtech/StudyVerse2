@@ -12,11 +12,13 @@ import { Sessions } from "./session.service.js";
 import {
   denied,
   digest,
+  institutionManaged,
   invalidLink,
   keyed,
   lockUser,
   normalizeEmail,
   Passwords,
+  signupClosed,
   type Transaction,
 } from "./security.js";
 import type { LoginDto, RegisterDto, ResetDto, VerifyDto } from "./auth.dto.js";
@@ -32,7 +34,12 @@ export class Identity {
   get db() {
     return this.sessions.db;
   }
+  /** Learner self-registration: refused whole when the release closes it. */
+  private requireSignup() {
+    if (!this.sessions.settings.learnerSignup) throw signupClosed();
+  }
   async register(input: RegisterDto) {
+    this.requireSignup();
     const email = normalizeEmail(input.email);
     await this.db.$transaction(async (tx) => {
       await tx.user.createMany({
@@ -47,6 +54,7 @@ export class Identity {
     email: string,
     purpose: "EMAIL_VERIFICATION" | "PASSWORD_RESET",
   ) {
+    if (purpose === "EMAIL_VERIFICATION") this.requireSignup();
     const owner = await tx.user.findUnique({
       where: { normalizedEmail: normalizeEmail(email) },
       select: { id: true },
@@ -66,6 +74,7 @@ export class Identity {
     await this.mail.enqueue(tx, purpose, user.id);
   }
   async redeem(input: VerifyDto | ResetDto, purpose: "EMAIL_VERIFICATION" | "PASSWORD_RESET") {
+    if (purpose === "EMAIL_VERIFICATION") this.requireSignup();
     const where = { tokenHash: digest(input.token) };
     const candidate = await this.db.authToken.findUnique({ where });
     if (
@@ -89,7 +98,12 @@ export class Identity {
       });
       if (!used.count) throw invalidLink();
       if ("termsVersion" in input) {
-        if (user.emailVerifiedAt || user.credential) throw invalidLink();
+        if (
+          user.emailVerifiedAt ||
+          user.credential ||
+          (await tx.userRole.count({ where: { userId: user.id } }))
+        )
+          throw invalidLink();
         if (input.termsVersion !== this.sessions.settings.termsVersion)
           throw new BadRequestException("Review the current terms.");
         await tx.user.update({
@@ -138,13 +152,21 @@ export class Identity {
             await lockUser(tx, user.id);
             const current = await tx.user.findUniqueOrThrow({
               where: { id: user.id },
-              include: { credential: true, roles: { include: { role: true } } },
+              include: {
+                credential: true,
+                roles: { include: { role: true } },
+                institution: { select: { status: true } },
+              },
             });
             const roles = current.roles.map((r) => r.role.key);
+            // Each audience accepts only its own kind of account: an institution account
+            // never signs in as a learner or an administrator, nor the reverse.
             const eligible =
               input.audience === "admin"
                 ? roles.some((r) => ["STAFF", "OWNER"].includes(r))
-                : roles.includes("LEARNER");
+                : input.audience === "institution"
+                  ? roles.includes("INSTITUTION") && current.institution?.status === "ACTIVE"
+                  : roles.includes("LEARNER");
             if (
               !eligible ||
               current.status !== "ACTIVE" ||
@@ -243,6 +265,7 @@ export class Identity {
     await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(6812345)`;
       const { user, rights } = await this.sessions.current(tx, req, "recent", true);
+      if (rights.roles.includes("INSTITUTION")) throw institutionManaged();
       if (
         rights.roles.some((r) => r === "OWNER" || r === "STAFF") &&
         !(await this.sessions.current(tx, req)).session.administrative

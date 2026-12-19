@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   HttpException,
   Injectable,
   ServiceUnavailableException,
@@ -24,6 +25,18 @@ export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 export const denied = () =>
   new UnauthorizedException("Authentication required or credentials invalid.");
 export const invalidLink = () => new BadRequestException("This link is invalid or has expired.");
+/** An institution's name and account lifecycle belong to the Owner, not to the account. */
+export const institutionManaged = () =>
+  new ForbiddenException({
+    message: "Photon Educare manages this institution account. Contact support to change it.",
+    code: "institution_managed",
+  });
+/** Learner self-registration is closed in this release (AUTH_LEARNER_SIGNUP). */
+export const signupClosed = () =>
+  new ForbiddenException({
+    message: "Self-registration is not available. Photon Educare creates accounts by invitation.",
+    code: "signup_closed",
+  });
 export const isProof = (value: string) => /^[A-Za-z0-9_-]{43}$/.test(value);
 export const requireAuthConfig = (config?: AuthConfig) => {
   if (!config) throw new ServiceUnavailableException("Authentication is unavailable.");

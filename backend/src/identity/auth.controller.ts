@@ -44,6 +44,7 @@ import { learnerReturnPath } from "./return-path.js";
 import {
   cookie,
   cookieName,
+  institutionManaged,
   minute,
   readCookie,
   readTextCookie,
@@ -52,6 +53,7 @@ import {
 } from "./security.js";
 
 const SITE = "https://studyverse.invalid";
+
 /**
  * Where a failed Google sign-in lands: back to the account page for linking and
  * confirmation, otherwise the login page. Only an allowlisted code and a validated
@@ -304,7 +306,8 @@ export class AccountController {
   @ApiBody({ type: ProfileDto })
   async profile(@Req() req: Request, @Body(createValidationPipe(ProfileDto)) data: ProfileDto) {
     return this.identity.db.$transaction(async (tx) => {
-      const { user } = await this.identity.sessions.current(tx, req, "session", true);
+      const { user, rights } = await this.identity.sessions.current(tx, req, "session", true);
+      if (rights.roles.includes("INSTITUTION")) throw institutionManaged();
       await tx.user.update({
         where: { id: user.id },
         data: {

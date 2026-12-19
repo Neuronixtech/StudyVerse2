@@ -93,6 +93,7 @@ export class AuthMail implements OnModuleInit, OnModuleDestroy {
         });
         if (
           job.eventType !== "STAFF_INVITATION" &&
+          job.eventType !== "INSTITUTION_INVITATION" &&
           job.eventType !== "PASSWORD_RESET" &&
           job.eventType !== "EMAIL_VERIFICATION"
         )
@@ -154,6 +155,31 @@ export class AuthMail implements OnModuleInit, OnModuleDestroy {
       });
       return changed.count
         ? { kind, email: invite.email, path: "/admin/invite", expiresAt: invite.expiresAt }
+        : null;
+    }
+    if (kind === "INSTITUTION_INVITATION") {
+      const invite = await tx.institutionInvitation.findUnique({
+        where: { id },
+        include: { institution: { select: { contactEmail: true } } },
+      });
+      if (!invite) return null;
+      // Only a live invitation of an active institution without an account is sent.
+      const changed = await tx.institutionInvitation.updateMany({
+        where: {
+          id,
+          status: "PENDING",
+          expiresAt: { gt: new Date() },
+          institution: { status: "ACTIVE", userId: null },
+        },
+        data: { tokenHash: digest(proof) },
+      });
+      return changed.count
+        ? {
+            kind,
+            email: invite.institution.contactEmail,
+            path: "/institution/accept",
+            expiresAt: invite.expiresAt,
+          }
         : null;
     }
     await lockUser(tx, id);

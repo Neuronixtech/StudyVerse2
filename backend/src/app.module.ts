@@ -6,6 +6,7 @@ import { LoggingModule } from "./common/logging/logging.module.js";
 import { DatabaseModule } from "./database/database.module.js";
 import { HealthModule } from "./health/health.module.js";
 import { TaxonomyModule } from "./taxonomy/taxonomy.module.js";
+import { InstitutionModule } from "./institutions/institution.module.js";
 
 @Module({})
 export class AppModule {
@@ -20,6 +21,7 @@ export class AppModule {
         HealthModule,
         IdentityModule,
         TaxonomyModule,
+        InstitutionModule,
       ],
     };
   }

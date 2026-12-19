@@ -6,6 +6,7 @@ import { AppModule } from "../src/app.module.js";
 import { PrismaService } from "../src/database/prisma.service.js";
 import { AuthMail } from "../src/identity/mail.service.js";
 import { digest, randomProof } from "../src/identity/security.js";
+import { Sessions } from "../src/identity/session.service.js";
 import { createTestApp, testConfig } from "../src/testing/create-test-app.js";
 import { TEST_DATABASE_URL } from "./setup/integration-env.js";
 
@@ -56,6 +57,8 @@ function base(config: Record<string, string>) {
     AUTH_SMTP_URL: "smtp://127.0.0.1:1",
     AUTH_MAIL_FROM: "identity@example.test",
     AUTH_TERMS_VERSION: "v1",
+    // Covers learner self-registration, which the institutional release closes by default.
+    AUTH_LEARNER_SIGNUP: "open",
     ...config,
   });
 }
@@ -217,6 +220,19 @@ describe("Google sign-in", () => {
         400,
       );
       expect(response.body.code).toBe("terms_outdated");
+    });
+
+    it("creates no account while learner sign-up is closed, but a linked account still signs in", async () => {
+      const linked = { sub: "g-" + randomUUID(), email: address() };
+      await flow({ intent: "login", termsVersion: "v1" }, linked);
+      const sessions = app.get(Sessions);
+      const settings = sessions.settings;
+      vi.spyOn(sessions, "settings", "get").mockReturnValue({ ...settings, learnerSignup: false });
+      const who = { sub: "g-" + randomUUID(), email: address() };
+      refused(await flow({ intent: "login", termsVersion: "v1" }, who), "/login?google=closed");
+      expect(await db.user.count({ where: { normalizedEmail: who.email } })).toBe(0);
+      const returning = await flow({ intent: "login", termsVersion: "v1" }, linked);
+      expect((await principal(sessionOf(returning))).email).toBe(linked.email);
     });
 
     it("creates no account for an unverified Google email", async () => {
