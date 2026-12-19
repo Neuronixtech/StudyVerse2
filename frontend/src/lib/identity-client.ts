@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { institutionEdition, isLearnerRoute } from "./edition";
 
 export const integratedIdentity = process.env.NEXT_PUBLIC_STUDYVERSE_AUTH === "enabled";
 export interface Principal {
@@ -116,7 +117,7 @@ export async function signOut(all = false) {
   await refreshIdentity(true);
 }
 export function returnPath(raw: string | null, admin = false) {
-  const fallback = admin ? "/admin" : "/dashboard";
+  const fallback = admin ? "/admin" : institutionEdition ? "/institution" : "/dashboard";
   if (!raw || !raw.startsWith("/") || raw.startsWith("//") || /[\\\u0000-\u001f]/.test(raw)) return fallback;
   const base = "https://studyverse.invalid";
   try {
@@ -124,8 +125,10 @@ export function returnPath(raw: string | null, admin = false) {
     // Dot segments are resolved first, so "/..//host" must not become a protocol-relative "//host".
     if (url.origin !== base || url.pathname.startsWith("//")) return fallback;
     if (admin && url.pathname !== "/admin" && !url.pathname.startsWith("/admin/")) return fallback;
-    const signIn = ["/login", "/signup", "/forgot-password", "/admin/login", "/admin/invite", "/reset-password", "/verify-email"];
+    const signIn = ["/login", "/signup", "/forgot-password", "/admin/login", "/admin/invite", "/reset-password", "/verify-email", "/institution/accept"];
     if (signIn.includes(url.pathname)) return fallback;
+    // Learner pages do not exist in the institutional edition: never send anyone to a 404.
+    if (institutionEdition && isLearnerRoute(url.pathname)) return fallback;
     return url.pathname + url.search;
   } catch {
     return fallback;

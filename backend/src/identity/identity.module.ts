@@ -28,6 +28,7 @@ import { Staff } from "./staff.service.js";
     GoogleIdentity,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
-  exports: [Authorization],
+  // Institution access reuses the session, password, mail and account services.
+  exports: [Authorization, Sessions, Passwords, AuthMail, Identity],
 })
 export class IdentityModule {}

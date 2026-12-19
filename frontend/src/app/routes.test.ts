@@ -3,6 +3,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RESERVED_BOOK_SLUGS } from "@/lib/bookstore";
+import { isLearnerRoute, LEARNER_ROUTES } from "@/lib/edition";
 
 /** Every URL pattern the App Router serves, derived from the files in src/app (route groups stripped). */
 function routeTable(): { url: string; file: string }[] {
@@ -29,8 +30,8 @@ describe("route table", () => {
   const routes = routeTable();
   const urls = routes.map((r) => r.url);
 
-  it("serves the expected 60 routes", () => {
-    expect(routes).toHaveLength(60);
+  it("serves the expected 65 routes", () => {
+    expect(routes).toHaveLength(65);
     expect(urls).toEqual(expect.arrayContaining(["/about", "/contact", "/terms"]));
   });
 
@@ -67,5 +68,34 @@ describe("route table", () => {
     // ids come from uid("c" | "t" | "b") → "c-xxxx", so /admin/*/new can't collide with an id
     const withNew = [...new Set(urls.filter((u) => u.endsWith("/new")).map((u) => u.slice(0, -4)))].sort();
     expect(withNew).toEqual(["/admin/bookstore/books", "/admin/courses", "/admin/tests"]);
+  });
+
+  it("hides only learner-facing route trees in the institutional edition", () => {
+    // Every hidden root exists (a typo would silently leave a page reachable).
+    for (const root of LEARNER_ROUTES) expect(urls.some((u) => u === root || u.startsWith(root + "/")), root).toBe(true);
+    const kept = urls.filter((u) => !isLearnerRoute(u));
+    expect(kept).toEqual(
+      expect.arrayContaining([
+        "/",
+        "/about",
+        "/contact",
+        "/terms",
+        "/login",
+        "/forgot-password",
+        "/reset-password",
+        "/institution",
+        "/institution/accept",
+        "/institution/categories/[categoryId]",
+        "/admin",
+        "/admin/login",
+        "/admin/invite",
+        "/admin/institutions",
+        "/admin/institutions/[institutionId]",
+        "/admin/taxonomy",
+        "/admin/staff",
+        "/admin/profile",
+      ]),
+    );
+    expect(kept.filter((u) => /^\/(courses|tests|books|dashboard|subscribe|signup)/.test(u))).toEqual([]);
   });
 });

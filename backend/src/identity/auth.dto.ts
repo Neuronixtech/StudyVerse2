@@ -46,8 +46,9 @@ export class LoginDto extends EmailDto {
   @Matches(/^[A-Za-z0-9_-]{43}$/)
   recoveryCode?: string;
   @ApiProperty({ type: String }) @IsString() @Length(1, 256) password!: string;
-  @ApiProperty({ enum: ["learner", "admin"] }) @IsIn(["learner", "admin"]) audience!:
-    "learner" | "admin";
+  @ApiProperty({ enum: ["learner", "admin", "institution"] })
+  @IsIn(["learner", "admin", "institution"])
+  audience!: "learner" | "admin" | "institution";
 }
 export class CurrentPasswordDto {
   @ApiProperty({ type: String }) @IsString() @Length(1, 256) currentPassword!: string;

@@ -53,6 +53,15 @@ describe("sender configuration", () => {
     );
   });
 
+  it("closes learner self-registration unless AUTH_LEARNER_SIGNUP=open", () => {
+    expect(readAuthConfig(env)?.learnerSignup).toBe(false);
+    expect(readAuthConfig({ ...env, AUTH_LEARNER_SIGNUP: "closed" })?.learnerSignup).toBe(false);
+    expect(readAuthConfig({ ...env, AUTH_LEARNER_SIGNUP: "open" })?.learnerSignup).toBe(true);
+    expect(() => readAuthConfig({ ...env, AUTH_LEARNER_SIGNUP: "yes" })).toThrow(
+      "Invalid AUTH_LEARNER_SIGNUP",
+    );
+  });
+
   it.each([
     "Photon Educare <no-reply@photoneducare.com>",
     "no-reply",
@@ -80,6 +89,12 @@ describe("identity email templates", () => {
     ],
     ["PASSWORD_RESET", "Reset your Photon Educare password", "Reset password", "30 minutes"],
     ["STAFF_INVITATION", "You're invited to join Photon Educare", "Accept invitation", "24 hours"],
+    [
+      "INSTITUTION_INVITATION",
+      "Set up your institution's Photon Educare account",
+      "Set your password",
+      "24 hours",
+    ],
   ] as const)(
     "renders %s with its subject, button and expiry",
     (kind, subject, action, lifetime) => {

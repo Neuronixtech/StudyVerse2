@@ -148,6 +148,8 @@ Fill them in from the template [`infrastructure/coolify/staging.env.example`](..
 
 Leave `AUTH_GOOGLE_CLIENT_ID` and `AUTH_GOOGLE_SECRET` empty unless you created the staging OAuth client. Section 14 explains how to create the client and which URIs it needs.
 
+Leave `STUDYVERSE_EDITION` and `AUTH_LEARNER_SIGNUP` unset. Their defaults, `institution` and `closed`, are the Photon Exam institutional release: learner courses, tests, bookstore, cart, dashboards and self-registration are hidden. See [Product edition](#product-edition).
+
 ### Hostinger SMTP
 
 | Setting | Value |
@@ -180,7 +182,7 @@ Messages are sent as HTML with a plain-text alternative. They carry no images, w
 
 Leave the optional tuning variables at their defaults.
 
-Coolify scopes variables to both build and runtime by default. None of these values is needed at build time, and none is baked into an image.
+Coolify scopes variables to both build and runtime by default. Only `STUDYVERSE_EDITION` is used at build time: it is passed to the frontend image as a build argument and fixed in that image. No secret is needed at build time, and none is baked into an image.
 
 ## 7. Configure the domain and HTTPS
 
@@ -208,10 +210,12 @@ Select **Deploy** and follow the deployment log. Expect:
 
 1. Four images build: `postgres`, `migrate`/`backend` (one Dockerfile), `frontend` and `caddy`. The frontend build takes the longest.
 2. `postgres` becomes healthy. On this first start its log shows `studyverse roles and databases created`.
-3. `migrate` applies three migrations and exits with code 0:
+3. `migrate` applies the pending migrations and exits with code 0. On a new database that is all five:
    - `20261125070533_init`
    - `20261130000000_auth_identity`
    - `20261214000000_photon_exam_permissions`
+   - `20261215120000_academic_taxonomy`
+   - `20261219000000_institution_access`
 4. `backend` and `frontend` become healthy, then `caddy`.
 5. The resource status shows running. `migrate` shows as exited, which is expected.
 
@@ -238,13 +242,15 @@ psql -U postgres -d studyverse -c "SELECT migration_name, checksum, finished_at 
 psql -U postgres -d studyverse -Atc "SELECT count(*) FILTER (WHERE description IS NULL) AS legacy, count(*) FILTER (WHERE description IS NOT NULL) AS photon FROM permissions;"
 ```
 
-Expect three applied rows whose checksums match the list in [`.github/workflows/backend-tests.yml`](../../.github/workflows/backend-tests.yml):
+Expect five applied rows whose checksums match the list in [`.github/workflows/backend-tests.yml`](../../.github/workflows/backend-tests.yml):
 
 | Migration | sha256 |
 |---|---|
 | `20261125070533_init` | `9a1419ebce1d2cd3ff754a58acd295e0cc2aff4f712f0e3f6b41dd56431d0f1b` |
 | `20261130000000_auth_identity` | `d0672d17a260c1eeca64a97f6889c906e7ad50609060787400764b78b1c859b0` |
 | `20261214000000_photon_exam_permissions` | `d7472c1381c4cd06c107b284ce61efa574c579a6fe4cf53663c60d298e1a2034` |
+| `20261215120000_academic_taxonomy` | `c045eb7a7916b7c19f72250ed219421dfb96aad2e03879b8fe5a3f68ce37e3f2` |
+| `20261219000000_institution_access` | `ba29a81f1389866330805a67974d06795cb8e0693046c71fa95264e01d439ab7` |
 
 The permissions query should return `16|17`.
 
@@ -301,7 +307,13 @@ Use test addresses that you control and that the mail account is allowed to deli
 
 | Check | Expected result |
 |---|---|
-| Learner sign-up at `/signup`, then open the emailed link | "Verify your Photon Educare account" arrives from `Photon Educare <no-reply@photoneducare.com>`. The button and the fallback link both start with `https://staging.photoneducare.com/verify-email`. After setting a password you can sign in at `/login`. |
+| Learner pages: `/signup`, `/courses`, `/books`, `/dashboard` | Each answers 404 (institutional release). The header and footer do not link to them. |
+| Owner: **Institutions**, **New institution**, then **Send invitation** | "Set up your institution's Photon Educare account" arrives from `Photon Educare <no-reply@photoneducare.com>`. The button and the fallback link both start with `https://staging.photoneducare.com/institution/accept`. |
+| Open the link and choose a password | "Your institution account is ready." Opening the same link again shows it is invalid or has expired. |
+| Sign in at `/login` with the institution's email | Lands on `/institution` showing **No active subscription**. |
+| Owner: tick one category with a published syllabus, **Save categories**, add a period starting today | The institution's page lists that category only and opens its syllabus. Other categories show "Category not available". |
+| Owner: **Cancel period**, then add a new one | Content disappears at once while signed in, then returns with the renewal. |
+| Owner: **Suspend**, then **Reactivate** | The institution is signed out at once and cannot sign in; reactivation restores sign-in. |
 | Gmail, **Show original** on that email | SPF, DKIM and DMARC all show PASS. The email is not in Spam. |
 | Password reset at `/forgot-password` | A reset mail arrives and the new password works. |
 | Admin console as Owner, Admins & staff | Invite a test Staff address with, e.g., "Courses & lessons" and "Browse questions (no answers)". |
@@ -317,6 +329,8 @@ Record which checks passed in the deployment notes. If mail does not arrive, che
 ## 14. Configure and test Google sign-in
 
 Google sign-in is optional. Without credentials, the API reports Google as disabled and the login and sign-up pages show no Google button. Email and password sign-in works either way.
+
+In the institutional release (`STUDYVERSE_EDITION=institution`, `AUTH_LEARNER_SIGNUP=closed`), the sign-in page shows no Google button. The API refuses to create an account from a first-time Google sign-in (`/login?google=closed`), and institution accounts can never use Google. The checks below apply to a learner-edition build.
 
 ### Rules that do not change
 
@@ -507,7 +521,7 @@ If a migration cannot be fixed forward, restore the pre-deployment backup into a
 ## 18. Rollback limitations
 
 - **Migrations go forward only.** Redeploying an older commit, or using Coolify's rollback, replaces the containers but does **not** undo applied migrations. The older code then runs against the newer schema.
-- **Today's three migrations are additive.**
+- **Today's five migrations are additive.** `20261219000000_institution_access` only adds the institution tables and the `INSTITUTION` role. Code from before it ignores them and still starts.
   - The latest one only adds 17 permission rows, so code from before Phase 3B still starts against it.
   - That older code has the Staff-screen defect, which drops permissions it has no label for when you save. Do not edit Staff permissions while running a pre-Phase 3B build.
 - **A restore is the only way to undo a schema change.** Restoring a pre-migration backup (section 16) loses every change made after that backup.
@@ -574,6 +588,13 @@ There are no separate cookie, CSRF or session variables.
 | `AUTH_MAIL_FROM` | A bare address, the mailbox `AUTH_SMTP_URL` signs in as: `no-reply@photoneducare.com`. A value with a display name is refused. |
 | `AUTH_MAIL_FROM_NAME` | Optional display name, at most 100 characters, with no line breaks or angle brackets. Default `Photon Educare`. |
 | `AUTH_TERMS_VERSION` | Recorded when learners accept the terms. Default `staging-v1`. |
+
+### Product edition
+
+| Variable | Read | Values | Notes |
+|---|---|---|---|
+| `STUDYVERSE_EDITION` | **Build time** (frontend image build argument) | `institution` (default), `learner` | `institution` is the Photon Exam release: learner pages answer 404 and are not linked. Fixed in the image: changing it needs a rebuild, not a restart. Any other value fails the build. |
+| `AUTH_LEARNER_SIGNUP` | Runtime (API start-up) | `closed` (default), `open` | `closed` refuses learner registration, verification and first-time Google accounts. Existing accounts and data are kept. Any other value stops the API from starting. Use `open` only with a `learner` build. |
 
 ### Google OAuth (optional)
 
@@ -647,13 +668,15 @@ It checks:
 
 - production builds, health, restart policies, the absence of host ports, and memory limits
 - `NODE_ENV=production`
-- the three migrations with their checksums, and the 16 + 17 permission keys with no assignments
+- every migration with its checksum, and the 16 + 17 permission keys with no assignments
+- the institutional release: `AUTH_LEARNER_SIGNUP=closed`, learner pages answer 404, institution and admin pages answer 200, and registration is refused
 - only the `studyverse` database exists, and the runtime role cannot change the schema
 - the access gate (401 without the password, for both site and API), open health endpoints, `robots.txt`, `noindex`, and disabled API docs
 - client address handling through two proxies: a forged `X-Forwarded-For` is not trusted
 - the Owner bootstrap exactly as in section 11
 - the browser identity suite through the gateway:
-  - learner email verification over `smtps`
+  - the institution journey: invitation over `smtps`, acceptance, licensed category, cancellation, renewal, suspension
+  - one staging password prompt across browsing, a refused sign-in and a password-reset request
   - Owner passkey enrollment and reuse
   - the Staff permission regression
 - backup, restore into a new database and switch

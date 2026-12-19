@@ -5,7 +5,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-ENV STUDYVERSE_AUTH_MODE=gateway NEXT_STANDALONE=1 NEXT_TELEMETRY_DISABLED=1
+# institution (Photon Exam, the default) or learner: which product the build serves.
+ARG STUDYVERSE_EDITION=institution
+ENV STUDYVERSE_AUTH_MODE=gateway STUDYVERSE_EDITION=${STUDYVERSE_EDITION} NEXT_STANDALONE=1 NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 FROM node:${NODE_VERSION}-trixie-slim AS runtime

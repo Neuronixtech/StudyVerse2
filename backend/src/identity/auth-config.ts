@@ -7,6 +7,12 @@ export interface AuthConfig {
   fromName?: string;
   termsVersion: string;
   google?: { clientId: string; secret: string };
+  /**
+   * Learner self-registration (email sign-up and first-time Google sign-in). Closed by
+   * default: the institutional release creates accounts only by invitation. The learner
+   * edition and its regression tests set AUTH_LEARNER_SIGNUP=open.
+   */
+  learnerSignup: boolean;
 }
 
 export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig | undefined {
@@ -45,6 +51,8 @@ export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig | undefined {
     throw new Error("Invalid AUTH_MAIL_FROM_NAME");
   if (!termsVersion || !/^[\w.-]{1,64}$/.test(termsVersion))
     throw new Error("Invalid AUTH_TERMS_VERSION");
+  const signup = env.AUTH_LEARNER_SIGNUP?.trim() || "closed";
+  if (signup !== "open" && signup !== "closed") throw new Error("Invalid AUTH_LEARNER_SIGNUP");
   const { AUTH_GOOGLE_CLIENT_ID: clientId, AUTH_GOOGLE_SECRET: secret } = env;
   if (!!clientId !== !!secret)
     throw new Error("Google authentication requires AUTH_GOOGLE_CLIENT_ID and AUTH_GOOGLE_SECRET");
@@ -56,5 +64,6 @@ export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig | undefined {
     fromName,
     termsVersion,
     google: clientId && secret ? { clientId, secret } : undefined,
+    learnerSignup: signup === "open",
   };
 }

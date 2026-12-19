@@ -10,9 +10,18 @@ const mode = process.env.STUDYVERSE_AUTH_MODE ?? (apiOrigin ? "proxy" : "gateway
 if (!["gateway", "proxy", "prototype"].includes(mode) || (mode === "proxy") !== Boolean(apiOrigin)) {
   throw new Error("Choose gateway or prototype without an API origin, or proxy with STUDYVERSE_API_ORIGIN");
 }
+// The institutional edition (Photon Exam) hides learner-facing features; the prototype
+// keeps the learner edition unless one is chosen explicitly.
+const edition = process.env.STUDYVERSE_EDITION ?? (mode === "prototype" ? "learner" : "institution");
+if (!["institution", "learner"].includes(edition)) {
+  throw new Error("STUDYVERSE_EDITION must be institution or learner");
+}
 const nextConfig: NextConfig = {
   ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" } : {}),
-  env: { NEXT_PUBLIC_STUDYVERSE_AUTH: mode === "prototype" ? "prototype" : "enabled" },
+  env: {
+    NEXT_PUBLIC_STUDYVERSE_AUTH: mode === "prototype" ? "prototype" : "enabled",
+    NEXT_PUBLIC_STUDYVERSE_EDITION: edition,
+  },
   async rewrites() {
     return apiOrigin ? [{ source: "/api/v1/:path*", destination: apiOrigin + "/api/v1/:path*" }] : [];
   },

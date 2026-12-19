@@ -23,6 +23,7 @@ export const GOOGLE_FAILURES = [
   "terms",
   "unavailable",
   "failed",
+  "closed",
 ] as const;
 export type GoogleFailureCode = (typeof GOOGLE_FAILURES)[number];
 
@@ -210,6 +211,9 @@ export class GoogleIdentity {
         }
         bound = principal.session.expiresAt;
       } else if (!account) {
+        // A first Google sign-in registers a learner: refused while self-registration is
+        // closed. Existing accounts already linked to Google still sign in above.
+        if (!this.sessions.settings.learnerSignup) throw refuse("closed");
         if (!txn.termsVersion || txn.termsVersion !== this.sessions.settings.termsVersion)
           throw refuse("terms");
         // Never link an existing account by matching email: the owner links Google

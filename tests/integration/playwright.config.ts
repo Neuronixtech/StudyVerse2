@@ -15,6 +15,26 @@ const database = new URL(process.env.DATABASE_URL ?? "");
 if (!["localhost", "127.0.0.1"].includes(database.hostname) || !database.pathname.endsWith("_test"))
   throw new Error("Use a disposable local PostgreSQL test database.");
 
+/** The compiled API and a production frontend build, with extra settings for an edition. */
+export function servers(extra: { api?: Record<string, string>; web?: Record<string, string> } = {}) {
+  return [
+    {
+      cwd: fileURLToPath(new URL("../../backend/", import.meta.url)),
+      command: "node dist/main.js",
+      url: api.origin + "/api/v1/health/ready",
+      env: { NODE_ENV: "development", HOST: api.hostname, PORT: api.port, LOG_LEVEL: "warn", ...extra.api },
+    },
+    {
+      cwd: fileURLToPath(new URL("../../frontend/", import.meta.url)),
+      command: "npm run build && npx next start --hostname " + web.hostname + " --port " + web.port,
+      url: web.origin,
+      timeout: 240_000,
+      ...(extra.web ? { env: extra.web } : {}),
+    },
+  ];
+}
+
+// The institutional edition (the default build): learner self-registration is closed.
 export default defineConfig({
   testDir: ".",
   testMatch: "**/*.spec.ts",
@@ -23,18 +43,5 @@ export default defineConfig({
   reporter: "list",
   timeout: 60_000,
   use: { browserName: "chromium", baseURL: web.origin },
-  webServer: [
-    {
-      cwd: fileURLToPath(new URL("../../backend/", import.meta.url)),
-      command: "node dist/main.js",
-      url: api.origin + "/api/v1/health/ready",
-      env: { NODE_ENV: "development", HOST: api.hostname, PORT: api.port, LOG_LEVEL: "warn" },
-    },
-    {
-      cwd: fileURLToPath(new URL("../../frontend/", import.meta.url)),
-      command: "npm run build && npx next start --hostname " + web.hostname + " --port " + web.port,
-      url: web.origin,
-      timeout: 240_000,
-    },
-  ],
+  webServer: servers(),
 });

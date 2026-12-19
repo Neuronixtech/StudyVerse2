@@ -8,9 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Callout } from "@/components/ui/feedback";
 import { integratedIdentity, identityApi, refreshIdentity, returnPath, useIdentity } from "@/lib/identity-client";
+import { institutionEdition } from "@/lib/edition";
 import { GoogleButton, goToGoogle, googleMessage, googleReturnTo, googleStartMessage } from "./google-sign-in";
 
-type Mode = "login" | "admin" | "register" | "forgot" | "reset" | "verify" | "invite";
+type Mode = "login" | "admin" | "register" | "forgot" | "reset" | "verify" | "invite" | "institution";
 const titles: Record<Mode, string> = {
   login: "Log in",
   admin: "Admin console",
@@ -19,7 +20,10 @@ const titles: Record<Mode, string> = {
   reset: "Set a new password",
   verify: "Verify your email",
   invite: "Accept your staff invitation",
+  institution: "Set up your institution account",
 };
+// The institutional edition signs institutions in; learner sign-up and Google sign-up are closed.
+const signInAudience = institutionEdition ? "institution" : "learner";
 export function IdentityForm({ mode }: { mode: Mode }) {
   const router = useRouter(),
     params = useSearchParams(),
@@ -57,7 +61,7 @@ export function IdentityForm({ mode }: { mode: Mode }) {
   const loginLink = "/login?next=" + encodeURIComponent(next);
   const needsEmail = ["login", "admin", "register", "forgot"].includes(mode);
   const needsStaffPassword = !existing || identity.principal?.hasPassword === false;
-  const newCredential = ["verify", "reset"].includes(mode) || (mode === "invite" && needsStaffPassword);
+  const newCredential = ["verify", "reset", "institution"].includes(mode) || (mode === "invite" && needsStaffPassword);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -74,7 +78,7 @@ export function IdentityForm({ mode }: { mode: Mode }) {
         >("auth/login", "POST", {
           email: text("email"),
           password: text("password"),
-          audience: mode === "admin" ? "admin" : "learner",
+          audience: mode === "admin" ? "admin" : signInAudience,
           recoveryCode: text("recovery") || undefined,
         });
         if ("step" in result) {
@@ -104,7 +108,9 @@ export function IdentityForm({ mode }: { mode: Mode }) {
         return;
       }
       if (!proof.current) throw new Error("Open the link from your email to continue.");
-      if (mode === "invite") {
+      if (mode === "institution") {
+        await identityApi("auth/institution-invitations/accept", "POST", { token: proof.current, newPassword: text("password") });
+      } else if (mode === "invite") {
         const accepted = await identityApi<{ setupCode: string }>("auth/staff-invitations/accept", "POST", {
           token: proof.current,
           displayName: existing ? undefined : text("name"),
@@ -128,7 +134,9 @@ export function IdentityForm({ mode }: { mode: Mode }) {
           ? "Password updated. You can now sign in."
           : mode === "invite"
             ? "Invitation accepted. Save this one-time setup code for your first admin login."
-            : "Email verified. You can now sign in.",
+            : mode === "institution"
+              ? "Your institution account is ready. You can now sign in."
+              : "Email verified. You can now sign in.",
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Please try again.");
@@ -158,6 +166,15 @@ export function IdentityForm({ mode }: { mode: Mode }) {
     <div className="mx-auto w-full max-w-md space-y-5 p-4">
       {(mode === "admin" || mode === "invite") && <Logo suffix="Admin" />}
       <h1 className="text-3xl font-extrabold tracking-tight">{titles[mode]}</h1>
+      {mode === "login" && institutionEdition && (
+        <p className="text-sm text-slate-600">
+          For institution accounts. Photon Educare staff sign in to the{" "}
+          <Link className="font-medium underline" href="/admin/login">
+            admin console
+          </Link>
+          .
+        </p>
+      )}
       {!integratedIdentity && <Callout tone="info">Email links are available when the account service is connected.</Callout>}
       {shown && <Callout tone="danger">{shown}</Callout>}
       {message ? (
@@ -225,10 +242,14 @@ export function IdentityForm({ mode }: { mode: Mode }) {
           {mode === "login" && (
             <div className="flex justify-between">
               <Link href="/forgot-password">Forgot password?</Link>
-              <Link href={"/signup?next=" + encodeURIComponent(next)}>Create an account</Link>
+              {institutionEdition ? (
+                <Link href="/contact">Need access? Contact us</Link>
+              ) : (
+                <Link href={"/signup?next=" + encodeURIComponent(next)}>Create an account</Link>
+              )}
             </div>
           )}
-          {options?.google && (mode === "login" || mode === "register") && (
+          {options?.google && !institutionEdition && (mode === "login" || mode === "register") && (
             <div className="space-y-2">
               <GoogleButton disabled={busy} onClick={() => void google()} />
               <p className="text-center text-xs text-slate-600">

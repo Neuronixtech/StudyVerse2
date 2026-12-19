@@ -27,9 +27,12 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
   },
   projects: [
+    // The gate's own tests answer (or withhold) the staging password themselves.
+    // verify-staging-compose.sh runs the two projects separately, a request window apart:
+    // all traffic shares one client address, and together they exceed the API's
+    // per-address budget (240 requests a minute).
+    { name: "staging-gate", testMatch: "**/*.staging.ts" },
     // The identity suite signs in to the staging gate up front, as a tester's browser would.
     { name: "identity", testMatch: "**/*.spec.ts", use: { httpCredentials: { username, password, origin: web.origin } } },
-    // The gate's own tests answer (or withhold) the staging password themselves.
-    { name: "staging-gate", testMatch: "**/*.staging.ts" },
   ],
 });

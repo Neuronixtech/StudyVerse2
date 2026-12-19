@@ -1,6 +1,7 @@
 import { company } from "@/lib/brand";
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
+import { institutionEdition } from "@/lib/edition";
 import { Logo } from "../brand";
 
 const COLUMNS = [
@@ -33,7 +34,22 @@ const COLUMNS = [
   },
 ];
 
+// The institutional edition links only to what an institution can use.
+const INSTITUTION_COLUMNS = [
+  COLUMNS[0],
+  {
+    title: "Institutions",
+    links: [
+      { href: "/login", label: "Institution sign-in" },
+      { href: "/forgot-password", label: "Reset your password" },
+      { href: "/contact", label: "Request access" },
+    ],
+  },
+  { title: "Photon Educare", links: [{ href: "/terms", label: "Terms of use" }, { href: "/admin/login", label: "Admin console" }] },
+];
+
 export function SiteFooter() {
+  const columns = institutionEdition ? INSTITUTION_COLUMNS : COLUMNS;
   return (
     <footer className="mt-auto bg-brand-950 text-brand-100/80">
       <div className="container-page grid grid-cols-1 gap-10 py-14 lg:grid-cols-[1.5fr_repeat(4,1fr)]">
@@ -54,7 +70,7 @@ export function SiteFooter() {
             </li>
           </ul>
         </div>
-        {COLUMNS.map((col) => (
+        {columns.map((col) => (
           <div key={col.title}>
             <h2 className="text-sm font-bold tracking-wide text-white">{col.title}</h2>
             <ul className="mt-4 space-y-2.5 text-sm">

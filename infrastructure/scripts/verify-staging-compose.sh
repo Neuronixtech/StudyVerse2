@@ -151,6 +151,20 @@ curl -ksI -u "staging:$access_password" "$origin/" | grep -qi '^x-robots-tag: no
 echo "401 without the staging password (site and API); 200 with it; health and robots.txt open;"
 echo "noindex header; API docs disabled"
 
+step "Institutional edition: learner features hidden, sign-up closed"
+[[ "$("${dc[@]}" exec -T backend printenv AUTH_LEARNER_SIGNUP)" == closed ]] || fail "AUTH_LEARNER_SIGNUP"
+for path in /courses /tests /books /books/cart /subscribe /dashboard /signup /verify-email /exam/t-demo/live /admin/courses /admin/bookstore /admin/settings; do
+  [[ "$(code -u "staging:$access_password" "$origin$path")" == 404 ]] || fail "learner page $path is served"
+done
+for path in / /login /forgot-password /institution /institution/accept /admin/login /admin/institutions; do
+  [[ "$(code -u "staging:$access_password" "$origin$path")" == 200 ]] || fail "$path is not served"
+done
+signup="$(curl -ks -u "staging:$access_password" -X POST "$origin/api/v1/auth/register" \
+  -H "Origin: $origin" -H "X-StudyVerse-Request: 1" -H "Content-Type: application/json" \
+  --data '{"email":"nobody@example.test","displayName":"Nobody"}')"
+grep -q '"code":"signup_closed"' <<<"$signup" || fail "learner registration is open: $signup"
+echo "learner pages answer 404, institution and admin pages 200; registration refused (signup_closed)"
+
 step "Client address through two proxies (TRUST_PROXY=2)"
 curl -ks -o /dev/null -u "staging:$access_password" -X POST "$origin/api/v1/auth/login" \
   -H "Origin: $origin" -H "X-StudyVerse-Request: 1" -H "Content-Type: application/json" \
@@ -172,7 +186,7 @@ printf '%s\n' "$owner_password" | "${dc[@]}" exec -T backend node dist/identity/
 "${dc[@]}" exec -T backend cat /tmp/owner-enrollment >"$work/owner-enrollment"
 "${dc[@]}" exec -T backend rm /tmp/owner-enrollment
 
-step "Browser suite through the staging gateway (smtps mail, passkeys, Staff permissions)"
+step "Browser suite through the staging gateway (smtps mail, passkeys, Staff permissions, institutions)"
 (
   cd tests/integration
   AUTH_PUBLIC_ORIGIN="$origin" TEST_MAILPIT="http://127.0.0.1:$mail_port" \
@@ -180,7 +194,18 @@ step "Browser suite through the staging gateway (smtps mail, passkeys, Staff per
     STAGING_ACCESS_USER=staging STAGING_ACCESS_PASSWORD="$access_password" \
     TEST_OWNER_EMAIL=owner@example.test TEST_OWNER_PASSWORD="$owner_password" \
     TEST_OWNER_SETUP_FILE="$work/owner-enrollment" \
-    npx playwright test --config staging.config.ts
+    npx playwright test --config staging.config.ts --project staging-gate
+  # Every request arrives from this one address, and the API allows 240 a minute per
+  # address (a fixed window). Let the gate suite's window close so the identity suite
+  # starts with the budget a single client would have, rather than raising the limit.
+  echo "waiting 61s for the per-address request window to reset"
+  sleep 61
+  AUTH_PUBLIC_ORIGIN="$origin" TEST_MAILPIT="http://127.0.0.1:$mail_port" \
+    AUTH_MAIL_FROM=identity@example.test AUTH_MAIL_FROM_NAME="Photon Educare" \
+    STAGING_ACCESS_USER=staging STAGING_ACCESS_PASSWORD="$access_password" \
+    TEST_OWNER_EMAIL=owner@example.test TEST_OWNER_PASSWORD="$owner_password" \
+    TEST_OWNER_SETUP_FILE="$work/owner-enrollment" \
+    npx playwright test --config staging.config.ts --project identity
 )
 
 step "Backup, restore into a new database, and switch"

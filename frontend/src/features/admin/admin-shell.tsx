@@ -1,12 +1,14 @@
 "use client";
 import { brandName } from "@/lib/brand";
 import { integratedIdentity, signOut, refreshIdentity } from "@/lib/identity-client";
+import { institutionEdition, isLearnerRoute } from "@/lib/edition";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   BookOpen,
+  Building2,
   ChevronDown,
   ClipboardList,
   CreditCard,
@@ -64,6 +66,10 @@ interface NavItem {
 const NAV: { group: string; items: NavItem[] }[] = [
   { group: "Overview", items: [{ href: "/admin", label: "Dashboard", icon: LayoutDashboard }] },
   {
+    group: "Institutions",
+    items: [{ href: "/admin/institutions", label: "Institutions", icon: Building2, ownerOnly: true, integratedOnly: true }],
+  },
+  {
     group: "Content",
     items: [
       { href: "/admin/courses", label: "Courses", icon: BookOpen, perm: "courses" },
@@ -99,6 +105,14 @@ const NAV: { group: string; items: NavItem[] }[] = [
     ],
   },
 ];
+
+/** The groups and items this build offers: no learner-facing screens in the institutional edition. */
+const visibleNav = NAV.map((g) => ({
+  ...g,
+  items: g.items.filter(
+    (item) => (integratedIdentity || !item.integratedOnly) && !(institutionEdition && isLearnerRoute(item.href)),
+  ),
+})).filter((g) => g.items.length > 0);
 
 export function canSee(admin: Admin, item: NavItem) {
   if (item.ownerOnly) return admin.role === "owner";
@@ -166,11 +180,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   const nav = (
     <nav aria-label="Admin" className="space-y-6 px-3 py-5">
-      {NAV.map((g) => (
+      {visibleNav.map((g) => (
         <div key={g.group}>
           <p className="px-3 text-[11px] font-bold tracking-widest text-slate-500 uppercase">{g.group}</p>
           <ul className="mt-2 space-y-0.5">
-            {g.items.filter((item) => integratedIdentity || !item.integratedOnly).map((item) => {
+            {g.items.map((item) => {
               const allowed = canSee(admin, item);
               const active = isActive(item.href);
               const Icon = item.icon;
@@ -241,10 +255,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <LogoMark className="size-8" />
             <span className="rounded-md bg-ink px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase">Admin</span>
           </Link>
-          <span className="ml-auto hidden items-center gap-1.5 rounded-full bg-amber-50 dark:bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:text-amber-200 ring-1 ring-amber-200 dark:ring-amber-500/30 md:inline-flex">
-            Prototype · mock data
-          </span>
-          <Link href="/" target="_blank" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 sm:ml-auto sm:flex md:ml-0">
+          {!institutionEdition && (
+            <span className="ml-auto hidden items-center gap-1.5 rounded-full bg-amber-50 dark:bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:text-amber-200 ring-1 ring-amber-200 dark:ring-amber-500/30 md:inline-flex">
+              Prototype · mock data
+            </span>
+          )}
+          <Link href="/" target="_blank" className={cn("hidden items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 sm:ml-auto sm:flex", !institutionEdition && "md:ml-0")}>
             View site <ExternalLink className="size-3.5" />
           </Link>
           <ThemeToggle className="ml-auto sm:ml-0" />
