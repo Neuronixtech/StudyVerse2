@@ -18,10 +18,13 @@ import { EXAMS } from "@/lib/mock/catalog";
 import { publicMetadata } from "@/lib/public-metadata";
 import { brandName, company, learningBenefits } from "@/lib/brand";
 import { cn } from "@/lib/utils";
+import { institutionEdition } from "@/lib/edition";
+import { InstitutionHome } from "@/features/home/institution-home";
 
 export const metadata = publicMetadata("/", brandName, company.overview);
 
 export default function HomePage() {
+  if (institutionEdition) return <InstitutionHome />;
   return (
     <>
       <Hero />
