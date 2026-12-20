@@ -1,0 +1,33 @@
+#!/bin/sh
+# Restores a question media archive made by studyverse-backup into the media volume, in the
+# postgres container, as root:
+#
+#   /opt/studyverse/backup/studyverse-restore-media /backups/studyverse-<label>.media.tar.gz [--merge]
+#
+# The archive's checksum is checked first. Every file keeps its name (its storage key, which
+# the database records), its content and its owner. The target must be empty (a fresh volume)
+# unless --merge is given; --merge adds missing files and never replaces an existing one.
+# Afterwards, run studyverse-verify-media against the restored database.
+set -eu
+archive="${1:?usage: studyverse-restore-media <archive.media.tar.gz> [--merge]}"
+mode="${2:-}"
+media="${MEDIA_DIR:-/media}"
+# The API runs as uid 1000 (node) and owns the volume; keep it that way after a restore.
+owner="${MEDIA_OWNER:-1000:1000}"
+[ -f "$archive" ] || { echo "No such archive: $archive" >&2; exit 1; }
+[ -d "$media" ] || { echo "The question media volume is not mounted at $media." >&2; exit 1; }
+sums="${archive%.media.tar.gz}.sha256"
+if [ -f "$sums" ]; then
+  base="$(basename "$archive")"
+  (cd "$(dirname "$archive")" && grep "  $base\$" "$(basename "$sums")" | sha256sum -c -)
+else
+  echo "Warning: no checksum file next to the archive ($sums); continuing without it." >&2
+fi
+if [ -n "$(ls -A "$media")" ] && [ "$mode" != "--merge" ]; then
+  echo "$media is not empty. Restore into a fresh volume, or pass --merge to add missing files only." >&2
+  exit 1
+fi
+tar -C "$media" --numeric-owner --same-owner --skip-old-files -xzpf "$archive"
+chown "$owner" "$media"
+chmod 700 "$media"
+echo "Restored $(find "$media" -type f ! -name '.upload-*' | wc -l) files into $media."

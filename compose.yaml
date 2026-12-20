@@ -14,6 +14,9 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./database/init:/docker-entrypoint-initdb.d:ro
+      # Backup and restore of the database with its question images (database/backup).
+      - ./database/backup:/opt/studyverse/backup:ro
+      - question-media:/media
     networks: [database]
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "studyverse"]
@@ -58,6 +61,10 @@ services:
       AUTH_GOOGLE_SECRET: ${AUTH_GOOGLE_SECRET:-}
       # closed in the institutional release; open only for a learner-edition build.
       AUTH_LEARNER_SIGNUP: ${AUTH_LEARNER_SIGNUP:-closed}
+      # Question bank images: private, served only through authorized API routes.
+      MEDIA_STORAGE_DIR: /var/lib/studyverse/media
+    volumes:
+      - question-media:/var/lib/studyverse/media
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -136,3 +143,4 @@ networks:
 
 volumes:
   postgres-data:
+  question-media:

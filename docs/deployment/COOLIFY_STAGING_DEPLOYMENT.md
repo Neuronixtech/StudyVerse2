@@ -193,12 +193,13 @@ Coolify scopes variables to both build and runtime by default. Only `STUDYVERSE_
 
 ## 8. Check persistent storage
 
-The Compose file declares two named volumes. Coolify creates them with its resource prefix and shows them under **Persistent Storage**:
+The Compose file declares three named volumes. Coolify creates them with its resource prefix and shows them under **Persistent Storage**:
 
 | Volume | Mounted at | Holds |
 |---|---|---|
 | `postgres-data` | `postgres:/var/lib/postgresql` | All staging data |
 | `postgres-backups` | `postgres:/backups` | `pg_dump` files from section 15 |
+| `question-media` | `backend:/var/lib/studyverse/media`, `postgres:/media` | Question bank images (Phase 5). The database keeps only their metadata; the backup set in section 15 covers both. |
 
 They survive redeploys, restarts and image rebuilds. They are lost only if the volumes are deleted, for example by deleting the resource with **Delete volumes** checked. Never do that to staging.
 
@@ -210,12 +211,13 @@ Select **Deploy** and follow the deployment log. Expect:
 
 1. Four images build: `postgres`, `migrate`/`backend` (one Dockerfile), `frontend` and `caddy`. The frontend build takes the longest.
 2. `postgres` becomes healthy. On this first start its log shows `studyverse roles and databases created`.
-3. `migrate` applies the pending migrations and exits with code 0. On a new database that is all five:
+3. `migrate` applies the pending migrations and exits with code 0. On a new database that is all six:
    - `20261125070533_init`
    - `20261130000000_auth_identity`
    - `20261214000000_photon_exam_permissions`
    - `20261215120000_academic_taxonomy`
    - `20261219000000_institution_access`
+   - `20261220000000_question_bank`
 4. `backend` and `frontend` become healthy, then `caddy`.
 5. The resource status shows running. `migrate` shows as exited, which is expected.
 
@@ -242,7 +244,7 @@ psql -U postgres -d studyverse -c "SELECT migration_name, checksum, finished_at 
 psql -U postgres -d studyverse -Atc "SELECT count(*) FILTER (WHERE description IS NULL) AS legacy, count(*) FILTER (WHERE description IS NOT NULL) AS photon FROM permissions;"
 ```
 
-Expect five applied rows whose checksums match the list in [`.github/workflows/backend-tests.yml`](../../.github/workflows/backend-tests.yml):
+Expect six applied rows whose checksums match the list in [`.github/workflows/backend-tests.yml`](../../.github/workflows/backend-tests.yml):
 
 | Migration | sha256 |
 |---|---|
@@ -251,6 +253,7 @@ Expect five applied rows whose checksums match the list in [`.github/workflows/b
 | `20261214000000_photon_exam_permissions` | `d7472c1381c4cd06c107b284ce61efa574c579a6fe4cf53663c60d298e1a2034` |
 | `20261215120000_academic_taxonomy` | `c045eb7a7916b7c19f72250ed219421dfb96aad2e03879b8fe5a3f68ce37e3f2` |
 | `20261219000000_institution_access` | `ba29a81f1389866330805a67974d06795cb8e0693046c71fa95264e01d439ab7` |
+| `20261220000000_question_bank` | `d341f8b4e80c9c4fcb017bdfcf87b42f0f69f33e6b06ac676a5c0a3f07b0ed7b` |
 
 The permissions query should return `16|17`.
 
@@ -416,7 +419,23 @@ The backend logs each failure at `warn` level with the code only, under the `Goo
 
 ## 15. Configure backups
 
-Backups are `pg_dump` custom-format files written to the `postgres-backups` volume, plus a copy kept off the server. A copy only on the same server does not survive a server loss.
+A backup is a **set** of three files, all written to the `postgres-backups` volume by one command, plus a copy kept off the server:
+
+| File | Holds |
+|---|---|
+| `studyverse-<label>.dump` | The database (`pg_dump` custom format) |
+| `studyverse-<label>.media.tar.gz` | Every question image, under its original storage path (`<category id>/<asset id>.<ext>`) |
+| `studyverse-<label>.sha256` | Checksums of both files |
+
+The database alone is not enough: question images live in the `question-media` volume, and the database stores only their metadata. Always keep, copy and restore a whole set.
+
+The commands are baked into the `postgres` image (see [`database/backup/`](../../database/backup)). The `postgres` container mounts the media volume at `/media` for them. Nothing refers to a Docker volume by name, so they work with whatever prefix Coolify gives the volumes.
+
+**Consistency during uploads.** No upload pause is needed:
+- The command dumps the database first and only then archives the media.
+- An image's file is written before its database row is committed, and an image file is never changed or deleted afterwards. Every image the dump references is therefore already on disk when the archive is made.
+- Uploads still in progress (temporary `.upload-*` files) are skipped. A file that appears during archiving belongs to no row in that dump and is harmless.
+- Do not archive the media separately, or before the dump, and do not mix files from different sets.
 
 **Scheduled backup.** In the application, open **Scheduled Tasks → Add**:
 
@@ -428,60 +447,87 @@ Backups are `pg_dump` custom-format files written to the `postgres-backups` volu
 | Command | see below |
 
 ```sh
-sh -c 'pg_dump -U postgres -d studyverse --format=custom --file=/backups/studyverse-$(date -u +%Y%m%dT%H%M%SZ).dump && find /backups -name "studyverse-*.dump" -mtime +14 -delete'
+sh -c '/opt/studyverse/backup/studyverse-backup studyverse && find /backups -name "studyverse-*" -mtime +14 -delete'
 ```
 
-- The command keeps 14 days of dump files. It deletes only old dump files, never a database.
-- If you switch databases with `STUDYVERSE_DATABASE` (section 16), change `-d studyverse` to match.
+- The command keeps 14 days of backup sets. It deletes only old backup files, never a database or an image in use.
+- If you switch databases with `STUDYVERSE_DATABASE` (section 16), change `studyverse` to match.
 
 Run the task once by hand and check the result:
 
 ```sh
-ls -l /backups && pg_restore --list /backups/<newest>.dump | head
+ls -l /backups
+cd /backups && sha256sum -c "$(ls -t studyverse-*.sha256 | head -1)"
+pg_restore --list "$(ls -t /backups/studyverse-*.dump | head -1)" | head
+/opt/studyverse/backup/studyverse-verify-media studyverse    # every recorded image present and intact
 ```
 
 **Manual backup before a deployment.** In the `postgres` Terminal:
 
 ```sh
-pg_dump -U postgres -d studyverse --format=custom --file=/backups/studyverse-predeploy-$(date -u +%Y%m%dT%H%M%SZ).dump
+/opt/studyverse/backup/studyverse-backup studyverse predeploy-$(date -u +%Y%m%dT%H%M%SZ)
 ```
 
-**Off-server copy.** At least weekly, and before any risky change, copy from your computer:
+**Off-server copy.** At least weekly, and before any risky change, copy whole sets from your computer:
 
 ```bash
 ssh SERVER 'docker volume ls --format "{{.Name}}" | grep postgres-backups'   # find the volume name
-scp 'SERVER:/var/lib/docker/volumes/<volume-name>/_data/studyverse-*.dump' ./studyverse-staging-backups/
+scp 'SERVER:/var/lib/docker/volumes/<volume-name>/_data/studyverse-<label>.*' ./studyverse-staging-backups/
+(cd ./studyverse-staging-backups && shasum -a 256 -c studyverse-<label>.sha256)   # both files arrived intact
 ```
 
-Use a user that can read Docker volumes, or copy through `sudo`. Keep the copies encrypted at rest. They contain staging accounts and audit data.
+Use a user that can read Docker volumes, or copy through `sudo`.
+
+**Protect the copies.** A set contains staging accounts, password hashes, audit data and question content, including answer keys and solution images.
+- Keep the copies on encrypted storage. To encrypt a set before moving it elsewhere, use `gpg --symmetric --cipher-algo AES256 <file>` and keep the passphrase in your password manager, never next to the files.
+- Database role passwords are not in a set; they belong to the server and to Coolify's environment variables (section 20).
+- The backup files are created readable by `root` only (`umask 077`).
 
 ## 16. Restore a backup
 
-A restore never overwrites the current database. You restore into a **new** database, check it, then point the stack at it. The previous database stays untouched until you decide to drop it yourself.
+A restore never overwrites the current database or images. You restore the database into a **new** database, check it, then point the stack at it. The previous database stays untouched until you decide to drop it yourself.
 
-1. Choose the dump: `ls -l /backups` in the `postgres` Terminal. Upload an off-server copy into the volume if needed.
+1. Choose a set: `ls -l /backups` in the `postgres` Terminal. To use an off-server copy, upload all three files of the set into the volume first. Check the set with `cd /backups && sha256sum -c studyverse-<label>.sha256`.
 2. In the `postgres` Terminal, create and fill the new database:
 
    ```sh
    NEW=studyverse_restored_$(date -u +%Y%m%d)
    psql -U postgres -c "CREATE DATABASE $NEW OWNER studyverse_migrator"
    psql -U postgres -c "REVOKE ALL ON DATABASE $NEW FROM PUBLIC; GRANT CONNECT ON DATABASE $NEW TO studyverse_app"
-   pg_restore -U postgres -d $NEW --exit-on-error /backups/<chosen>.dump
+   pg_restore -U postgres -d $NEW --exit-on-error /backups/studyverse-<label>.dump
    psql -U postgres -d $NEW -c "SELECT count(*) AS users FROM users; SELECT migration_name FROM _prisma_migrations ORDER BY 1;"
    echo $NEW
    ```
 
    The dump carries table ownership, grants and the default privileges for `studyverse_app`. Only the database-level `CONNECT` grant is added by hand.
-3. In Coolify, set `STUDYVERSE_DATABASE` to the new name and **Deploy**. `migrate` brings the restored database up to the deployed migrations (it reports no pending migrations if the dump was current), and the API reconnects.
-4. Verify as in section 10, and sign in as the Owner.
-5. Update the backup task's `-d` argument to the new database name.
-6. Keep the old database until you are sure. Dropping it is a separate, manual decision:
+3. Restore the images:
+   - **Fresh environment** (a new server or resource, so an empty `question-media` volume):
+
+     ```sh
+     /opt/studyverse/backup/studyverse-restore-media /backups/studyverse-<label>.media.tar.gz
+     ```
+
+     It checks the archive's checksum, keeps every file's name, content and owner, and refuses a volume that is not empty.
+   - **Same server:** the volume still holds every image, because images are never deleted. Skip this step, or add anything missing with `--merge`, which never replaces an existing file.
+4. Check that every image the restored database records is present and intact:
+
+   ```sh
+   /opt/studyverse/backup/studyverse-verify-media $NEW
+   ```
+
+   It lists each `MISSING` or `CORRUPTED` image (asset id and storage path) and fails if there is any. Restore the media from an intact set before going on.
+5. In Coolify, set `STUDYVERSE_DATABASE` to the new name and **Deploy**. `migrate` brings the restored database up to the deployed migrations (it reports no pending migrations if the dump was current), and the API reconnects.
+6. Verify as in section 10, sign in as the Owner and open a question with images.
+7. Update the backup task's database argument to the new database name.
+8. Keep the old database until you are sure. Dropping it is a separate, manual decision:
 
    ```sh
    psql -U postgres -c 'DROP DATABASE "<old name>"'
    ```
 
-Data written after the dump was taken is not in the restored database.
+Data and images added after the set was taken are not in the restore.
+
+[`infrastructure/scripts/verify-backup-restore.sh`](../../infrastructure/scripts/verify-backup-restore.sh) rehearses this procedure on disposable local stacks. It publishes questions with images in stems, options, passages and solutions, then backs up, copies the set off the stack and restores it into a completely fresh stack. It then checks every image, rendering and access, and that missing and corrupted images are reported.
 
 ## 17. Recover from a failed migration
 
@@ -521,7 +567,8 @@ If a migration cannot be fixed forward, restore the pre-deployment backup into a
 ## 18. Rollback limitations
 
 - **Migrations go forward only.** Redeploying an older commit, or using Coolify's rollback, replaces the containers but does **not** undo applied migrations. The older code then runs against the newer schema.
-- **Today's five migrations are additive.** `20261219000000_institution_access` only adds the institution tables and the `INSTITUTION` role. Code from before it ignores them and still starts.
+- **Today's six migrations are additive.** `20261220000000_question_bank` adds the question bank tables, rules and a search projection. Its only change to an existing table is to `question_bank_items`: new nullable columns, a `cohort` column defaulting to `LEGACY`, and dropping `NOT NULL` from the unused legacy `type` and `prompt` columns. Existing rows stay valid, and code from before it ignores the new tables.
+  - `20261219000000_institution_access` only adds the institution tables and the `INSTITUTION` role. Code from before it ignores them and still starts.
   - The latest one only adds 17 permission rows, so code from before Phase 3B still starts against it.
   - That older code has the Staff-screen defect, which drops permissions it has no label for when you save. Do not edit Staff permissions while running a pre-Phase 3B build.
 - **A restore is the only way to undo a schema change.** Restoring a pre-migration backup (section 16) loses every change made after that backup.
