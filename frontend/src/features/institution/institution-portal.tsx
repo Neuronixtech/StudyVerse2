@@ -22,7 +22,7 @@ import {
 type Load<T> = { status: "loading" } | { status: "ready"; value: T } | { status: "error"; error: IdentityError | Error };
 
 /** Signed-in institutions only; anyone else is sent to sign in or told this page is not for them. */
-function useInstitutionGate(next: string) {
+export function useInstitutionGate(next: string) {
   const identity = useIdentity();
   const router = useRouter();
   const principal = identity.principal;
@@ -33,7 +33,7 @@ function useInstitutionGate(next: string) {
   return { status: identity.status, isInstitution };
 }
 
-function Gate({ status, isInstitution, children }: { status: string; isInstitution: boolean; children: React.ReactNode }) {
+export function InstitutionGate({ status, isInstitution, children }: { status: string; isInstitution: boolean; children: React.ReactNode }) {
   if (!integratedIdentity)
     return (
       <Callout tone="info" title="Available with server sign-in">
@@ -114,7 +114,7 @@ export function InstitutionPortal() {
 
   return (
     <section className="container-page max-w-5xl space-y-6 py-10 sm:py-14">
-      <Gate status={gate.status} isInstitution={gate.isInstitution}>
+      <InstitutionGate status={gate.status} isInstitution={gate.isInstitution}>
         {overview.status === "loading" ? (
           <Skeleton className="h-64 w-full" />
         ) : overview.status === "error" ? (
@@ -124,7 +124,7 @@ export function InstitutionPortal() {
         ) : (
           <OverviewView overview={overview.value} categories={categories} />
         )}
-      </Gate>
+      </InstitutionGate>
     </section>
   );
 }
@@ -190,7 +190,15 @@ function OverviewView({ overview, categories }: { overview: InstitutionOverview;
 
       {active && (
         <Card>
-          <CardHeader title="Your exam categories" description="Published syllabi for each category in your subscription." />
+          <CardHeader
+            title="Your exam categories"
+            description="Published syllabi for each category in your subscription."
+            action={
+              <ButtonLink href="/institution/question-bank" size="sm" variant="secondary">
+                Browse questions
+              </ButtonLink>
+            }
+          />
           {categories.status === "loading" ? (
             <div className="p-5">
               <Skeleton className="h-16 w-full" />
@@ -243,7 +251,7 @@ export function InstitutionCategory({ categoryId }: { categoryId: string }) {
       <Link href="/institution" className="text-sm font-semibold text-brand-700 dark:text-brand-300">
         ← Back to your institution
       </Link>
-      <Gate status={gate.status} isInstitution={gate.isInstitution}>
+      <InstitutionGate status={gate.status} isInstitution={gate.isInstitution}>
         {detail.status === "loading" ? (
           <Skeleton className="h-64 w-full" />
         ) : detail.status === "error" ? (
@@ -279,7 +287,7 @@ export function InstitutionCategory({ categoryId }: { categoryId: string }) {
             )}
           </>
         )}
-      </Gate>
+      </InstitutionGate>
     </section>
   );
 }

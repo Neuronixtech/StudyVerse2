@@ -66,7 +66,11 @@ function InstitutionHeader() {
   const signedIn = !!principal && !principal.administrative && principal.roles.includes("INSTITUTION");
   // Any other signed-in site account (a learner session from before this edition) can still sign out.
   const otherAccount = !!principal && !principal.administrative && !signedIn;
-  const nav = signedIn ? [...INSTITUTION_NAV, { href: "/institution", label: "My institution" }] : INSTITUTION_NAV;
+  const nav = signedIn
+    ? [...INSTITUTION_NAV, { href: "/institution", label: "My institution" }, { href: "/institution/question-bank", label: "Question bank" }]
+    : INSTITUTION_NAV;
+  // The most specific matching entry is the current one ("Question bank" inside "My institution").
+  const currentHref: string | undefined = nav.filter((item) => isActive(pathname, item.href)).sort((x, y) => y.href.length - x.href.length)[0]?.href;
 
   function logout() {
     void signOut()
@@ -76,7 +80,7 @@ function InstitutionHeader() {
   const linkClass = (href: string, mobile = false) =>
     cn(
       mobile ? "rounded-lg px-3 py-3 text-base font-semibold" : "rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
-      isActive(pathname, href)
+      href === currentHref
         ? mobile
           ? "bg-brand-50 dark:bg-brand-400/10 text-brand-700 dark:text-brand-300"
           : "text-brand-700 dark:text-brand-300"
@@ -91,7 +95,7 @@ function InstitutionHeader() {
         <Logo />
         <nav aria-label="Main" className="ml-6 hidden items-center gap-1 lg:flex">
           {nav.map((item) => (
-            <Link key={item.href} href={item.href} aria-current={isActive(pathname, item.href) ? "page" : undefined} className={linkClass(item.href)}>
+            <Link key={item.href} href={item.href} aria-current={item.href === currentHref ? "page" : undefined} className={linkClass(item.href)}>
               {item.label}
             </Link>
           ))}
@@ -141,7 +145,7 @@ function InstitutionHeader() {
               key={item.href}
               href={item.href}
               onClick={() => setMobileOpen(false)}
-              aria-current={isActive(pathname, item.href) ? "page" : undefined}
+              aria-current={item.href === currentHref ? "page" : undefined}
               className={linkClass(item.href, true)}
             >
               {item.label}

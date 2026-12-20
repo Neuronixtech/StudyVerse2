@@ -30,8 +30,8 @@ describe("route table", () => {
   const routes = routeTable();
   const urls = routes.map((r) => r.url);
 
-  it("serves the expected 68 routes", () => {
-    expect(routes).toHaveLength(68);
+  it("serves the expected 69 routes", () => {
+    expect(routes).toHaveLength(69);
     expect(urls).toEqual(expect.arrayContaining(["/about", "/contact", "/terms"]));
   });
 
