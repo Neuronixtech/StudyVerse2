@@ -29,12 +29,22 @@ let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 const subscribers = new Set<() => void>();
 let channel: BroadcastChannel | undefined;
 
+export type FieldError = { field: string; messages: string[] };
+const fieldErrors = (value: unknown): FieldError[] | undefined =>
+  Array.isArray(value)
+    ? value.filter(
+        (e): e is FieldError =>
+          !!e && typeof e === "object" && typeof e.field === "string" && Array.isArray(e.messages) && e.messages.every((m: unknown) => typeof m === "string"),
+      )
+    : undefined;
 export class IdentityError extends Error {
   constructor(
     readonly status: number,
     message: string,
     /** Stable problem code from the API, such as permission_revision_conflict. */
     readonly code?: string,
+    /** Field errors, for a request the API could not accept as sent. */
+    readonly errors?: FieldError[],
   ) {
     super(message);
   }
@@ -55,6 +65,7 @@ export async function identityApi<T>(path: string, method = "GET", body?: object
       res.status,
       details.detail ?? "Unable to reach the sign-in service. Try again.",
       typeof details.code === "string" ? details.code : undefined,
+      fieldErrors(details.errors),
     );
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);

@@ -1,0 +1,49 @@
+#!/bin/sh
+# Backs up the StudyVerse database and the question media volume as one set, in the postgres
+# container (Coolify scheduled task or `docker compose exec postgres`), as root:
+#
+#   /opt/studyverse/backup/studyverse-backup [database] [label]
+#
+# Writes, under BACKUP_DIR (default /backups):
+#   studyverse-<label>.dump            pg_dump custom format
+#   studyverse-<label>.media.tar.gz    every question image, under its storage key
+#   studyverse-<label>.sha256          checksums of both files
+#
+# Consistency: the database is dumped first, then the media archived. An image file is
+# written (atomic rename) before its database row commits and is never changed or deleted
+# afterwards, so every image the dump references is already on disk when the archive is made.
+# Uploads that are still in progress are skipped (temporary `.upload-*` files); a file that
+# appears or disappears during archiving belongs to no row in this dump. No upload pause is
+# needed.
+set -eu
+umask 077
+db="${1:-${STUDYVERSE_DATABASE:-studyverse}}"
+label="${2:-$(date -u +%Y%m%dT%H%M%SZ)}"
+dir="${BACKUP_DIR:-/backups}"
+media="${MEDIA_DIR:-/media}"
+case "$label" in *[!A-Za-z0-9._-]*|'') echo "label: letters, digits, '.', '_' and '-' only" >&2; exit 2 ;; esac
+[ -d "$media" ] || { echo "The question media volume is not mounted at $media." >&2; exit 1; }
+name="studyverse-$label"
+mkdir -p "$dir"
+[ ! -e "$dir/$name.dump" ] || { echo "$dir/$name.dump already exists." >&2; exit 1; }
+work="$dir/.$name.partial"
+rm -rf "$work"
+mkdir "$work"
+trap 'rm -rf "$work"' EXIT
+
+pg_dump -U postgres -d "$db" --format=custom --file="$work/$name.dump"
+status=0
+tar -C "$media" --numeric-owner --exclude='.upload-*' --exclude='*/.upload-*' \
+  -czf "$work/$name.media.tar.gz" . || status=$?
+# GNU tar exits 1 when a file changed while it was read: only uploads in progress, none of
+# which the dump references. Anything else is a failure.
+if [ "$status" -eq 1 ]; then
+  echo "Note: files changed during archiving (uploads in progress); the dump references none of them." >&2
+elif [ "$status" -ne 0 ]; then
+  exit "$status"
+fi
+(cd "$work" && sha256sum "$name.dump" "$name.media.tar.gz" >"$name.sha256")
+mv "$work/$name.dump" "$work/$name.media.tar.gz" "$work/$name.sha256" "$dir/"
+echo "$dir/$name.dump"
+echo "$dir/$name.media.tar.gz"
+echo "$dir/$name.sha256"

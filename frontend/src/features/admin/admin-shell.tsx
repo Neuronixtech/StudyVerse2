@@ -19,6 +19,7 @@ import {
   LogOut,
   Menu as MenuIcon,
   Network,
+  FileQuestion,
   Settings,
   ShieldCheck,
   UserCog,
@@ -75,6 +76,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/admin/courses", label: "Courses", icon: BookOpen, perm: "courses" },
       { href: "/admin/tests", label: "Tests", icon: ClipboardList, perm: "tests" },
       { href: "/admin/taxonomy", label: "Academic taxonomy", icon: Network, grant: "taxonomy.manage", integratedOnly: true },
+      { href: "/admin/question-bank", label: "Question bank", icon: FileQuestion, grant: "question.read", integratedOnly: true },
     ],
   },
   {

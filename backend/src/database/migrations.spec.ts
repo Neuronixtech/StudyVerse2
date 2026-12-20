@@ -56,6 +56,31 @@ describe("committed migrations", () => {
     );
   });
 
+  it("runs the question bank migration in one transaction, relaxing only the legacy prompt columns", () => {
+    const sql = read("migrations/20261220000000_question_bank/migration.sql");
+    const statements = sql
+      .split("\n")
+      .filter((line) => line.trim() !== "" && !line.startsWith("--"));
+    expect(statements[0]).toBe("BEGIN;");
+    expect(statements.at(-1)).toBe("COMMIT;");
+    expect(sql.match(/^(BEGIN|COMMIT);$/gm)).toEqual(["BEGIN;", "COMMIT;"]);
+    // Additive: no data is written, nothing is renamed, and the only DROP relaxes the
+    // two legacy NOT NULL columns that Photon questions keep in their revisions.
+    expect(sql).not.toMatch(
+      /\b(RENAME|TRUNCATE\s+(TABLE\s+)?")|\b(DELETE FROM|UPDATE "|INSERT INTO)\b/i,
+    );
+    expect(sql.match(/^.*\bDROP\b.*$/gm)).toEqual([
+      'ALTER COLUMN "type" DROP NOT NULL,',
+      'ALTER COLUMN "prompt" DROP NOT NULL;',
+    ]);
+    // Existing tables: only question_bank_items is altered, and only by adding to it.
+    const altered = [...sql.matchAll(/^ALTER TABLE "([a-z_]+)"/gm)].map((m) => m[1]);
+    const created = new Set([...sql.matchAll(/^CREATE TABLE "([a-z_]+)"/gm)].map((m) => m[1]));
+    expect(
+      altered.filter((table) => !created.has(table)).every((t) => t === "question_bank_items"),
+    ).toBe(true);
+  });
+
   it("contains prisma/extra-constraints.sql verbatim as its second part", () => {
     const sql = read(`migrations/${INIT}/migration.sql`);
     const marker = "-- Part 2: prisma/extra-constraints.sql (verbatim)\n";

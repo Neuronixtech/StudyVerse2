@@ -49,6 +49,10 @@ WORKDIR /app
 COPY --from=runtime-deps /app/package.json ./package.json
 COPY --from=runtime-deps /app/node_modules ./node_modules
 COPY --from=build /repo/backend/dist ./dist
+# Question images (MEDIA_STORAGE_DIR). The only writable path besides /tmp: Compose
+# mounts a named volume here, which inherits this ownership when first created.
+RUN mkdir -p /var/lib/studyverse/media && chown node:node /var/lib/studyverse/media \
+  && chmod 700 /var/lib/studyverse/media
 USER node
 EXPOSE 3001
 # Liveness only; readiness (/api/v1/health/ready) is for orchestrators that route traffic.

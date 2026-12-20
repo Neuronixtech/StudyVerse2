@@ -30,8 +30,8 @@ describe("route table", () => {
   const routes = routeTable();
   const urls = routes.map((r) => r.url);
 
-  it("serves the expected 65 routes", () => {
-    expect(routes).toHaveLength(65);
+  it("serves the expected 69 routes", () => {
+    expect(routes).toHaveLength(69);
     expect(urls).toEqual(expect.arrayContaining(["/about", "/contact", "/terms"]));
   });
 
@@ -65,9 +65,10 @@ describe("route table", () => {
   });
 
   it("only uses 'new' beside an id segment whose generated ids can never equal 'new'", () => {
-    // ids come from uid("c" | "t" | "b") → "c-xxxx", so /admin/*/new can't collide with an id
+    // ids come from uid("c" | "t" | "b") → "c-xxxx", so /admin/*/new can't collide with an id;
+    // question ids are UUIDs.
     const withNew = [...new Set(urls.filter((u) => u.endsWith("/new")).map((u) => u.slice(0, -4)))].sort();
-    expect(withNew).toEqual(["/admin/bookstore/books", "/admin/courses", "/admin/tests"]);
+    expect(withNew).toEqual(["/admin/bookstore/books", "/admin/courses", "/admin/question-bank", "/admin/tests"]);
   });
 
   it("hides only learner-facing route trees in the institutional edition", () => {

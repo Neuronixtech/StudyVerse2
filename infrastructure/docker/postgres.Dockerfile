@@ -6,3 +6,6 @@
 # once, only when it initializes an empty data volume.
 FROM postgres:18.7-trixie
 COPY --chmod=0755 init/01-roles-and-databases.sh /docker-entrypoint-initdb.d/01-roles-and-databases.sh
+# Backup, media restore and media verification (docs/deployment/COOLIFY_STAGING_DEPLOYMENT.md
+# sections 15 and 16). The question media volume is mounted at /media for them.
+COPY --chmod=0755 backup/ /opt/studyverse/backup/

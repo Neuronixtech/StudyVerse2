@@ -5315,6 +5315,1722 @@
           "institution"
         ]
       }
+    },
+    "/api/v1/admin/question-bank/questions": {
+      "get": {
+        "operationId": "QuestionAdminController_listQuestions_v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "required": false,
+            "in": "query",
+            "description": "Syllabus edition.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "offeringId",
+            "required": false,
+            "in": "query",
+            "description": "Subject (offering).",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "chapterId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "topicId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "difficulty",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "EASY",
+                  "MEDIUM",
+                  "HARD"
+                ]
+              }
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "SINGLE",
+                  "MULTIPLE",
+                  "NUMERICAL",
+                  "BLANK",
+                  "MATCH",
+                  "DESCRIPTIVE"
+                ]
+              }
+            }
+          },
+          {
+            "name": "structure",
+            "required": false,
+            "in": "query",
+            "description": "All must apply.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "ASSERTION_REASON",
+                  "STATEMENT",
+                  "DIAGRAM",
+                  "PASSAGE",
+                  "CASE_STUDY",
+                  "GRAPH"
+                ]
+              }
+            }
+          },
+          {
+            "name": "pyq",
+            "required": false,
+            "in": "query",
+            "description": "true: only previous-year questions; false: none.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "pyqExam",
+            "required": false,
+            "in": "query",
+            "description": "PYQ examination name.",
+            "schema": {
+              "maxLength": 160,
+              "type": "string"
+            }
+          },
+          {
+            "name": "pyqYear",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1950,
+              "maximum": 2100,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Words in the question.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "newest",
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Workflow state of the newest revision. PUBLISHED: no change pending. ALL excludes archived questions.",
+            "schema": {
+              "default": "ALL",
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "IN_REVIEW",
+                "APPROVED",
+                "PUBLISHED",
+                "ARCHIVED",
+                "ALL"
+              ]
+            }
+          },
+          {
+            "name": "order",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "updated",
+              "type": "string",
+              "enum": [
+                "updated",
+                "created"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminQuestionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      },
+      "post": {
+        "operationId": "QuestionAdminController_createQuestion_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQuestionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_content, with field errors"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/questions/{itemId}": {
+      "get": {
+        "operationId": "QuestionAdminController_question_v1",
+        "parameters": [
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/questions/{itemId}/revisions": {
+      "post": {
+        "operationId": "QuestionAdminController_startRevision_v1",
+        "parameters": [
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedEditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "A draft copied from the published version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "An open revision already exists, or the edit is stale."
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/questions/{itemId}/archive": {
+      "post": {
+        "operationId": "QuestionAdminController_archiveQuestion_v1",
+        "parameters": [
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionalReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "owner_only: archiving and restoring are Owner-only.\n\nForbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/questions/{itemId}/restore": {
+      "post": {
+        "operationId": "QuestionAdminController_restoreQuestion_v1",
+        "parameters": [
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedEditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "owner_only: archiving and restoring are Owner-only.\n\nForbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/revisions/{revisionId}": {
+      "get": {
+        "operationId": "QuestionAdminController_revision_v1",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionRevisionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      },
+      "put": {
+        "operationId": "QuestionAdminController_saveDraft_v1",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Not a draft, or the edit is stale."
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/revisions/{revisionId}/secret": {
+      "get": {
+        "operationId": "QuestionAdminController_revisionSecret_v1",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audited as question.answers.read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionSecretView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/revisions/{revisionId}/submit": {
+      "post": {
+        "operationId": "QuestionAdminController_submitRevision_v1",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedEditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "incomplete, with field errors"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/revisions/{revisionId}/approve": {
+      "post": {
+        "operationId": "QuestionAdminController_approveRevision_v1",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "self_review: Staff cannot approve their own work."
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/revisions/{revisionId}/reject": {
+      "post": {
+        "operationId": "QuestionAdminController_rejectRevision_v1",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/revisions/{revisionId}/publish": {
+      "post": {
+        "operationId": "QuestionAdminController_publishRevision_v1",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedEditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/revisions/{revisionId}/discard": {
+      "post": {
+        "operationId": "QuestionAdminController_discardRevision_v1",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedEditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/revisions/{revisionId}/duplicate": {
+      "post": {
+        "operationId": "QuestionAdminController_duplicateRevision_v1",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "A new question, starting as a draft.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/passages": {
+      "get": {
+        "operationId": "QuestionAdminController_listPassages_v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassagePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      },
+      "post": {
+        "operationId": "QuestionAdminController_createPassage_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePassageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassageDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/passages/{passageId}": {
+      "get": {
+        "operationId": "QuestionAdminController_passage_v1",
+        "parameters": [
+          {
+            "name": "passageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassageDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/media": {
+      "post": {
+        "operationId": "QuestionAdminController_uploadImage_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadImageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaAssetView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a supported, well-formed image."
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Image storage is not configured."
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/admin/question-bank/media/{assetId}": {
+      "get": {
+        "operationId": "QuestionAdminController_adminImage_v1",
+        "parameters": [
+          {
+            "name": "assetId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image bytes."
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "question-bank"
+        ]
+      }
+    },
+    "/api/v1/institution/question-bank/questions": {
+      "get": {
+        "operationId": "InstitutionQuestionBankController_bankQuestions_v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "required": false,
+            "in": "query",
+            "description": "Syllabus edition.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "offeringId",
+            "required": false,
+            "in": "query",
+            "description": "Subject (offering).",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "chapterId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "topicId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "difficulty",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "EASY",
+                  "MEDIUM",
+                  "HARD"
+                ]
+              }
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "SINGLE",
+                  "MULTIPLE",
+                  "NUMERICAL",
+                  "BLANK",
+                  "MATCH",
+                  "DESCRIPTIVE"
+                ]
+              }
+            }
+          },
+          {
+            "name": "structure",
+            "required": false,
+            "in": "query",
+            "description": "All must apply.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "ASSERTION_REASON",
+                  "STATEMENT",
+                  "DIAGRAM",
+                  "PASSAGE",
+                  "CASE_STUDY",
+                  "GRAPH"
+                ]
+              }
+            }
+          },
+          {
+            "name": "pyq",
+            "required": false,
+            "in": "query",
+            "description": "true: only previous-year questions; false: none.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "pyqExam",
+            "required": false,
+            "in": "query",
+            "description": "PYQ examination name.",
+            "schema": {
+              "maxLength": 160,
+              "type": "string"
+            }
+          },
+          {
+            "name": "pyqYear",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1950,
+              "maximum": 2100,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Words in the question.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "newest",
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankQuestionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "subscription_inactive or institution_only"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/question-bank/questions/{itemId}": {
+      "get": {
+        "operationId": "InstitutionQuestionBankController_bankQuestion_v1",
+        "parameters": [
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankQuestion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not a published question in a licensed category."
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/question-bank/categories/{categoryId}/editions": {
+      "get": {
+        "operationId": "InstitutionQuestionBankController_bankEditions_v1",
+        "parameters": [
+          {
+            "name": "categoryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankEditionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/question-bank/editions/{versionId}/outline": {
+      "get": {
+        "operationId": "InstitutionQuestionBankController_bankOutline_v1",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankOutline"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/question-bank/facets": {
+      "get": {
+        "operationId": "InstitutionQuestionBankController_bankFacets_v1",
+        "parameters": [
+          {
+            "name": "category",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankPyqFacets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/question-bank/media/{assetId}": {
+      "get": {
+        "operationId": "InstitutionQuestionBankController_bankImage_v1",
+        "parameters": [
+          {
+            "name": "assetId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image bytes."
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
     }
   },
   "info": {
@@ -8056,6 +9772,2034 @@
         "required": [
           "token",
           "newPassword"
+        ]
+      },
+      "AdminHead": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "IN_REVIEW",
+              "APPROVED",
+              "PUBLISHED",
+              "SUPERSEDED",
+              "DISCARDED"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTIPLE",
+              "NUMERICAL",
+              "BLANK",
+              "MATCH",
+              "DESCRIPTIVE"
+            ]
+          },
+          "structures": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ASSERTION_REASON",
+                "STATEMENT",
+                "DIAGRAM",
+                "PASSAGE",
+                "CASE_STUDY",
+                "GRAPH"
+              ]
+            }
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "EASY",
+              "MEDIUM",
+              "HARD"
+            ],
+            "nullable": true
+          },
+          "language": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "state",
+          "format",
+          "structures",
+          "difficulty",
+          "language",
+          "excerpt"
+        ]
+      },
+      "Named": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "SyllabusLabel": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "academicYear": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "versionId",
+          "name",
+          "academicYear",
+          "edition",
+          "state"
+        ]
+      },
+      "Coded": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "code"
+        ]
+      },
+      "QuestionPlacement": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Named"
+          },
+          "syllabus": {
+            "$ref": "#/components/schemas/SyllabusLabel"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/Named"
+          },
+          "chapter": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Coded"
+              }
+            ]
+          },
+          "topic": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Coded"
+              }
+            ]
+          }
+        },
+        "required": [
+          "category",
+          "syllabus",
+          "subject",
+          "chapter",
+          "topic"
+        ]
+      },
+      "AdminQuestionRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "isArchived": {
+            "type": "boolean"
+          },
+          "publishedNumber": {
+            "type": "number",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "head": {
+            "$ref": "#/components/schemas/AdminHead"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/QuestionPlacement"
+          }
+        },
+        "required": [
+          "id",
+          "edit",
+          "isArchived",
+          "publishedNumber",
+          "createdAt",
+          "updatedAt",
+          "head",
+          "placement"
+        ]
+      },
+      "AdminQuestionPage": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminQuestionRow"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "IN_REVIEW",
+              "APPROVED",
+              "PUBLISHED",
+              "ARCHIVED",
+              "ALL"
+            ]
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ]
+      },
+      "OptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Keep to preserve identity."
+          },
+          "body": {
+            "type": "object",
+            "description": "A version 1 content document.",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "SourceDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PYQ",
+              "TEXTBOOK",
+              "REFERENCE",
+              "ORIGINAL",
+              "OTHER"
+            ]
+          },
+          "examName": {
+            "type": "string",
+            "maxLength": 160,
+            "nullable": true
+          },
+          "examYear": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1950,
+            "maximum": 2100
+          },
+          "examSession": {
+            "type": "string",
+            "maxLength": 64,
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 300,
+            "nullable": true
+          },
+          "originalId": {
+            "type": "string",
+            "maxLength": 120,
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "CreateQuestionDto": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Active syllabus edition."
+          },
+          "offeringId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Subject (offering) of the edition."
+          },
+          "chapterId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "topicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTIPLE",
+              "NUMERICAL",
+              "BLANK",
+              "MATCH",
+              "DESCRIPTIVE"
+            ]
+          },
+          "structures": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ASSERTION_REASON",
+                "STATEMENT",
+                "DIAGRAM",
+                "PASSAGE",
+                "CASE_STUDY",
+                "GRAPH"
+              ]
+            }
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "EASY",
+              "MEDIUM",
+              "HARD"
+            ],
+            "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "hi",
+              "kn"
+            ],
+            "default": "en"
+          },
+          "body": {
+            "type": "object",
+            "description": "A version 1 content document.",
+            "additionalProperties": true
+          },
+          "options": {
+            "description": "MCQ choices.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionDto"
+            }
+          },
+          "left": {
+            "description": "Matching: left column.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionDto"
+            }
+          },
+          "right": {
+            "description": "Matching: right column.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionDto"
+            }
+          },
+          "marks": {
+            "type": "string",
+            "nullable": true,
+            "example": "4",
+            "description": "Suggested marks."
+          },
+          "negativeMarks": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceDto"
+            }
+          },
+          "passageId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "passageOrder": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 50
+          },
+          "answer": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "Restricted: the answer key. Omit to keep it; needs question.answers.read."
+          },
+          "solution": {
+            "type": "object",
+            "description": "Restricted: the detailed solution. Omit to keep it; needs question.answers.read.",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "versionId",
+          "offeringId",
+          "format",
+          "body",
+          "categoryId"
+        ]
+      },
+      "Person": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "displayName"
+        ]
+      },
+      "OptionView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Content document v1."
+          }
+        },
+        "required": [
+          "id",
+          "body"
+        ]
+      },
+      "PassageView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "familyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "body": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Content document v1."
+          }
+        },
+        "required": [
+          "id",
+          "familyId",
+          "number",
+          "title",
+          "language",
+          "body"
+        ]
+      },
+      "SourceView": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "examName": {
+            "type": "string",
+            "nullable": true
+          },
+          "examYear": {
+            "type": "number",
+            "nullable": true
+          },
+          "examSession": {
+            "type": "string",
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "originalId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "examName",
+          "examYear",
+          "examSession",
+          "reference",
+          "originalId"
+        ]
+      },
+      "QuestionRevisionView": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTIPLE",
+              "NUMERICAL",
+              "BLANK",
+              "MATCH",
+              "DESCRIPTIVE"
+            ]
+          },
+          "structures": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ASSERTION_REASON",
+                "STATEMENT",
+                "DIAGRAM",
+                "PASSAGE",
+                "CASE_STUDY",
+                "GRAPH"
+              ]
+            }
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "EASY",
+              "MEDIUM",
+              "HARD"
+            ],
+            "nullable": true
+          },
+          "language": {
+            "type": "string"
+          },
+          "body": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Content document v1."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "right": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "passage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PassageView"
+              }
+            ]
+          },
+          "passageOrder": {
+            "type": "number",
+            "nullable": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "IN_REVIEW",
+              "APPROVED",
+              "PUBLISHED",
+              "SUPERSEDED",
+              "DISCARDED"
+            ]
+          },
+          "edit": {
+            "type": "number",
+            "description": "Send back as expectedEdit."
+          },
+          "digest": {
+            "type": "string",
+            "nullable": true
+          },
+          "placement": {
+            "$ref": "#/components/schemas/QuestionPlacement"
+          },
+          "marks": {
+            "type": "string",
+            "nullable": true
+          },
+          "negativeMarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceView"
+            }
+          },
+          "hasSecret": {
+            "type": "boolean",
+            "description": "An answer or solution is stored."
+          },
+          "basedOnId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "author": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "editor": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "approvedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              }
+            ]
+          },
+          "publishedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              }
+            ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "format",
+          "structures",
+          "difficulty",
+          "language",
+          "body",
+          "options",
+          "left",
+          "right",
+          "passage",
+          "passageOrder",
+          "id",
+          "itemId",
+          "number",
+          "state",
+          "edit",
+          "digest",
+          "placement",
+          "marks",
+          "negativeMarks",
+          "sources",
+          "hasSecret",
+          "basedOnId",
+          "author",
+          "editor",
+          "approvedBy",
+          "publishedBy",
+          "submittedAt",
+          "approvedAt",
+          "publishedAt",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "RevisionSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "IN_REVIEW",
+              "APPROVED",
+              "PUBLISHED",
+              "SUPERSEDED",
+              "DISCARDED"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTIPLE",
+              "NUMERICAL",
+              "BLANK",
+              "MATCH",
+              "DESCRIPTIVE"
+            ]
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "EASY",
+              "MEDIUM",
+              "HARD"
+            ],
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "author": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "approvedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              }
+            ]
+          },
+          "publishedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "state",
+          "format",
+          "difficulty",
+          "createdAt",
+          "submittedAt",
+          "approvedAt",
+          "publishedAt",
+          "author",
+          "approvedBy",
+          "publishedBy"
+        ]
+      },
+      "QuestionEventView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "revisionNumber": {
+            "type": "number",
+            "nullable": true
+          },
+          "action": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/Person"
+          }
+        },
+        "required": [
+          "id",
+          "revisionId",
+          "revisionNumber",
+          "action",
+          "reason",
+          "createdAt",
+          "actor"
+        ]
+      },
+      "QuestionDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number",
+            "description": "Send back as expectedEdit for question actions."
+          },
+          "isArchived": {
+            "type": "boolean"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currentRevisionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "category": {
+            "$ref": "#/components/schemas/Named"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "head": {
+            "description": "The newest revision.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuestionRevisionView"
+              }
+            ]
+          },
+          "current": {
+            "nullable": true,
+            "description": "The published revision, when a newer one is in progress.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuestionRevisionView"
+              }
+            ]
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevisionSummary"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionEventView"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "edit",
+          "isArchived",
+          "archivedAt",
+          "createdAt",
+          "updatedAt",
+          "currentRevisionId",
+          "category",
+          "createdBy",
+          "head",
+          "current",
+          "revisions",
+          "events"
+        ]
+      },
+      "ExpectedEditDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "expectedEdit"
+        ]
+      },
+      "OptionalReasonDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "expectedEdit"
+        ]
+      },
+      "QuestionSecretView": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "answer": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "solution": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Content document v1.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "revisionId",
+          "edit",
+          "answer",
+          "solution"
+        ]
+      },
+      "SaveDraftDto": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Active syllabus edition."
+          },
+          "offeringId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Subject (offering) of the edition."
+          },
+          "chapterId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "topicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTIPLE",
+              "NUMERICAL",
+              "BLANK",
+              "MATCH",
+              "DESCRIPTIVE"
+            ]
+          },
+          "structures": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ASSERTION_REASON",
+                "STATEMENT",
+                "DIAGRAM",
+                "PASSAGE",
+                "CASE_STUDY",
+                "GRAPH"
+              ]
+            }
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "EASY",
+              "MEDIUM",
+              "HARD"
+            ],
+            "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "hi",
+              "kn"
+            ],
+            "default": "en"
+          },
+          "body": {
+            "type": "object",
+            "description": "A version 1 content document.",
+            "additionalProperties": true
+          },
+          "options": {
+            "description": "MCQ choices.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionDto"
+            }
+          },
+          "left": {
+            "description": "Matching: left column.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionDto"
+            }
+          },
+          "right": {
+            "description": "Matching: right column.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionDto"
+            }
+          },
+          "marks": {
+            "type": "string",
+            "nullable": true,
+            "example": "4",
+            "description": "Suggested marks."
+          },
+          "negativeMarks": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceDto"
+            }
+          },
+          "passageId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "passageOrder": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 50
+          },
+          "answer": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "Restricted: the answer key. Omit to keep it; needs question.answers.read."
+          },
+          "solution": {
+            "type": "object",
+            "description": "Restricted: the detailed solution. Omit to keep it; needs question.answers.read.",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "expectedEdit": {
+            "type": "number",
+            "description": "The revision's edit counter."
+          }
+        },
+        "required": [
+          "versionId",
+          "offeringId",
+          "format",
+          "body",
+          "expectedEdit"
+        ]
+      },
+      "ApproveDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number"
+          },
+          "acknowledgeSelfReview": {
+            "type": "boolean",
+            "description": "Owner only: confirms reviewing a question they wrote or edited."
+          }
+        },
+        "required": [
+          "expectedEdit"
+        ]
+      },
+      "ReasonDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "expectedEdit",
+          "reason"
+        ]
+      },
+      "PassageRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "familyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "number"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "questionCount": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/Person"
+          }
+        },
+        "required": [
+          "id",
+          "familyId",
+          "number",
+          "categoryId",
+          "title",
+          "language",
+          "excerpt",
+          "questionCount",
+          "createdAt",
+          "createdBy"
+        ]
+      },
+      "PassagePage": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PassageRow"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ]
+      },
+      "CreatePassageDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "familyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Revise an existing passage: the new one joins its family."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "hi",
+              "kn"
+            ],
+            "default": "en"
+          },
+          "body": {
+            "type": "object",
+            "description": "A version 1 content document.",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "categoryId",
+          "title",
+          "body"
+        ]
+      },
+      "PassageVersionRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "title",
+          "createdAt"
+        ]
+      },
+      "PassageQuestionRef": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionNumber": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "IN_REVIEW",
+              "APPROVED",
+              "PUBLISHED",
+              "SUPERSEDED",
+              "DISCARDED"
+            ]
+          },
+          "isArchived": {
+            "type": "boolean"
+          },
+          "passageId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The passage version this revision is pinned to."
+          },
+          "passageVersion": {
+            "type": "number"
+          },
+          "passageOrder": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "itemId",
+          "revisionId",
+          "revisionNumber",
+          "state",
+          "isArchived",
+          "passageId",
+          "passageVersion",
+          "passageOrder"
+        ]
+      },
+      "PassageDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "familyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "body": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Content document v1."
+          },
+          "versions": {
+            "description": "Every version of this passage.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PassageVersionRef"
+            }
+          },
+          "questions": {
+            "description": "The question group: newest and published revisions using any version.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PassageQuestionRef"
+            }
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/Person"
+          }
+        },
+        "required": [
+          "id",
+          "familyId",
+          "number",
+          "title",
+          "language",
+          "body",
+          "versions",
+          "questions",
+          "categoryId",
+          "createdAt",
+          "createdBy"
+        ]
+      },
+      "UploadImageDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Images belong to one exam category."
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp",
+              "image/gif"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "format": "byte",
+            "description": "The image bytes, base64-encoded."
+          }
+        },
+        "required": [
+          "categoryId",
+          "mimeType",
+          "data"
+        ]
+      },
+      "MediaAssetView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "byteSize": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "categoryId",
+          "mimeType",
+          "byteSize",
+          "width",
+          "height",
+          "createdAt"
+        ]
+      },
+      "PyqView": {
+        "type": "object",
+        "properties": {
+          "examName": {
+            "type": "string"
+          },
+          "examYear": {
+            "type": "number"
+          },
+          "examSession": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "examName",
+          "examYear",
+          "examSession"
+        ]
+      },
+      "BankQuestionRow": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTIPLE",
+              "NUMERICAL",
+              "BLANK",
+              "MATCH",
+              "DESCRIPTIVE"
+            ]
+          },
+          "structures": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ASSERTION_REASON",
+                "STATEMENT",
+                "DIAGRAM",
+                "PASSAGE",
+                "CASE_STUDY",
+                "GRAPH"
+              ]
+            }
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "EASY",
+              "MEDIUM",
+              "HARD"
+            ],
+            "nullable": true
+          },
+          "language": {
+            "type": "string"
+          },
+          "body": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Content document v1."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "right": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "passage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PassageView"
+              }
+            ]
+          },
+          "passageOrder": {
+            "type": "number",
+            "nullable": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/QuestionPlacement"
+          },
+          "pyq": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PyqView"
+            }
+          },
+          "excerpt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "structures",
+          "difficulty",
+          "language",
+          "body",
+          "options",
+          "left",
+          "right",
+          "passage",
+          "passageOrder",
+          "id",
+          "revisionId",
+          "publishedAt",
+          "placement",
+          "pyq",
+          "excerpt"
+        ]
+      },
+      "BankCounts": {
+        "type": "object",
+        "properties": {
+          "difficulty": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "format": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "difficulty",
+          "format"
+        ]
+      },
+      "BankQuestionPage": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankQuestionRow"
+            }
+          },
+          "counts": {
+            "$ref": "#/components/schemas/BankCounts"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items",
+          "counts"
+        ]
+      },
+      "BankQuestion": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTIPLE",
+              "NUMERICAL",
+              "BLANK",
+              "MATCH",
+              "DESCRIPTIVE"
+            ]
+          },
+          "structures": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ASSERTION_REASON",
+                "STATEMENT",
+                "DIAGRAM",
+                "PASSAGE",
+                "CASE_STUDY",
+                "GRAPH"
+              ]
+            }
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "EASY",
+              "MEDIUM",
+              "HARD"
+            ],
+            "nullable": true
+          },
+          "language": {
+            "type": "string"
+          },
+          "body": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Content document v1."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "right": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "passage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PassageView"
+              }
+            ]
+          },
+          "passageOrder": {
+            "type": "number",
+            "nullable": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/QuestionPlacement"
+          },
+          "pyq": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PyqView"
+            }
+          }
+        },
+        "required": [
+          "format",
+          "structures",
+          "difficulty",
+          "language",
+          "body",
+          "options",
+          "left",
+          "right",
+          "passage",
+          "passageOrder",
+          "id",
+          "revisionId",
+          "publishedAt",
+          "placement",
+          "pyq"
+        ]
+      },
+      "BankEdition": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edition": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "academicYear": {
+            "type": "string"
+          },
+          "board": {
+            "type": "string",
+            "nullable": true
+          },
+          "level": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "versionId",
+          "edition",
+          "state",
+          "name",
+          "academicYear",
+          "board",
+          "level"
+        ]
+      },
+      "BankEditionList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankEdition"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "BankTopic": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "code"
+        ]
+      },
+      "BankChapter": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankTopic"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "code",
+          "topics"
+        ]
+      },
+      "BankSubject": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankChapter"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "chapters"
+        ]
+      },
+      "BankOutline": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankSubject"
+            }
+          }
+        },
+        "required": [
+          "versionId",
+          "subjects"
+        ]
+      },
+      "BankPyqFacets": {
+        "type": "object",
+        "properties": {
+          "exams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "exams",
+          "years"
         ]
       },
       "FieldErrorSchema": {

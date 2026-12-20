@@ -14,7 +14,7 @@ curl -fsS "$web/file.svg" >/dev/null
 sql() { "${dc[@]}" exec -T postgres psql -X -U postgres -d studyverse_test -Atqc "$1"; }
 migrate="$("${dc[@]}" ps -aq migrate)"
 [[ "$(docker inspect -f '{{.State.ExitCode}}' "$migrate")" == 0 ]]
-[[ "$(sql "SELECT string_agg(migration_name, ',' ORDER BY migration_name) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")" == "20261125070533_init,20261130000000_auth_identity,20261214000000_photon_exam_permissions,20261215120000_academic_taxonomy,20261219000000_institution_access" ]]
+[[ "$(sql "SELECT string_agg(migration_name, ',' ORDER BY migration_name) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")" == "20261125070533_init,20261130000000_auth_identity,20261214000000_photon_exam_permissions,20261215120000_academic_taxonomy,20261219000000_institution_access,20261220000000_question_bank" ]]
 for service in frontend backend; do
   id="$("${dc[@]}" ps -q "$service")"
   [[ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" == healthy ]]
@@ -26,6 +26,8 @@ for service in frontend backend; do
     exit 1
   fi
 done
+# Question images: the only writable path is the media volume, owned by the app user.
+"${dc[@]}" exec -T backend sh -c 'test "$MEDIA_STORAGE_DIR" = /var/lib/studyverse/media && test -w "$MEDIA_STORAGE_DIR" && ! test -w /app'
 "${dc[@]}" exec -T backend node --input-type=module -e 'import argon2 from "argon2"; import fs from "node:fs"; if(fs.existsSync("/app/node_modules/prisma") || !(await argon2.verify(await argon2.hash("fixture"),"fixture"))) process.exit(1)'
 
 umask 077

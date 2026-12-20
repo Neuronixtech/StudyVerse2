@@ -27,6 +27,8 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql
       - postgres-backups:/backups
+      # Question images, so one backup holds the database and its media (section 15).
+      - question-media:/media
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "studyverse"]
       interval: 5s
@@ -94,6 +96,10 @@ services:
       AUTH_GOOGLE_SECRET: ${AUTH_GOOGLE_SECRET:-}
       # Learner self-registration: closed in the institutional (Photon Exam) release.
       AUTH_LEARNER_SIGNUP: ${AUTH_LEARNER_SIGNUP:-closed}
+      # Question bank images: private, served only through authorized API routes.
+      MEDIA_STORAGE_DIR: /var/lib/studyverse/media
+    volumes:
+      - question-media:/var/lib/studyverse/media
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -179,3 +185,5 @@ volumes:
   # Persistent data. Never delete these with the resource; see the guide's recovery section.
   postgres-data:
   postgres-backups:
+  # Question bank images (Phase 5). Back up together with the database.
+  question-media:

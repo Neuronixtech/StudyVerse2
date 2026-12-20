@@ -20,7 +20,8 @@ services:
 YAML
 dc=(docker compose --project-name "$project" --env-file "$work/settings" -f compose.yaml -f "$work/failure.yaml")
 cleanup() {
-  "${dc[@]}" down
+  # This throwaway project's own volumes only (the backend's media volume).
+  "${dc[@]}" down --volumes
   rm -f "$work/settings" "$work/failure.yaml"
   rmdir "$work"
 }

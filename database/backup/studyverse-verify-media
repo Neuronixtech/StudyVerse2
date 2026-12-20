@@ -1,0 +1,32 @@
+#!/bin/sh
+# Checks every question image the database records against the media volume: present, the
+# recorded size and the recorded SHA-256. In the postgres container:
+#
+#   /opt/studyverse/backup/studyverse-verify-media [database]
+#
+# Reports each missing or corrupted file by asset id and storage key, and exits 1 if any.
+# Files on disk that no row references (for example an upload whose transaction rolled
+# back) are counted but are not an error.
+set -eu
+db="${1:-${STUDYVERSE_DATABASE:-studyverse}}"
+media="${MEDIA_DIR:-/media}"
+[ -d "$media" ] || { echo "The question media volume is not mounted at $media." >&2; exit 1; }
+list="$(mktemp)"
+trap 'rm -f "$list"' EXIT
+psql -X -U postgres -d "$db" -v ON_ERROR_STOP=1 -Atqc \
+  "SELECT id, storage_key, byte_size, sha256 FROM media_assets ORDER BY storage_key" -F ' ' >"$list"
+total=0 missing=0 corrupted=0
+while read -r id key size sum; do
+  total=$((total + 1))
+  file="$media/$key"
+  if [ ! -f "$file" ]; then
+    missing=$((missing + 1))
+    echo "MISSING   $id $key"
+  elif [ "$(stat -c %s "$file")" != "$size" ] || [ "$(sha256sum "$file" | cut -d' ' -f1)" != "$sum" ]; then
+    corrupted=$((corrupted + 1))
+    echo "CORRUPTED $id $key"
+  fi
+done <"$list"
+files="$(find "$media" -type f ! -name '.upload-*' | wc -l)"
+echo "media: $total recorded, $missing missing, $corrupted corrupted; $files files on disk"
+[ "$missing" -eq 0 ] && [ "$corrupted" -eq 0 ]

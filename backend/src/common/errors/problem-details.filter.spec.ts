@@ -80,6 +80,23 @@ class ErrorsController {
     throw new ConflictException({ message: "Changed elsewhere.", code: "revision_conflict" });
   }
 
+  @Get("with-errors")
+  withErrors() {
+    throw new ConflictException({
+      message: "The question is incomplete.",
+      code: "incomplete",
+      errors: [{ field: "answer", messages: ["Provide the correct answer."] }],
+    });
+  }
+
+  @Get("bad-errors")
+  badErrors() {
+    throw new ConflictException({
+      message: "Odd.",
+      errors: [{ field: "x", messages: [{ secret: "internal" }] }],
+    });
+  }
+
   @Get("bad-code")
   badCode() {
     throw new ConflictException({ message: "Changed elsewhere.", code: "Not A Code!" });
@@ -217,6 +234,17 @@ describe("ProblemDetailsFilter", () => {
     expect(coded.body).toMatchObject({ code: "revision_conflict", detail: "Changed elsewhere." });
     const bad = await http().get("/api/v1/errors/bad-code").expect(409);
     expect(bad.body.code).toBeUndefined();
+  });
+
+  it("passes well-formed field errors from a 4xx exception and drops malformed ones", async () => {
+    const res = await http().get("/api/v1/errors/with-errors").expect(409);
+    expect(res.body).toMatchObject({
+      code: "incomplete",
+      errors: [{ field: "answer", messages: ["Provide the correct answer."] }],
+    });
+    const bad = await http().get("/api/v1/errors/bad-errors").expect(409);
+    expect(bad.body.errors).toBeUndefined();
+    expect(JSON.stringify(bad.body)).not.toContain("internal");
   });
 
   it("lists field errors for an invalid body, including nested fields", async () => {

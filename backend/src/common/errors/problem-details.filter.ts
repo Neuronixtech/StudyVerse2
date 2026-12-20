@@ -8,7 +8,7 @@ import {
   type ExceptionFilter,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { PROBLEM_CONTENT_TYPE, type ProblemDetails } from "./problem-details.js";
+import { PROBLEM_CONTENT_TYPE, type FieldError, type ProblemDetails } from "./problem-details.js";
 import { RequestValidationException } from "./validation.js";
 import {
   isTransientDatabaseError,
@@ -96,6 +96,9 @@ function retryAfterOf(exception: unknown): number | undefined {
     ? seconds
     : undefined;
 }
+function stringList(value: unknown): boolean {
+  return Array.isArray(value) && value.every((m: unknown) => typeof m === "string");
+}
 
 /** A stable code an exception was created with, such as `{ message, code }`. */
 function httpExceptionCode(exception: HttpException): string | undefined {
@@ -103,6 +106,27 @@ function httpExceptionCode(exception: HttpException): string | undefined {
   if (typeof response !== "object" || response === null) return undefined;
   const code: unknown = Reflect.get(response, "code");
   return typeof code === "string" && /^[a-z][a-z_]{0,63}$/.test(code) ? code : undefined;
+}
+
+/**
+ * Field problems an exception was created with, such as `{ message, code, errors }` for
+ * an incomplete question. Only well-formed, bounded lists of strings are passed on.
+ */
+function httpExceptionErrors(exception: HttpException): FieldError[] | undefined {
+  const response = exception.getResponse();
+  if (typeof response !== "object" || response === null) return undefined;
+  const errors: unknown = Reflect.get(response, "errors");
+  if (!Array.isArray(errors) || !errors.length || errors.length > 50) return undefined;
+  const valid = errors.every(
+    (e: unknown) =>
+      typeof e === "object" &&
+      e !== null &&
+      typeof Reflect.get(e, "field") === "string" &&
+      stringList(Reflect.get(e, "messages")),
+  );
+  return valid
+    ? errors.map((e: FieldError) => ({ field: e.field, messages: [...e.messages] }))
+    : undefined;
 }
 
 /**
@@ -181,12 +205,14 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const code = httpExceptionCode(exception);
+      const errors = status < 500 ? httpExceptionErrors(exception) : undefined;
       return {
         ...base,
         title: titleFor(status),
         status,
         detail: httpExceptionDetail(exception, status),
         ...(code === undefined ? {} : { code }),
+        ...(errors === undefined ? {} : { errors }),
       };
     }
 

@@ -30,8 +30,20 @@ const INSTITUTION_SQL = readFileSync(
   ),
   "utf8",
 );
-const namesIn = (pattern: RegExp, sql = [EXTRA_SQL, TAXONOMY_SQL, INSTITUTION_SQL].join("\n")) =>
-  [...sql.matchAll(pattern)].map((m) => m[1]).toSorted();
+// Phase 5 question bank rules, likewise.
+const QUESTION_BANK_SQL = readFileSync(
+  fileURLToPath(
+    new URL(
+      "../../../database/prisma/migrations/20261220000000_question_bank/migration.sql",
+      import.meta.url,
+    ),
+  ),
+  "utf8",
+);
+const namesIn = (
+  pattern: RegExp,
+  sql = [EXTRA_SQL, TAXONOMY_SQL, INSTITUTION_SQL, QUESTION_BANK_SQL].join("\n"),
+) => [...sql.matchAll(pattern)].map((m) => m[1]).toSorted();
 
 describe("initial migration on PostgreSQL", () => {
   let db: Db;
@@ -68,6 +80,7 @@ describe("initial migration on PostgreSQL", () => {
       },
       { migration_name: "20261215120000_academic_taxonomy", finished: true, rolled_back: false },
       { migration_name: "20261219000000_institution_access", finished: true, rolled_back: false },
+      { migration_name: "20261220000000_question_bank", finished: true, rolled_back: false },
     ]);
   });
 
@@ -156,7 +169,7 @@ describe("initial migration on PostgreSQL", () => {
     );
     expect(rows.map((r) => r.indexname)).toEqual(expected);
     expect(namesIn(/CREATE UNIQUE INDEX "([a-z_]+)"/g, EXTRA_SQL)).toHaveLength(10);
-    expect(expected).toHaveLength(18);
+    expect(expected).toHaveLength(20);
   });
 
   it("creates every CHECK constraint named in extra-constraints.sql", async () => {
@@ -167,7 +180,7 @@ describe("initial migration on PostgreSQL", () => {
     );
     expect(rows.map((r) => r.conname)).toEqual(expected);
     expect(namesIn(/ADD CONSTRAINT "([a-z_]+_check)"/g, EXTRA_SQL)).toHaveLength(42);
-    expect(expected).toHaveLength(59);
+    expect(expected).toHaveLength(71);
   });
 
   it("creates every trigger and function named in extra-constraints.sql", async () => {
@@ -193,7 +206,7 @@ describe("initial migration on PostgreSQL", () => {
                     WHERE has_table_privilege('studyverse_app', format('public.%I', t.tablename), p)) AS privileges
        FROM pg_tables t WHERE t.schemaname = 'public'`,
     );
-    expect(rows.length).toBe(87); // 86 application tables + _prisma_migrations
+    expect(rows.length).toBe(97); // 96 application tables + _prisma_migrations
     expect(rows.filter((r) => r.owner !== "studyverse_migrator")).toEqual([]);
     const ROW_ACCESS = ["SELECT", "INSERT", "UPDATE", "DELETE"];
     const EXPECTED: Record<string, string[]> = {
@@ -214,6 +227,13 @@ describe("initial migration on PostgreSQL", () => {
       institution_invitations: ["SELECT", "INSERT", "UPDATE"],
       institution_subscriptions: ["SELECT", "INSERT", "UPDATE"],
       institution_category_grants: ["SELECT", "INSERT", "UPDATE"],
+      // Question revisions move through their workflow but are never deleted; passages,
+      // images and question history are immutable records.
+      question_revisions: ["SELECT", "INSERT", "UPDATE"],
+      question_passages: ["SELECT", "INSERT"],
+      question_passage_assets: ["SELECT", "INSERT"],
+      media_assets: ["SELECT", "INSERT"],
+      question_events: ["SELECT", "INSERT"],
       _prisma_migrations: [], // migration bookkeeping: migrator only
     };
     const unexpected = rows.filter(

@@ -459,6 +459,14 @@ model User {
   institutionPeriodsCancelled  InstitutionSubscription[]  @relation("InstitutionPeriodCanceller")
   institutionGrantsMade        InstitutionCategoryGrant[] @relation("InstitutionGrantor")
   institutionGrantsRevoked     InstitutionCategoryGrant[] @relation("InstitutionGrantRevoker")
+  questionsCreated             QuestionBankItem[]         @relation("QuestionCreator")
+  questionRevisionsAuthored    QuestionRevision[]         @relation("QuestionRevisionAuthor")
+  questionRevisionsEdited      QuestionRevision[]         @relation("QuestionRevisionEditor")
+  questionRevisionsApproved    QuestionRevision[]         @relation("QuestionRevisionApprover")
+  questionRevisionsPublished   QuestionRevision[]         @relation("QuestionRevisionPublisher")
+  questionPassagesCreated      QuestionPassage[]          @relation("QuestionPassageCreator")
+  questionMediaUploaded        MediaAsset[]               @relation("MediaUploader")
+  questionEvents               QuestionEvent[]            @relation("QuestionEventActor")
 
   @@index([status, createdAt])
   @@map("users")
@@ -733,6 +741,11 @@ model ExamCategory {
   syllabusVersions  SyllabusVersion[]
   offerings         Offering[]
   institutionGrants InstitutionCategoryGrant[]
+  questions         QuestionBankItem[]
+  questionRevisions QuestionRevision[]
+  questionPassages  QuestionPassage[]
+  mediaAssets       MediaAsset[]
+  questionSearch    QuestionSearch[]
 
   @@map("exam_categories")
 }
@@ -862,6 +875,8 @@ model SyllabusVersion {
   editor    User?        @relation("SyllabusVersionEditor", fields: [editorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   offerings Offering[]
 
+  questionRevisions QuestionRevision[]
+
   @@unique([syllabusId, edition])
   @@unique([id, categoryId])
   @@index([categoryId, state])
@@ -884,6 +899,8 @@ model Offering {
   category ExamCategory    @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   subject  Subject         @relation(fields: [subjectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   chapters Chapter[]
+
+  questionRevisions QuestionRevision[]
 
   @@unique([syllabusVersionId, subjectId])
   @@unique([syllabusVersionId, position])
@@ -909,6 +926,8 @@ model Chapter {
   offering Offering @relation(fields: [offeringId, syllabusVersionId], references: [id, syllabusVersionId], onDelete: Restrict, onUpdate: Restrict)
   topics   Topic[]
 
+  questionRevisions QuestionRevision[]
+
   @@unique([offeringId, code])
   @@unique([offeringId, position])
   @@unique([id, offeringId])
@@ -929,6 +948,8 @@ model Topic {
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   chapter Chapter @relation(fields: [chapterId, syllabusVersionId], references: [id, syllabusVersionId], onDelete: Restrict, onUpdate: Restrict)
+
+  questionRevisions QuestionRevision[]
 
   @@unique([chapterId, code])
   @@unique([chapterId, position])
@@ -1650,21 +1671,325 @@ model TestVersionSection {
   @@map("test_version_sections")
 }
 
+// The question bank. Legacy rows (cohort LEGACY, from the learner prototype) keep their
+// mutable type, prompt and options exactly as before. Photon Exam rows (cohort PHOTON,
+// Phase 5) are a stable identity in one exam category: their content lives in numbered
+// QuestionRevision rows, one open draft at a time, and a published revision is never
+// changed (a correction is a new revision). currentRevisionId names the published
+// revision institutions see; headRevisionId the newest revision, for administration.
+// CHECKs, guard triggers and partial indexes are in the 20261220000000_question_bank
+// migration (Prisma cannot express them).
 model QuestionBankItem {
-  id          String       @id @default(uuid()) @db.Uuid
-  type        QuestionType
-  prompt      Json
-  explanation Json?
-  difficulty  String?      @db.VarChar(40)
-  isArchived  Boolean      @default(false) @map("is_archived")
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                String        @id @default(uuid()) @db.Uuid
+  type              QuestionType?
+  prompt            Json?
+  explanation       Json?
+  difficulty        String?       @db.VarChar(40)
+  isArchived        Boolean       @default(false) @map("is_archived")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  cohort            String        @default("LEGACY") @db.VarChar(16)
+  categoryId        String?       @map("category_id") @db.Uuid
+  currentRevisionId String?       @map("current_revision_id") @db.Uuid
+  headRevisionId    String?       @map("head_revision_id") @db.Uuid
+  edit              Int           @default(0)
+  createdById       String?       @map("created_by_id") @db.Uuid
+  archivedAt        DateTime?     @map("archived_at") @db.Timestamptz(6)
 
   options          QuestionBankOption[]
   versionSnapshots TestVersionQuestion[]
+  category         ExamCategory?         @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy        User?                 @relation("QuestionCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  currentRevision  QuestionRevision?     @relation("CurrentRevision", fields: [currentRevisionId, id], references: [id, itemId], onDelete: Restrict, onUpdate: Restrict)
+  headRevision     QuestionRevision?     @relation("HeadRevision", fields: [headRevisionId, id], references: [id, itemId], onDelete: Restrict, onUpdate: Restrict)
+  revisions        QuestionRevision[]    @relation("ItemRevisions")
+  events           QuestionEvent[]
+  search           QuestionSearch?
 
+  @@unique([id, categoryId])
+  @@unique([currentRevisionId])
+  @@unique([headRevisionId])
   @@index([type, isArchived])
+  @@index([cohort, categoryId, isArchived, updatedAt])
+  @@index([createdById])
   @@map("question_bank_items")
+}
+
+// -----------------------------------------------------------------------------
+// PHOTON EXAM QUESTION BANK (Phase 5)
+// -----------------------------------------------------------------------------
+// One revision of a Photon question: placement, classification and content. Editable
+// only while DRAFT; DRAFT -> IN_REVIEW -> APPROVED -> PUBLISHED, back to DRAFT on
+// rejection, PUBLISHED -> SUPERSEDED when a later revision is published, DRAFT ->
+// DISCARDED. Composite keys keep the placement inside the item's category and the
+// syllabus edition: subject (offering), chapter and topic must belong to each other.
+// Options, the private answer and solution, sources and media references are child
+// rows that can change only while the revision is a DRAFT.
+model QuestionRevision {
+  id                String    @id @default(uuid()) @db.Uuid
+  itemId            String    @map("item_id") @db.Uuid
+  categoryId        String    @map("category_id") @db.Uuid
+  number            Int
+  state             String    @default("DRAFT") @db.VarChar(16)
+  syllabusVersionId String    @map("syllabus_version_id") @db.Uuid
+  offeringId        String    @map("offering_id") @db.Uuid
+  chapterId         String?   @map("chapter_id") @db.Uuid
+  topicId           String?   @map("topic_id") @db.Uuid
+  // SINGLE, MULTIPLE, NUMERICAL, BLANK, MATCH or DESCRIPTIVE (how it is answered).
+  format            String    @db.VarChar(16)
+  // Independent structural tags: ASSERTION_REASON, STATEMENT, DIAGRAM, PASSAGE,
+  // CASE_STUDY, GRAPH.
+  structures        String[]  @default([])
+  difficulty        String?   @db.VarChar(8)
+  language          String    @default("en") @db.VarChar(8)
+  // Versioned structured content (QUESTION_CONTENT_SPEC.md). No HTML.
+  body              Json
+  // Suggested marks only: papers decide the scoring.
+  marks             Decimal?  @db.Decimal(5, 2)
+  negativeMarks     Decimal?  @map("negative_marks") @db.Decimal(5, 2)
+  passageId         String?   @map("passage_id") @db.Uuid
+  passageOrder      Int?      @map("passage_order")
+  // Prompt, option and passage text for search. Never answers or solutions.
+  searchText        String    @default("") @map("search_text")
+  // SHA-256 of the canonical content including the private parts, fixed for review.
+  digest            String?   @db.Char(64)
+  edit              Int       @default(0)
+  authorId          String    @map("author_id") @db.Uuid
+  editorId          String    @map("editor_id") @db.Uuid
+  basedOnId         String?   @map("based_on_id") @db.Uuid
+  submittedAt       DateTime? @map("submitted_at") @db.Timestamptz(6)
+  approvedById      String?   @map("approved_by_id") @db.Uuid
+  approvedAt        DateTime? @map("approved_at") @db.Timestamptz(6)
+  publishedById     String?   @map("published_by_id") @db.Uuid
+  publishedAt       DateTime? @map("published_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  item        QuestionBankItem        @relation("ItemRevisions", fields: [itemId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  category    ExamCategory            @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  version     SyllabusVersion         @relation(fields: [syllabusVersionId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  offering    Offering                @relation(fields: [offeringId, syllabusVersionId], references: [id, syllabusVersionId], onDelete: Restrict, onUpdate: Restrict)
+  chapter     Chapter?                @relation(fields: [chapterId, offeringId], references: [id, offeringId], onDelete: Restrict, onUpdate: Restrict)
+  topic       Topic?                  @relation(fields: [topicId, chapterId], references: [id, chapterId], onDelete: Restrict, onUpdate: Restrict)
+  passage     QuestionPassage?        @relation(fields: [passageId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  author      User                    @relation("QuestionRevisionAuthor", fields: [authorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  editor      User                    @relation("QuestionRevisionEditor", fields: [editorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approvedBy  User?                   @relation("QuestionRevisionApprover", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  publishedBy User?                   @relation("QuestionRevisionPublisher", fields: [publishedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  basedOn     QuestionRevision?       @relation("RevisionLineage", fields: [basedOnId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  derived     QuestionRevision[]      @relation("RevisionLineage")
+  currentOf   QuestionBankItem[]      @relation("CurrentRevision")
+  headOf      QuestionBankItem[]      @relation("HeadRevision")
+  options     QuestionOption[]
+  secret      QuestionSecret?
+  sources     QuestionSource[]
+  assets      QuestionRevisionAsset[]
+  events      QuestionEvent[]
+  searchEntry QuestionSearch?
+
+  @@unique([itemId, number])
+  @@unique([id, itemId])
+  @@unique([id, categoryId])
+  @@index([itemId, categoryId])
+  @@index([syllabusVersionId, categoryId])
+  @@index([offeringId, syllabusVersionId])
+  @@index([chapterId, offeringId])
+  @@index([topicId, chapterId])
+  @@index([passageId, categoryId])
+  @@index([categoryId, state, offeringId, chapterId, topicId])
+  @@index([authorId])
+  @@index([editorId])
+  @@index([approvedById])
+  @@index([publishedById])
+  @@index([basedOnId])
+  @@map("question_revisions")
+}
+
+// An answer choice (CHOICE) or a matching column entry (LEFT, RIGHT). The id is stable
+// across revisions of the same question; the key is (revisionId, id).
+model QuestionOption {
+  revisionId String @map("revision_id") @db.Uuid
+  id         String @db.Uuid
+  side       String @default("CHOICE") @db.VarChar(8)
+  position   Int
+  body       Json
+
+  revision QuestionRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([revisionId, id])
+  @@unique([revisionId, side, position])
+  @@map("question_options")
+}
+
+// The restricted parts of a revision: the answer key and the detailed solution. Read
+// only by question.answers.read holders and the server; never in listings or previews.
+model QuestionSecret {
+  revisionId String @id @map("revision_id") @db.Uuid
+  answer     Json?
+  solution   Json?
+
+  revision QuestionRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("question_secrets")
+}
+
+// Where a revision comes from: a previous-year paper (PYQ), a book or reference, or
+// original Photon work. Restricted to administrators except PYQ exam and year.
+model QuestionSource {
+  id          String  @id @default(uuid()) @db.Uuid
+  revisionId  String  @map("revision_id") @db.Uuid
+  position    Int
+  kind        String  @db.VarChar(16)
+  examName    String? @map("exam_name") @db.VarChar(160)
+  examYear    Int?    @map("exam_year")
+  examSession String? @map("exam_session") @db.VarChar(64)
+  reference   String? @db.VarChar(300)
+  originalId  String? @map("original_id") @db.VarChar(120)
+
+  revision QuestionRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([revisionId, position])
+  @@index([kind, examName, examYear])
+  @@map("question_sources")
+}
+
+// A shared passage or case study. Immutable: a correction is a new number in the same
+// family. Questions reference one exact passage row in their own category.
+model QuestionPassage {
+  id          String   @id @default(uuid()) @db.Uuid
+  familyId    String   @map("family_id") @db.Uuid
+  number      Int
+  categoryId  String   @map("category_id") @db.Uuid
+  title       String   @db.VarChar(200)
+  language    String   @default("en") @db.VarChar(8)
+  body        Json
+  searchText  String   @default("") @map("search_text")
+  createdById String   @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  category  ExamCategory           @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy User                   @relation("QuestionPassageCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  questions QuestionRevision[]
+  assets    QuestionPassageAsset[]
+
+  @@unique([familyId, number])
+  @@unique([id, categoryId])
+  @@index([categoryId, createdAt])
+  @@index([createdById])
+  @@map("question_passages")
+}
+
+// An uploaded image. The bytes live in media storage under storageKey (never in the
+// database); this row is immutable metadata. Scoped to one exam category.
+model MediaAsset {
+  id           String   @id @default(uuid()) @db.Uuid
+  categoryId   String   @map("category_id") @db.Uuid
+  sha256       String   @db.Char(64)
+  mimeType     String   @map("mime_type") @db.VarChar(32)
+  byteSize     Int      @map("byte_size")
+  width        Int
+  height       Int
+  storageKey   String   @unique @map("storage_key") @db.VarChar(200)
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  category     ExamCategory            @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  uploadedBy   User                    @relation("MediaUploader", fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revisionUses QuestionRevisionAsset[]
+  passageUses  QuestionPassageAsset[]
+
+  @@unique([id, categoryId])
+  @@index([categoryId, sha256])
+  @@index([uploadedById])
+  @@map("media_assets")
+}
+
+// The images a revision shows: PROMPT (question, options, passage) or SOLUTION
+// (restricted). Derived from the content when a draft is saved.
+model QuestionRevisionAsset {
+  revisionId String @map("revision_id") @db.Uuid
+  assetId    String @map("asset_id") @db.Uuid
+  usage      String @db.VarChar(10)
+  categoryId String @map("category_id") @db.Uuid
+
+  revision QuestionRevision @relation(fields: [revisionId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  asset    MediaAsset       @relation(fields: [assetId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([revisionId, assetId, usage])
+  @@index([revisionId, categoryId])
+  @@index([assetId, categoryId])
+  @@map("question_revision_assets")
+}
+
+model QuestionPassageAsset {
+  passageId  String @map("passage_id") @db.Uuid
+  assetId    String @map("asset_id") @db.Uuid
+  categoryId String @map("category_id") @db.Uuid
+
+  passage QuestionPassage @relation(fields: [passageId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  asset   MediaAsset      @relation(fields: [assetId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([passageId, assetId])
+  @@index([passageId, categoryId])
+  @@index([assetId, categoryId])
+  @@map("question_passage_assets")
+}
+
+// Append-only review and publication history of a question.
+model QuestionEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  itemId     String   @map("item_id") @db.Uuid
+  revisionId String?  @map("revision_id") @db.Uuid
+  action     String   @db.VarChar(24)
+  actorId    String   @map("actor_id") @db.Uuid
+  reason     String?  @db.VarChar(500)
+  digest     String?  @db.Char(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  item     QuestionBankItem  @relation(fields: [itemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revision QuestionRevision? @relation(fields: [revisionId, itemId], references: [id, itemId], onDelete: Restrict, onUpdate: Restrict)
+  actor    User              @relation("QuestionEventActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([itemId, createdAt])
+  @@index([revisionId, itemId])
+  @@index([actorId])
+  @@map("question_events")
+}
+
+// Rebuildable projection of each published, non-archived Photon question: the only
+// table institution browsing and future paper selection query. Safe fields only (no
+// answers or solutions). Replaced on publication, removed on archive.
+model QuestionSearch {
+  itemId            String   @id @map("item_id") @db.Uuid
+  revisionId        String   @unique @map("revision_id") @db.Uuid
+  categoryId        String   @map("category_id") @db.Uuid
+  syllabusVersionId String   @map("syllabus_version_id") @db.Uuid
+  offeringId        String   @map("offering_id") @db.Uuid
+  chapterId         String?  @map("chapter_id") @db.Uuid
+  topicId           String?  @map("topic_id") @db.Uuid
+  format            String   @db.VarChar(16)
+  structures        String[] @default([])
+  difficulty        String   @db.VarChar(8)
+  language          String   @db.VarChar(8)
+  // exam:<name>, year:<yyyy> and pair:<name>|<yyyy> keys of PYQ sources (lower case name).
+  pyqKeys           String[] @default([]) @map("pyq_keys")
+  searchText        String   @default("") @map("search_text")
+  // A random sort key for constrained random selection (Phase 6).
+  sampleKey         Int      @map("sample_key")
+  publishedAt       DateTime @map("published_at") @db.Timestamptz(6)
+
+  item     QuestionBankItem @relation(fields: [itemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revision QuestionRevision @relation(fields: [revisionId, itemId], references: [id, itemId], onDelete: Restrict, onUpdate: Restrict)
+  category ExamCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([revisionId, itemId])
+  @@index([categoryId, publishedAt(sort: Desc), itemId])
+  @@index([categoryId, syllabusVersionId, offeringId, chapterId, topicId])
+  @@index([categoryId, difficulty, format])
+  @@index([categoryId, sampleKey])
+  @@index([structures], map: "question_search_structures_idx", type: Gin)
+  @@index([pyqKeys], map: "question_search_pyq_idx", type: Gin)
+  @@map("question_search")
 }
 
 model QuestionBankOption {
