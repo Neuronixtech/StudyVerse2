@@ -37,11 +37,15 @@ export function servers(extra: { api?: Record<string, string>; web?: Record<stri
 // The institutional edition (the default build): learner self-registration is closed.
 export default defineConfig({
   testDir: ".",
-  testMatch: "**/*.spec.ts",
   workers: 1,
   retries: 0,
   reporter: "list",
   timeout: 60_000,
   use: { browserName: "chromium", baseURL: web.origin },
+  projects: [
+    // Spends the Owner's one-time setup code once; every suite depends on it (owner.ts).
+    { name: "owner-setup", testMatch: "**/owner.setup.ts" },
+    { name: "institution", testMatch: "**/*.spec.ts", dependencies: ["owner-setup"] },
+  ],
   webServer: servers(),
 });

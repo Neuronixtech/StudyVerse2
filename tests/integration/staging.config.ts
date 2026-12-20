@@ -32,7 +32,14 @@ export default defineConfig({
     // all traffic shares one client address, and together they exceed the API's
     // per-address budget (240 requests a minute).
     { name: "staging-gate", testMatch: "**/*.staging.ts" },
-    // The identity suite signs in to the staging gate up front, as a tester's browser would.
-    { name: "identity", testMatch: "**/*.spec.ts", use: { httpCredentials: { username, password, origin: web.origin } } },
+    // The identity suites sign in to the staging gate up front, as a tester's browser would,
+    // after the Owner's one-time passkey enrollment (owner.ts).
+    { name: "owner-setup", testMatch: "**/owner.setup.ts", use: { httpCredentials: { username, password, origin: web.origin } } },
+    {
+      name: "identity",
+      testMatch: "**/*.spec.ts",
+      dependencies: ["owner-setup"],
+      use: { httpCredentials: { username, password, origin: web.origin } },
+    },
   ],
 });

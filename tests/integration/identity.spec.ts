@@ -1,69 +1,30 @@
-import { expect, test, type APIRequestContext, type CDPSession, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { mailLink } from "./mail.js";
+import { authenticatorOptions, indiaDate, noteApiUse, ownerLogin, publishedCategory, send } from "./owner.js";
 
-// The Owner's one-time setup code is spent by the passkey test, so later tests in this file reuse
-// its virtual passkey. Tests run in order in one worker (playwright.config.ts: workers 1).
+// The owner-setup project (owner.setup.ts) enrolls the Owner's passkey with the one-time setup
+// code before this file runs; each test here signs the Owner in with that passkey on its own.
+// Tests run in order in one worker (playwright.config.ts: workers 1).
 test.describe.configure({ mode: "serial" });
-// A WebAuthn.Credential from the Chrome DevTools Protocol, replayed as-is.
-let ownerPasskey: object | undefined;
-const authenticatorOptions = {
-  protocol: "ctap2",
-  transport: "internal",
-  hasResidentKey: true,
-  hasUserVerification: true,
-  isUserVerified: true,
-  automaticPresenceSimulation: true,
-} as const;
+// These journeys use most of a request window; a later suite that needs its own waits for it.
+test.afterEach(noteApiUse);
 
 // Learner self-registration is closed in the institutional edition; its browser journey runs
 // against a learner-edition build (learner.config.ts, *.learner.ts).
 
-test("an owner enrolls a passkey and uses it again after logout", async ({ page, context }) => {
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
-  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: authenticatorOptions });
-  for (const first of [true, false]) {
-    await page.goto("/admin/login");
-    await page.getByLabel("Email address").fill(process.env.TEST_OWNER_EMAIL!);
-    await page.locator('input[name="password"]').fill(process.env.TEST_OWNER_PASSWORD!);
-    if (first) {
-      const setup = await readFile(process.env.TEST_OWNER_SETUP_FILE!, "utf8");
-      await page.getByLabel("Setup or recovery code", { exact: false }).fill(setup.trim());
-    }
-    await page.getByRole("button", { name: "Admin console" }).click();
-    if (first) {
-      await expect(page.getByText("Passkey registered.", { exact: false })).toBeVisible();
-      await page.getByRole("link", { name: "Continue to admin console" }).click();
-    }
-    await expect(page).toHaveURL(/\/admin$/);
-    const principal = await (await page.request.get("/api/v1/auth/session")).json();
-    expect(principal.administrative).toBe(true);
-    expect(principal.roles).toContain("OWNER");
-    const logout = await page.request.post("/api/v1/auth/logout", {
-      headers: { Origin: process.env.AUTH_PUBLIC_ORIGIN!, "X-StudyVerse-Request": "1" },
-      data: {},
-    });
-    expect(logout.ok()).toBe(true);
-    expect((await page.request.get("/api/v1/auth/session")).status()).toBe(401);
-  }
-  ownerPasskey = (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials[0];
+test("an owner signs in again with the enrolled passkey and signs out", async ({ page, context }) => {
+  await ownerLogin(page, await context.newCDPSession(page));
+  const principal = await (await page.request.get("/api/v1/auth/session")).json();
+  expect(principal.administrative).toBe(true);
+  expect(principal.roles).toContain("OWNER");
+  const logout = await page.request.post("/api/v1/auth/logout", {
+    headers: { Origin: process.env.AUTH_PUBLIC_ORIGIN!, "X-StudyVerse-Request": "1" },
+    data: {},
+  });
+  expect(logout.ok()).toBe(true);
+  expect((await page.request.get("/api/v1/auth/session")).status()).toBe(401);
 });
-
-async function ownerLogin(page: Page, cdp: CDPSession) {
-  expect(ownerPasskey, "the passkey test must run first").toBeDefined();
-  await cdp.send("WebAuthn.enable");
-  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: authenticatorOptions });
-  await cdp.send("WebAuthn.addCredential", { authenticatorId, credential: ownerPasskey as never });
-  await page.goto("/admin/login");
-  await page.getByLabel("Email address").fill(process.env.TEST_OWNER_EMAIL!);
-  await page.locator('input[name="password"]').fill(process.env.TEST_OWNER_PASSWORD!);
-  await page.getByRole("button", { name: "Admin console" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
-  // Keep the advanced signature counter, so the next replay is not refused as a cloned authenticator.
-  ownerPasskey = (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials[0];
-}
 
 test("saving an unrelated Staff permission change keeps Photon Exam grants (Phase 3B)", async ({ page, context, browser }) => {
   // Before Phase 3B the Staff form listed only legacy keys, so this save silently removed question.read.
@@ -253,31 +214,6 @@ test("the Owner builds a syllabus; Staff with taxonomy.manage edits it until rev
 });
 
 // Photon Exam Phase 4.1: an institution's access through the real UI, API, PostgreSQL and SMTP.
-const csrf = { Origin: process.env.AUTH_PUBLIC_ORIGIN!, "X-StudyVerse-Request": "1" };
-async function send<T>(request: APIRequestContext, method: "post" | "put", path: string, data: object = {}) {
-  const response = await request[method]("/api/v1/" + path, { headers: csrf, data });
-  expect(response.ok(), `${method.toUpperCase()} ${path}: ${response.status()}`).toBe(true);
-  return (await response.json()) as T;
-}
-/** A category with one published syllabus edition (one subject, one chapter), built by the Owner. */
-async function publishedCategory(request: APIRequestContext, name: string, syllabus: string) {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  const category = await send<{ id: string }>(request, "post", "admin/taxonomy/categories", { name, slug });
-  const subject = await send<{ id: string }>(request, "post", "admin/taxonomy/subjects", { name: "Biology " + slug, slug: "biology-" + slug });
-  const programme = await send<{ id: string }>(request, "post", "admin/taxonomy/programmes", { categoryId: category.id });
-  const created = await send<{ id: string }>(request, "post", "admin/taxonomy/syllabi", {
-    programmeId: programme.id,
-    academicYear: "2026-27",
-    name: syllabus,
-  });
-  const version = await send<{ id: string }>(request, "post", `admin/taxonomy/syllabi/${created.id}/versions`);
-  const offering = await send<{ id: string }>(request, "post", `admin/taxonomy/versions/${version.id}/offerings`, { subjectId: subject.id });
-  await send(request, "post", `admin/taxonomy/offerings/${offering.id}/chapters`, { code: "ch-1", name: "Cell biology" });
-  await send(request, "post", `admin/taxonomy/versions/${version.id}/activate`, { expectedEdit: 0 });
-  return category.id;
-}
-const indiaDate = (days = 0) => new Date(Date.now() + 330 * 60_000 + days * 86_400_000).toISOString().slice(0, 10);
-
 test("the Owner invites an institution; it sees only its licensed category until expiry, renewal and suspension", async ({
   page,
   context,

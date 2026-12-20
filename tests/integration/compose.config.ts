@@ -27,10 +27,14 @@ process.env.TEST_MAILPIT = origin("mailpit", "8025");
 
 export default defineConfig({
   testDir: ".",
-  testMatch: ["**/*.spec.ts", "**/*.compose.ts"],
   workers: 1,
   retries: 0,
   reporter: "list",
   timeout: 60_000,
   use: { browserName: "chromium", baseURL: web },
+  projects: [
+    // Spends the Owner's one-time setup code once; every suite depends on it (owner.ts).
+    { name: "owner-setup", testMatch: "**/owner.setup.ts" },
+    { name: "compose", testMatch: ["**/*.spec.ts", "**/*.compose.ts"], dependencies: ["owner-setup"] },
+  ],
 });

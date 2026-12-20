@@ -9,6 +9,7 @@ import base, { servers } from "./playwright.config.js";
  */
 export default defineConfig({
   ...base,
-  testMatch: "**/*.learner.ts",
+  // Its own project list: the institutional projects and the Owner setup do not apply.
+  projects: [{ name: "learner", testMatch: "**/*.learner.ts" }],
   webServer: servers({ api: { AUTH_LEARNER_SIGNUP: "open" }, web: { STUDYVERSE_EDITION: "learner" } }),
 });
