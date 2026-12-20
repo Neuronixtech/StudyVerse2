@@ -1,6 +1,6 @@
 "use client";
 
-import { IdentityError, identityApi } from "./identity-client";
+import { IdentityError, identityApi, type FieldError } from "./identity-client";
 
 /** Server-evaluated grant that opens academic taxonomy management. */
 export const TAXONOMY_MANAGE = "taxonomy.manage";
@@ -79,10 +79,10 @@ export type PathOption = {
 export type Option = { id: string; name: string; code?: string };
 
 /** A problem the API reported, with its stable code when there is one. */
-export type Problem = { status: number; message: string; code?: string };
+export type Problem = { status: number; message: string; code?: string; errors?: FieldError[] };
 export const problemOf = (error: unknown): Problem =>
   error instanceof IdentityError
-    ? { status: error.status, message: error.message, code: error.code }
+    ? { status: error.status, message: error.message, code: error.code, ...(error.errors?.length ? { errors: error.errors } : {}) }
     : { status: 0, message: error instanceof Error ? error.message : "The request failed. Try again." };
 
 /** True when the server refused because access changed (revoked, denied or signed out). */

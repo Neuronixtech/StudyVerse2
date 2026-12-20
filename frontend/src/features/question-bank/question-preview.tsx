@@ -1,0 +1,180 @@
+"use client";
+
+import { Check } from "lucide-react";
+import { Badge, type Tone } from "@/components/ui/badge";
+import {
+  DIFFICULTY_LABEL,
+  FORMAT_LABEL,
+  LANGUAGE_LABEL,
+  STRUCTURE_LABEL,
+  type Answer,
+  type ContentDoc,
+  type Difficulty,
+  type Placement,
+  type QuestionContent,
+} from "@/lib/question-bank-client";
+import { cn } from "@/lib/utils";
+import { ContentView } from "./content-view";
+
+export const DIFFICULTY_TONE: Record<Difficulty, Tone> = { EASY: "green", MEDIUM: "amber", HARD: "red" };
+export const optionLetter = (i: number) => String.fromCharCode(65 + i);
+
+export function placementText(p: Placement) {
+  return [p.subject.name, p.chapter?.name, p.topic?.name].filter(Boolean).join(" › ");
+}
+
+/** Format, structure, difficulty and language, as badges. */
+export function QuestionBadges({ question, className }: { question: Pick<QuestionContent, "format" | "structures" | "difficulty" | "language">; className?: string }) {
+  return (
+    <span className={cn("flex flex-wrap items-center gap-1.5", className)}>
+      <Badge size="xs" tone="brand">
+        {FORMAT_LABEL[question.format]}
+      </Badge>
+      {question.structures.map((s) => (
+        <Badge key={s} size="xs" tone="violet">
+          {STRUCTURE_LABEL[s]}
+        </Badge>
+      ))}
+      {question.difficulty && (
+        <Badge size="xs" tone={DIFFICULTY_TONE[question.difficulty]}>
+          {DIFFICULTY_LABEL[question.difficulty]}
+        </Badge>
+      )}
+      {question.language !== "en" && (
+        <Badge size="xs" tone="slate">
+          {LANGUAGE_LABEL[question.language]}
+        </Badge>
+      )}
+    </span>
+  );
+}
+
+/**
+ * A question as a candidate sees it. With `answer` (only ever passed to administrators
+ * who may read answers) the key and solution are shown too.
+ */
+export function QuestionPreview({
+  question,
+  imageSrc,
+  answer,
+  solution,
+  pyq,
+  marks,
+}: {
+  question: QuestionContent;
+  imageSrc: (assetId: string) => string;
+  answer?: Answer | null;
+  solution?: ContentDoc | null;
+  pyq?: { examName: string | null; examYear: number | null; examSession?: string | null }[];
+  marks?: { marks: string | null; negativeMarks: string | null };
+}) {
+  const correct = new Set(answer?.kind === "single" ? [answer.optionId] : answer?.kind === "multiple" ? answer.optionIds : []);
+  const lang = question.language;
+  const blankLabel = answer?.kind === "blank" ? (id: string) => answer.blanks[id]?.join(" / ") ?? "" : undefined;
+  const leftIndex = new Map(question.left.map((o, i) => [o.id, i]));
+  const rightIndex = new Map(question.right.map((o, i) => [o.id, i]));
+  return (
+    <article className="space-y-4" lang={lang}>
+      <div className="flex flex-wrap items-center gap-2">
+        <QuestionBadges question={question} />
+        {pyq?.filter((p) => p.examName).map((p, i) => (
+          <Badge key={i} size="xs" tone="sky">
+            {p.examName} {p.examYear}
+            {p.examSession ? ` · ${p.examSession}` : ""}
+          </Badge>
+        ))}
+        {marks?.marks && (
+          <span className="text-xs text-slate-500">
+            +{marks.marks}
+            {marks.negativeMarks && Number(marks.negativeMarks) > 0 ? ` / −${marks.negativeMarks}` : ""} marks
+          </span>
+        )}
+      </div>
+
+      {question.passage && (
+        <section className="rounded-xl border border-line bg-slate-50 p-4 text-sm dark:bg-white/5" aria-label="Passage">
+          <p className="mb-2 font-semibold text-fg">{question.passage.title}</p>
+          <ContentView doc={question.passage.body} imageSrc={imageSrc} lang={question.passage.language} />
+        </section>
+      )}
+
+      <ContentView doc={question.body} imageSrc={imageSrc} blankLabel={blankLabel} className="text-fg" />
+
+      {question.options.length > 0 && (
+        <ol className="space-y-2" aria-label="Options">
+          {question.options.map((o, i) => {
+            const right = correct.has(o.id);
+            return (
+              <li
+                key={o.id}
+                className={cn(
+                  "flex gap-3 rounded-lg border px-3 py-2",
+                  right ? "border-green-500 bg-green-50 dark:bg-green-500/10" : "border-line",
+                )}
+              >
+                <span className="font-semibold text-slate-500">{optionLetter(i)}.</span>
+                <ContentView doc={o.body} imageSrc={imageSrc} className="min-w-0 flex-1" />
+                {right && <Check className="size-4 shrink-0 text-green-600" aria-label="Correct" />}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {question.format === "MATCH" && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(["left", "right"] as const).map((side) => (
+            <ol key={side} className="space-y-2" aria-label={side === "left" ? "Column I" : "Column II"}>
+              <li className="text-xs font-bold tracking-wide text-slate-500 uppercase">{side === "left" ? "Column I" : "Column II"}</li>
+              {question[side].map((o, i) => (
+                <li key={o.id} className="flex gap-3 rounded-lg border border-line px-3 py-2">
+                  <span className="font-semibold text-slate-500">{side === "left" ? optionLetter(i) : `${i + 1}`}.</span>
+                  <ContentView doc={o.body} imageSrc={imageSrc} className="min-w-0 flex-1" />
+                </li>
+              ))}
+            </ol>
+          ))}
+        </div>
+      )}
+
+      {answer && (
+        <section className="space-y-2 rounded-xl border border-green-300 bg-green-50/60 p-4 text-sm dark:border-green-500/30 dark:bg-green-500/5" aria-label="Answer key">
+          <p className="font-semibold text-green-800 dark:text-green-300">Answer key</p>
+          {answer.kind === "single" && <p>{optionLetter(question.options.findIndex((o) => o.id === answer.optionId))}</p>}
+          {answer.kind === "multiple" && (
+            <p>{question.options.flatMap((o, i) => (answer.optionIds.includes(o.id) ? [optionLetter(i)] : [])).join(", ")}</p>
+          )}
+          {answer.kind === "numerical" && (
+            <p>
+              {answer.value}
+              {answer.unit ? ` ${answer.unit}` : ""}
+              {answer.tolerance ? ` (± ${answer.tolerance})` : ""}
+            </p>
+          )}
+          {answer.kind === "blank" &&
+            Object.entries(answer.blanks).map(([id, accepted]) => (
+              <p key={id}>
+                {id}: {accepted.join(" / ")}
+              </p>
+            ))}
+          {answer.kind === "match" && (
+            <p>
+              {Object.entries(answer.pairs)
+                .map(([l, r]) => `${optionLetter(leftIndex.get(l) ?? -1)} → ${(rightIndex.get(r) ?? -1) + 1}`)
+                .toSorted()
+                .join(", ")}
+            </p>
+          )}
+          {answer.kind === "descriptive" &&
+            (answer.guide ? <ContentView doc={answer.guide} imageSrc={imageSrc} /> : <p className="text-slate-500">No marking guide.</p>)}
+        </section>
+      )}
+      {solution && solution.blocks.length > 0 && (
+        <section className="space-y-2 rounded-xl border border-line p-4 text-sm" aria-label="Solution">
+          <p className="font-semibold text-fg">Solution</p>
+          <ContentView doc={solution} imageSrc={imageSrc} />
+        </section>
+      )}
+    </article>
+  );
+}

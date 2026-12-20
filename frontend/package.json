@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@simplewebauthn/browser": "14.0.0",
+    "katex": "0.19.1",
     "lucide-react": "^1.72.0",
     "next": "16.4.6",
     "next-themes": "^0.4.6",
