@@ -10,5 +10,6 @@ import { TaxonomyController, TaxonomySelectorController } from "./taxonomy.contr
   imports: [IdentityModule],
   controllers: [TaxonomyController, TaxonomySelectorController],
   providers: [TaxonomyCatalogue, TaxonomySyllabi, TaxonomySelectors],
+  exports: [TaxonomySelectors],
 })
 export class TaxonomyModule {}

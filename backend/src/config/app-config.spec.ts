@@ -40,7 +40,17 @@ describe("loadConfig", () => {
       },
       health: { databaseTimeoutMs: 2000 },
       swagger: { enabled: true },
+      media: {},
     });
+  });
+
+  it("reads an absolute media storage directory and refuses a relative one", () => {
+    expect(loadConfig({ ...base, MEDIA_STORAGE_DIR: "/var/lib/studyverse/media" }).media).toEqual({
+      storageDir: "/var/lib/studyverse/media",
+    });
+    expect(() => loadConfig({ ...base, MEDIA_STORAGE_DIR: "media" })).toThrow(
+      /MEDIA_STORAGE_DIR must be an absolute directory path/,
+    );
   });
 
   it("converts numbers, booleans and lists from strings", () => {

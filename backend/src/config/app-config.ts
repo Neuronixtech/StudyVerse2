@@ -50,6 +50,11 @@ export interface AppConfig {
   };
   health: { databaseTimeoutMs: number };
   swagger: { enabled: boolean };
+  /**
+   * Question bank images (Phase 5). Without a directory, uploads and image reads answer
+   * 503 media_unavailable; everything else works.
+   */
+  media: { storageDir?: string };
 }
 
 /**
@@ -67,6 +72,12 @@ export interface TransactionLimits {
 
 /** Fixed rather than configurable: no endpoint needs large JSON bodies (§9.7). */
 export const JSON_BODY_LIMIT = "100kb";
+/**
+ * The one exception: a question image upload carries its bytes base64-encoded in JSON
+ * (the API accepts JSON only). Images are at most 3 MiB, about 4 MiB encoded.
+ */
+export const MEDIA_UPLOAD_PATH = "/api/v1/admin/question-bank/media";
+export const MEDIA_UPLOAD_BODY_LIMIT = "5mb";
 
 @ValidatorConstraint({ name: "isPostgresUrl" })
 class IsPostgresUrl implements ValidatorConstraintInterface {
@@ -190,12 +201,19 @@ class EnvironmentVariables {
     message: "TRUST_PROXY must be true, false or a number of proxy hops",
   })
   TRUST_PROXY = "false";
+
+  @IsOptional()
+  @Matches(/^\/[A-Za-z0-9._/-]{1,250}$/, {
+    message: "MEDIA_STORAGE_DIR must be an absolute directory path",
+  })
+  MEDIA_STORAGE_DIR?: string;
 }
 
 const KNOWN_KEYS = Object.keys(new EnvironmentVariables()).concat([
   "NODE_ENV",
   "DATABASE_URL",
   "SWAGGER_ENABLED",
+  "MEDIA_STORAGE_DIR",
 ]);
 
 export class ConfigValidationError extends Error {
@@ -256,5 +274,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     health: { databaseTimeoutMs: vars.HEALTH_DB_TIMEOUT_MS },
     // API docs are on by default except in production (§9.7).
     swagger: { enabled: vars.SWAGGER_ENABLED ?? vars.NODE_ENV !== "production" },
+    media: vars.MEDIA_STORAGE_DIR ? { storageDir: vars.MEDIA_STORAGE_DIR } : {},
   };
 }
