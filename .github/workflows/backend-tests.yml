@@ -98,6 +98,7 @@ jobs:
           c045eb7a7916b7c19f72250ed219421dfb96aad2e03879b8fe5a3f68ce37e3f2  20261215120000_academic_taxonomy/migration.sql
           ba29a81f1389866330805a67974d06795cb8e0693046c71fa95264e01d439ab7  20261219000000_institution_access/migration.sql
           d341f8b4e80c9c4fcb017bdfcf87b42f0f69f33e6b06ac676a5c0a3f07b0ed7b  20261220000000_question_bank/migration.sql
+          de5536deccd846c239e828035259e44b46568a7a19f04dbb4dc8a545bd6c169d  20261221000000_paper_builder/migration.sql
           SUMS
 
       - name: Unit and HTTP tests (includes the OpenAPI contract check)
@@ -134,6 +135,11 @@ jobs:
           export DATABASE_URL="$TEST_DATABASE_URL" DATABASE_MIGRATION_URL="$TEST_DATABASE_MIGRATION_URL"
           export TEST_OWNER_SETUP_FILE="$RUNNER_TEMP/owner-enrollment"
           export AUTH_AUDIT_KEY="$(openssl rand -hex 32)" TEST_OWNER_PASSWORD="$(openssl rand -hex 24)"
+          # Question images: a fresh private directory for this step only, removed even when a test
+          # fails. Without it the API refuses image uploads (503). Its image checks are unchanged.
+          MEDIA_STORAGE_DIR="$(mktemp -d "$RUNNER_TEMP/question-media.XXXXXX")"
+          export MEDIA_STORAGE_DIR
+          trap 'rm -rf -- "$MEDIA_STORAGE_DIR"' EXIT
           npm --prefix backend run db:migrate:deploy
           printf '%s\n' "$TEST_OWNER_PASSWORD" | NODE_ENV=development npm --prefix backend run auth:bootstrap-owner -- --email "$TEST_OWNER_EMAIL" --name Owner --enrollment-file "$TEST_OWNER_SETUP_FILE"
           # The institutional edition (default build): Owner, Staff, taxonomy and the institution journey.
