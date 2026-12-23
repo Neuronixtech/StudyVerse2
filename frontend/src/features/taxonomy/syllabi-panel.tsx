@@ -20,6 +20,7 @@ import {
   type Version,
 } from "@/lib/taxonomy-client";
 import { activeBoards, activeCategories, activeLevels, nameOf } from "./programmes-panel";
+import { SyllabusCategoryField } from "./syllabus-category-field";
 import { RemotePicker } from "./remote-picker";
 import {
   ActiveBadge,
@@ -168,8 +169,8 @@ function SyllabusList({ onOpen }: { onOpen: (id: string) => void }) {
 }
 
 function CreateSyllabus({ onCreated }: { onCreated: (id: string) => void }) {
-  const [categoryId, setCategoryId] = useState("");
-  const [programmeId, setProgrammeId] = useState("");
+  const [{ categoryId, programmeId }, setSelection] = useState({ categoryId: "", programmeId: "" });
+  const [programmeRevision, setProgrammeRevision] = useState(0);
   const [academicYear, setAcademicYear] = useState("");
   const [name, setName] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -178,6 +179,7 @@ function CreateSyllabus({ onCreated }: { onCreated: (id: string) => void }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     const next: Record<string, string> = {};
+    if (!categoryId) next.category = "Choose an exam category.";
     if (!programmeId) next.programme = "Choose a programme.";
     if (!YEAR.test(academicYear.trim())) next.year = "Use a year like 2026, 2026-27 or 2026-2027.";
     if (name.trim().length < 2) next.name = "Enter at least 2 characters.";
@@ -194,28 +196,30 @@ function CreateSyllabus({ onCreated }: { onCreated: (id: string) => void }) {
     <form onSubmit={(e) => void submit(e)} aria-label="Create syllabus" className="space-y-3 rounded-xl border border-line bg-surface p-4" noValidate>
       <h2 className="font-bold text-fg">Create syllabus</h2>
       <div className="grid gap-3 sm:grid-cols-2">
-        <RemotePicker
-          label="Exam category"
-          required
+        <SyllabusCategoryField
           value={categoryId}
+          error={errors.category}
           onChange={(id) => {
-            setCategoryId(id);
-            setProgrammeId("");
+            setSelection({ categoryId: id, programmeId: "" });
+            setErrors((old) => ({ ...old, category: "", programme: "" }));
           }}
-          load={activeCategories}
-          name={nameOf}
-          none="Choose…"
         />
-        {/* Dependent selector: active programmes of the chosen category only. */}
         <RemotePicker<Programme>
           label="Programme"
           required
           error={errors.programme}
-          hint={categoryId ? "Add a missing programme under Programmes." : "Choose an exam category first."}
+          hint={categoryId ? "Choose a programme for this category." : "Choose an exam category first."}
           value={programmeId}
-          onChange={setProgrammeId}
+          onChange={(id) => setSelection({ categoryId, programmeId: id })}
           disabled={!categoryId}
-          scope={categoryId}
+          scope={categoryId + ":" + programmeRevision}
+          emptyContent={categoryId && (
+            <FirstProgramme categoryId={categoryId} onCreated={(id) => {
+              setSelection((current) => current.categoryId === categoryId ? { categoryId, programmeId: id } : current);
+              setProgrammeRevision((revision) => revision + 1);
+              setErrors((old) => ({ ...old, programme: "" }));
+            }} />
+          )}
           load={(p) =>
             categoryId
               ? taxonomyApi.programmes({ ...p, categoryId, status: "active" })
@@ -236,6 +240,31 @@ function CreateSyllabus({ onCreated }: { onCreated: (id: string) => void }) {
         {action.pending ? "Creating…" : "Create syllabus"}
       </Button>
     </form>
+  );
+}
+
+function FirstProgramme({ categoryId, onCreated }: { categoryId: string; onCreated: (id: string) => void }) {
+  const [boardId, setBoardId] = useState("");
+  const [levelId, setLevelId] = useState("");
+  const action = useAction();
+
+  async function add() {
+    const programme = await action.run(() => taxonomyApi.create<Programme>("programmes", {
+      categoryId, ...(boardId && { boardId }), ...(levelId && { levelId }),
+    }), "Programme added");
+    if (programme) onCreated(programme.id);
+  }
+
+  return (
+    <div className="mt-2 space-y-2">
+      <p className="text-sm text-slate-500">Add the first programme for this category. Board and level are optional.</p>
+      <RemotePicker label="Board" value={boardId} onChange={setBoardId} load={activeBoards} name={nameOf} none="No board" />
+      <RemotePicker label="Level" value={levelId} onChange={setLevelId} load={activeLevels} name={nameOf} none="No level" />
+      <ProblemCallout problem={action.problem} />
+      <Button type="button" size="sm" variant="secondary" disabled={action.pending} onClick={() => void add()}>
+        Add programme
+      </Button>
+    </div>
   );
 }
 
