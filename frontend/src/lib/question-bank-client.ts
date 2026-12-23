@@ -285,6 +285,7 @@ export type QuestionInput = {
   solution?: ContentDoc | null;
 };
 export type QuestionFilters = {
+  offeringIds?: string[];
   categoryId?: string;
   versionId?: string;
   offeringId?: string;

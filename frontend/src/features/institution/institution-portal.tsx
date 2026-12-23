@@ -188,6 +188,10 @@ function OverviewView({ overview, categories }: { overview: InstitutionOverview;
         </Callout>
       )}
 
+      {active && <nav aria-label="Question papers" className="flex flex-wrap gap-3">
+        <ButtonLink href="/institution/papers/new">Create Question Paper</ButtonLink>
+        <ButtonLink href="/institution/papers" variant="secondary">My Question Papers</ButtonLink>
+      </nav>}
       {active && (
         <Card>
           <CardHeader

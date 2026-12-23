@@ -62,11 +62,17 @@ export function BankFilters({
   filters,
   onChange,
   counts,
+  fixedSyllabus = false,
+  fixedFormat = false,
+  fixedOffering = false,
 }: {
   categories: CategoryRef[];
   filters: QuestionFilters;
   onChange: (change: Partial<QuestionFilters>) => void;
   counts?: BankPage["counts"];
+  fixedSyllabus?: boolean;
+  fixedFormat?: boolean;
+  fixedOffering?: boolean;
 }) {
   const [text, setText] = useState(filters.q ?? "");
   useEffect(() => {
@@ -77,7 +83,7 @@ export function BankFilters({
     // Only the typed text starts a search.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
-  const editions = useLoad(filters.categoryId ?? null, () => questionBank.editions(filters.categoryId ?? ""));
+  const editions = useLoad(fixedSyllabus ? null : filters.categoryId ?? null, () => questionBank.editions(filters.categoryId ?? ""));
   const outline = useLoad(filters.versionId ?? null, () => questionBank.outline(filters.versionId ?? ""));
   const facets = useLoad(`facets:${filters.categoryId ?? ""}`, () => questionBank.facets(filters.categoryId));
   const subject = outline.data?.subjects.find((s) => s.id === filters.offeringId);
@@ -102,8 +108,8 @@ export function BankFilters({
     <div className="space-y-4">
       <Field label="Search">{(p) => <Input {...p} type="search" maxLength={200} placeholder="Words in the question (any language)" value={text} onChange={(e) => setText(e.target.value)} />}</Field>
       <div className="grid gap-3 sm:grid-cols-2">
-        {select("Exam category", filters.categoryId, categories, (id) => onChange({ categoryId: id || undefined }), "All licensed categories")}
-        {select(
+        {!fixedSyllabus && select("Exam category", filters.categoryId, categories, (id) => onChange({ categoryId: id || undefined }), "All licensed categories")}
+        {!fixedSyllabus && select(
           "Syllabus edition",
           filters.versionId,
           (editions.data?.items ?? []).map((e) => ({ id: e.versionId, name: [e.name, e.academicYear, e.board, e.level, `edition ${e.edition}`].filter(Boolean).join(" · ") })),
@@ -114,10 +120,10 @@ export function BankFilters({
         {select(
           "Subject",
           filters.offeringId,
-          outline.data?.subjects ?? [],
+          (outline.data?.subjects ?? []).filter(s=>!filters.offeringIds?.length || filters.offeringIds.includes(s.id)),
           (id) => onChange({ offeringId: id || undefined }),
           filters.versionId ? "All subjects" : "Choose an edition first",
-          !filters.versionId,
+          !filters.versionId || fixedOffering,
         )}
         {select(
           "Chapter",
@@ -149,7 +155,7 @@ export function BankFilters({
           ))}
         </div>
       </fieldset>
-      <fieldset>
+      <fieldset disabled={fixedFormat}>
         <legend className="mb-1.5 text-sm font-semibold text-fg">Format</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {FORMATS.map((f) => (
@@ -215,7 +221,8 @@ export function BankFilters({
 
 /**
  * A page of published questions. With `selection`, each row has a checkbox: paper
- * selection (Phase 6) passes the chosen ids and a toggle.
+ * selection (Phase 6) passes the chosen ids and a toggle. A row with an `unavailable`
+ * reason shows it and cannot be toggled.
  */
 export function BankQuestionList({
   page,
@@ -226,7 +233,11 @@ export function BankQuestionList({
   page?: BankPage;
   loading?: boolean;
   onPreview: (itemId: string) => void;
-  selection?: { selected: ReadonlySet<string>; onToggle: (itemId: string) => void };
+  selection?: {
+    selected: ReadonlySet<string>;
+    onToggle: (itemId: string) => void;
+    unavailable?: (itemId: string) => string | undefined;
+  };
 }) {
   if (!page)
     return (
@@ -237,35 +248,47 @@ export function BankQuestionList({
   if (!page.items.length) return <p className="px-5 py-8 text-center text-sm text-slate-500">No published questions match these filters.</p>;
   return (
     <ul className={loading ? "divide-y divide-line opacity-60" : "divide-y divide-line"} aria-busy={loading}>
-      {page.items.map((q) => (
-        <li key={q.id} className="flex items-start gap-3 px-5 py-4">
-          {selection && (
-            <input
-              type="checkbox"
-              className="mt-1 size-4 accent-brand-600"
-              aria-label="Select question"
-              checked={selection.selected.has(q.id)}
-              onChange={() => selection.onToggle(q.id)}
-            />
-          )}
-          <button type="button" onClick={() => onPreview(q.id)} className="min-w-0 flex-1 space-y-1 text-left">
-            <span className="line-clamp-2 block text-sm font-semibold text-fg hover:text-brand-700" lang={q.language}>
-              {q.excerpt || "(diagram question)"}
-            </span>
-            <span className="block truncate text-xs text-slate-500">
-              {q.placement.category.name} · {placementText(q.placement)}
-            </span>
-            <span className="flex flex-wrap items-center gap-1.5">
-              <QuestionBadges question={q} />
-              {q.pyq.map((p, i) => (
-                <Badge key={i} size="xs" tone="sky">
-                  {p.examName} {p.examYear}
-                </Badge>
-              ))}
-            </span>
-          </button>
-        </li>
-      ))}
+      {page.items.map((q) => {
+        const reason = selection?.unavailable?.(q.id);
+        return (
+          <li key={q.id} className="flex items-start gap-3 px-5 py-4">
+            {selection && (
+              <input
+                type="checkbox"
+                className="mt-1 size-4 accent-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label="Select question"
+                aria-describedby={reason ? `unavailable-${q.id}` : undefined}
+                disabled={!!reason}
+                checked={selection.selected.has(q.id)}
+                onChange={() => selection.onToggle(q.id)}
+              />
+            )}
+            <div className="min-w-0 flex-1 space-y-1">
+              <button type="button" onClick={() => onPreview(q.id)} className="block w-full space-y-1 text-left">
+                <span className="line-clamp-2 block text-sm font-semibold text-fg hover:text-brand-700" lang={q.language}>
+                  {q.excerpt || "(diagram question)"}
+                </span>
+                <span className="block truncate text-xs text-slate-500">
+                  {q.placement.category.name} · {placementText(q.placement)}
+                </span>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <QuestionBadges question={q} />
+                  {q.pyq.map((p, i) => (
+                    <Badge key={i} size="xs" tone="sky">
+                      {p.examName} {p.examYear}
+                    </Badge>
+                  ))}
+                </span>
+              </button>
+              {reason && (
+                <p id={`unavailable-${q.id}`} className="text-xs font-semibold text-fg">
+                  {reason}
+                </p>
+              )}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
