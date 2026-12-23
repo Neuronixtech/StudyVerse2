@@ -1,3 +1,4 @@
+import { PaperModule } from "./papers/paper.module.js";
 import { IdentityModule } from "./identity/identity.module.js";
 import { Module, type DynamicModule } from "@nestjs/common";
 import type { AppConfig } from "./config/app-config.js";
@@ -24,6 +25,7 @@ export class AppModule {
         TaxonomyModule,
         InstitutionModule,
         QuestionsModule,
+        PaperModule,
       ],
     };
   }

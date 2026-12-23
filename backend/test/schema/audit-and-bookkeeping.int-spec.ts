@@ -149,6 +149,7 @@ describe("Prisma migration bookkeeping (_prisma_migrations)", () => {
         { migration_name: "20261215120000_academic_taxonomy" },
         { migration_name: "20261219000000_institution_access" },
         { migration_name: "20261220000000_question_bank" },
+        { migration_name: "20261221000000_paper_builder" },
       ]);
     }, true);
     expect(runPrisma(["migrate", "status"], TEST_DATABASE_MIGRATION_URL)).toContain(

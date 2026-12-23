@@ -188,7 +188,8 @@ export function audit(
   req: Request,
   actorUserId: string,
   action: string,
-  targetType: "QuestionBankItem" | "QuestionRevision" | "QuestionPassage" | "MediaAsset",
+  targetType:
+    "QuestionBankItem" | "QuestionRevision" | "QuestionPassage" | "MediaAsset" | "ExamPaper",
   targetId: string,
   metadata?: Prisma.InputJsonValue,
 ) {

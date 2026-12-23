@@ -70,7 +70,7 @@ class PyqView {
 }
 
 /** Safe content shared by every audience: no answer, no solution. */
-class QuestionContent {
+export class QuestionContent {
   @ApiProperty({ enum: FORMATS }) format!: string;
   @ApiProperty({ enum: STRUCTURES, isArray: true }) structures!: string[];
   @ApiProperty({ enum: DIFFICULTIES, nullable: true }) difficulty!: string | null;

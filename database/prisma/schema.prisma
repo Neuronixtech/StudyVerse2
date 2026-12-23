@@ -877,6 +877,8 @@ model SyllabusVersion {
 
   questionRevisions QuestionRevision[]
 
+  papers ExamPaper[]
+
   @@unique([syllabusId, edition])
   @@unique([id, categoryId])
   @@index([categoryId, state])
@@ -1265,6 +1267,8 @@ model Institution {
   invitations InstitutionInvitation[]
   periods     InstitutionSubscription[]
   grants      InstitutionCategoryGrant[]
+
+  papers ExamPaper[]
 
   @@index([status, name])
   @@index([createdById])
@@ -1786,6 +1790,8 @@ model QuestionRevision {
   assets      QuestionRevisionAsset[]
   events      QuestionEvent[]
   searchEntry QuestionSearch?
+
+  placements PaperPlacement[]
 
   @@unique([itemId, number])
   @@unique([id, itemId])
@@ -2596,4 +2602,64 @@ model IdempotencyRecord {
   @@unique([operation, actorKey, idempotencyKey])
   @@index([expiresAt])
   @@map("idempotency_records")
+}
+
+// Programme, board and academic level are determined by the pinned syllabus edition.
+model ExamPaper {
+  id            String          @id @default(uuid()) @db.Uuid
+  institutionId String          @map("institution_id") @db.Uuid
+  categoryId    String          @map("category_id") @db.Uuid
+  versionId     String          @map("version_id") @db.Uuid
+  title         String          @db.VarChar(200)
+  subtitle      String          @default("") @db.VarChar(240)
+  instructions  String          @default("")
+  examDate      String?         @map("exam_date") @db.VarChar(10)
+  minutes       Int?
+  maximum       Int?
+  subjects      String[]        @db.Uuid
+  method        String          @default("MANUAL")
+  edit          Int             @default(1)
+  presented     Int             @default(0)
+  total         Int             @default(0)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  institution   Institution     @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  version       SyllabusVersion @relation(fields: [versionId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  sections      PaperSection[]
+
+  @@index([institutionId, updatedAt, id])
+  @@map("exam_papers")
+}
+
+model PaperSection {
+  paperId      String           @map("paper_id") @db.Uuid
+  position     Int
+  title        String           @db.VarChar(160)
+  instructions String
+  offeringId   String?          @map("offering_id") @db.Uuid
+  format       String?          @db.VarChar(16)
+  marks        Int
+  negative     Int
+  answerCount  Int?             @map("answer_count")
+  paper        ExamPaper        @relation(fields: [paperId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  placements   PaperPlacement[]
+
+  @@id([paperId, position])
+  @@map("paper_sections")
+}
+
+model PaperPlacement {
+  paperId         String           @map("paper_id") @db.Uuid
+  sectionPosition Int              @map("section_position")
+  position        Int
+  revisionId      String           @map("revision_id") @db.Uuid
+  itemId          String           @map("item_id") @db.Uuid
+  marks           Int?
+  section         PaperSection     @relation(fields: [paperId, sectionPosition], references: [paperId, position], onDelete: Cascade, onUpdate: Restrict)
+  revision        QuestionRevision @relation(fields: [revisionId, itemId], references: [id, itemId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([paperId, itemId])
+  @@unique([paperId, position])
+  @@index([revisionId, itemId])
+  @@map("paper_placements")
 }

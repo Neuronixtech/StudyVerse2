@@ -6765,6 +6765,18 @@
                 "oldest"
               ]
             }
+          },
+          {
+            "name": "offeringIds",
+            "required": false,
+            "in": "query",
+            "description": "Limit the pool to these syllabus offerings (comma-separated UUIDs).",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         ],
         "responses": {
@@ -7008,6 +7020,261 @@
         "responses": {
           "200": {
             "description": "The image bytes."
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers": {
+      "get": {
+        "operationId": "PaperController_list_v1",
+        "parameters": [
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperLibraryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      },
+      "post": {
+        "operationId": "PaperController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}": {
+      "get": {
+        "operationId": "PaperController_detail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      },
+      "put": {
+        "operationId": "PaperController_save_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Draft edit conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/discard": {
+      "post": {
+        "operationId": "PaperController_discard_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperId"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request or proof"
@@ -11800,6 +12067,521 @@
         "required": [
           "exams",
           "years"
+        ]
+      },
+      "LibraryEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "presented": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number",
+            "description": "Calculated maximum in hundredths of a mark."
+          },
+          "title": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string"
+          },
+          "subjects": {
+            "description": "Subject labels. Empty means all subjects of the edition.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "MANUAL"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "edit",
+          "presented",
+          "total",
+          "title",
+          "categoryId",
+          "category",
+          "subjects",
+          "method",
+          "status",
+          "updatedAt"
+        ]
+      },
+      "PaperLibraryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryEntry"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ]
+      },
+      "QuestionContent": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTIPLE",
+              "NUMERICAL",
+              "BLANK",
+              "MATCH",
+              "DESCRIPTIVE"
+            ]
+          },
+          "structures": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ASSERTION_REASON",
+                "STATEMENT",
+                "DIAGRAM",
+                "PASSAGE",
+                "CASE_STUDY",
+                "GRAPH"
+              ]
+            }
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "EASY",
+              "MEDIUM",
+              "HARD"
+            ],
+            "nullable": true
+          },
+          "language": {
+            "type": "string"
+          },
+          "body": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Content document v1."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "right": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "passage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PassageView"
+              }
+            ]
+          },
+          "passageOrder": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "format",
+          "structures",
+          "difficulty",
+          "language",
+          "body",
+          "options",
+          "left",
+          "right",
+          "passage",
+          "passageOrder"
+        ]
+      },
+      "SelectedQuestion": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "number"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offeringId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "format": {
+            "type": "string"
+          },
+          "difficulty": {
+            "type": "string",
+            "nullable": true
+          },
+          "passageId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "content": {
+            "nullable": true,
+            "description": "Public prompt and options. Null for an unavailable revision.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuestionContent"
+              }
+            ]
+          }
+        },
+        "required": [
+          "revisionId",
+          "itemId",
+          "offeringId",
+          "format",
+          "difficulty",
+          "passageId",
+          "excerpt",
+          "content"
+        ]
+      },
+      "SavedSection": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "offeringId": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "number"
+          },
+          "negative": {
+            "type": "number"
+          },
+          "answerCount": {
+            "type": "number"
+          },
+          "position": {
+            "type": "number"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedQuestion"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "instructions",
+          "marks",
+          "negative",
+          "position",
+          "questions"
+        ]
+      },
+      "PaperDetail": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "versionId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "examDate": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "institutionName": {
+            "type": "string"
+          },
+          "version": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Edition, syllabus, programme labels and subject offerings."
+          },
+          "passages": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Passage versions keyed by UUID, shared by selected questions."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedSection"
+            }
+          }
+        },
+        "required": [
+          "categoryId",
+          "versionId",
+          "title",
+          "subtitle",
+          "instructions",
+          "subjects",
+          "id",
+          "edit",
+          "institutionName",
+          "version",
+          "passages",
+          "sections"
+        ]
+      },
+      "PlacementDto": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "revisionId"
+        ]
+      },
+      "SectionDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "offeringId": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "number"
+          },
+          "negative": {
+            "type": "number"
+          },
+          "answerCount": {
+            "type": "number"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlacementDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "instructions",
+          "marks",
+          "negative",
+          "questions"
+        ]
+      },
+      "PaperDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "versionId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "examDate": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "expectedEdit": {
+            "type": "number"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SectionDto"
+            }
+          }
+        },
+        "required": [
+          "categoryId",
+          "versionId",
+          "title",
+          "subtitle",
+          "instructions",
+          "subjects",
+          "expectedEdit",
+          "sections"
+        ]
+      },
+      "PaperSaved": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "presented": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number",
+            "description": "Calculated maximum in hundredths of a mark."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "edit",
+          "presented",
+          "total",
+          "issues"
+        ]
+      },
+      "DiscardDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "expectedEdit"
+        ]
+      },
+      "PaperId": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
         ]
       },
       "FieldErrorSchema": {

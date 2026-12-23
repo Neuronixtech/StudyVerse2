@@ -350,6 +350,230 @@ describe("Central question bank", () => {
     rmSync(mediaDir, { recursive: true, force: true });
   });
 
+  describe("Institution paper drafts", () => {
+    it("saves and reopens 300 published placements; a 301st, expiry or suspension leaves the saved edit intact", async () => {
+      const at = await place("Boundary");
+      const a = await institution([at.categoryId], "none");
+      const pins = Array.from({ length: 301 }, () => ({
+        itemId: randomUUID(),
+        revisionId: randomUUID(),
+      }));
+      const now = new Date();
+      // Bulk fixture creation follows the DB publication transitions and all constraints.
+      const placement = {
+        categoryId: at.categoryId,
+        syllabusVersionId: at.versionId,
+        offeringId: at.offeringId,
+        chapterId: at.chapterId,
+        format: "DESCRIPTIVE",
+        difficulty: "EASY",
+        language: "en",
+      };
+      await db.$transaction(async (tx) => {
+        await tx.questionBankItem.createMany({
+          data: pins.map((p) => ({
+            id: p.itemId,
+            cohort: "PHOTON",
+            categoryId: at.categoryId,
+            createdById: ownerId,
+          })),
+        });
+        await tx.questionRevision.createMany({
+          data: pins.map((p, n) => ({
+            ...placement,
+            id: p.revisionId,
+            itemId: p.itemId,
+            number: 1,
+            body: {
+              v: 1,
+              blocks: [{ kind: "paragraph", children: [{ kind: "text", text: "Explain " + n }] }],
+            },
+            authorId: ownerId,
+            editorId: ownerId,
+          })),
+        });
+        const where = { categoryId: at.categoryId };
+        await tx.questionRevision.updateMany({
+          where,
+          data: { state: "IN_REVIEW", digest: "a".repeat(64), submittedAt: now },
+        });
+        await tx.questionRevision.updateMany({
+          where,
+          data: { state: "APPROVED", approvedById: ownerId, approvedAt: now },
+        });
+        await tx.questionRevision.updateMany({
+          where,
+          data: { state: "PUBLISHED", publishedById: ownerId, publishedAt: now },
+        });
+        await tx.$executeRaw`UPDATE question_bank_items i SET current_revision_id=r.id,head_revision_id=r.id FROM question_revisions r WHERE r.item_id=i.id AND r.category_id=${at.categoryId}::uuid`;
+        await tx.questionSearch.createMany({
+          data: pins.map((p, n) => ({ ...placement, ...p, sampleKey: n, publishedAt: now })),
+        });
+      });
+      const questions = pins.map(({ revisionId }) => ({ revisionId }));
+      const section = {
+        title: "A",
+        instructions: "",
+        marks: 125,
+        negative: 0,
+        questions: questions.slice(0, 150),
+      };
+      const draft = {
+        categoryId: at.categoryId,
+        versionId: at.versionId,
+        subjects: [],
+        title: "Boundary",
+        subtitle: "",
+        instructions: "",
+        expectedEdit: 0,
+        sections: [section, { ...section, title: "B", questions: questions.slice(150, 300) }],
+      };
+      const endsAt = new Date(Date.now() + 2000);
+      await db.institutionSubscription.create({
+        data: {
+          institutionId: a.id,
+          startsAt: new Date(Date.now() - 60000),
+          endsAt,
+          createdById: ownerId,
+        },
+      });
+      const start = performance.now();
+      const saved = body<{ id: string; edit: number; total: number }>(
+        await api("post", "institution/papers", a.cookie, draft).expect(201),
+      );
+      const afterSave = performance.now();
+      const path = "institution/papers/" + saved.id;
+      const detail = await api("get", path, a.cookie).expect(200);
+      const readMs = Math.round(performance.now() - afterSave);
+      console.info("300-question HTTP fixture", {
+        createMs: Math.round(afterSave - start),
+        readMs,
+        bytes: Buffer.byteLength(detail.text),
+      });
+      expect(saved.total).toBe(37500);
+      expect(body(detail)).toMatchObject({ presented: 300, edit: 1 });
+      await api("put", path, a.cookie, {
+        ...draft,
+        expectedEdit: 1,
+        sections: [section, { ...section, questions: questions.slice(150) }],
+      }).expect(400);
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.max(0, endsAt.getTime() - Date.now() + 20)),
+      );
+      await api("put", path, a.cookie, { ...draft, expectedEdit: 1 }).expect(403);
+      await db.institutionSubscription.create({
+        data: {
+          institutionId: a.id,
+          startsAt: new Date(),
+          endsAt: new Date(Date.now() + 86400000),
+          createdById: ownerId,
+        },
+      });
+      await admin("post", a.id + "/suspend", { reason: "Fixture suspension" }).expect(200);
+      await api("get", path, a.cookie).expect(401);
+      expect(
+        await db.examPaper.findUnique({
+          where: { id: saved.id },
+          select: { edit: true, presented: true },
+        }),
+      ).toEqual({ edit: 1, presented: 300 });
+    });
+
+    it("pins published questions, rejects stale and out-of-scope writes atomically, and preserves an archived selection", async () => {
+      const a = await institution([neet.categoryId]),
+        b = await institution([neet.categoryId]);
+      const q = await published(mcq(neet));
+      const foreign = await published(mcq(jee));
+      const root = "institution/papers";
+      const section = {
+        title: "Part A",
+        instructions: "",
+        marks: 125,
+        negative: 0,
+        questions: [{ revisionId: q.head.id }],
+      };
+      const draft = {
+        categoryId: neet.categoryId,
+        versionId: neet.versionId,
+        title: "Midterm",
+        instructions: "",
+        subtitle: "",
+        subjects: [neet.offeringId],
+        expectedEdit: 0,
+        sections: [section],
+      };
+      const result = body<{ id: string; edit: number; total: number }>(
+        await api("post", root, a.cookie, draft).expect(201),
+      );
+      expect(result.total).toBe(125);
+      const path = root + "/" + result.id;
+      await api("get", path, b.cookie).expect(404);
+      await api("get", path, owner).expect(403);
+      const detail = await api("get", path, a.cookie).expect(200);
+      expect(JSON.stringify(detail.body)).not.toMatch(/SECRET-SOLUTION|"answer"|"solution"/);
+      const update = { ...draft, expectedEdit: 1 };
+      for (const revisionId of [q.head.id, foreign.head.id]) {
+        await api("put", path, a.cookie, {
+          ...update,
+          sections: [section, { ...section, questions: [{ revisionId }] }],
+        }).expect(400);
+      }
+      await api("put", path, a.cookie, { ...update, sections: [{ ...section, marks: -1 }] }).expect(
+        400,
+      );
+      const race = await Promise.all([
+        api("put", path, a.cookie, update),
+        api("put", path, a.cookie, update),
+      ]);
+      expect(race.map((r) => r.status).toSorted((left, right) => left - right)).toEqual([200, 409]);
+      await qb("post", `questions/${q.id}/archive`, {
+        expectedEdit: q.edit,
+        reason: "Withdrawn",
+      }).expect(200);
+      expect(body(await api("get", path, a.cookie).expect(200))).toMatchObject({
+        edit: 2,
+        sections: [{ questions: [{ itemId: q.id, revisionId: q.head.id, content: null }] }],
+      });
+      await api("put", path, a.cookie, { ...update, expectedEdit: 2 }).expect(200);
+      // Force the last write (the audit event) to fail, after replacing the layout.
+      // The constraint is confined to this disposable test and removed even on failure.
+      const migrator = await connectAsMigrator();
+      try {
+        await migrator.query(
+          "ALTER TABLE audit_logs ADD CONSTRAINT fixture_block_paper_save CHECK (action <> 'paper.update') NOT VALID",
+        );
+        await api("put", path, a.cookie, {
+          ...update,
+          expectedEdit: 3,
+          title: "Failed edit",
+          sections: [],
+        }).expect(500);
+      } finally {
+        await migrator.query(
+          "ALTER TABLE audit_logs DROP CONSTRAINT IF EXISTS fixture_block_paper_save",
+        );
+        await migrator.end();
+      }
+      expect(body(await api("get", path, a.cookie).expect(200))).toMatchObject({
+        edit: 3,
+        title: "Midterm",
+        sections: [{ questions: [{ revisionId: q.head.id }] }],
+      });
+      await api("post", path + "/discard", b.cookie, { expectedEdit: 3 }).expect(404);
+      await api("post", path + "/discard", a.cookie, { expectedEdit: 2 }).expect(409);
+      const grant = await db.institutionCategoryGrant.findFirstOrThrow({
+        where: { institutionId: a.id, revokedAt: null },
+      });
+      await db.institutionCategoryGrant.update({
+        where: { id: grant.id },
+        data: { revokedAt: new Date(), revokedById: ownerId },
+      });
+      await api("get", path, a.cookie).expect(404);
+      await api("post", path + "/discard", a.cookie, { expectedEdit: 3 }).expect(404);
+      expect(await db.examPaper.count({ where: { id: result.id, edit: 3 } })).toBe(1);
+    });
+  });
+
   describe("Authoring and validation", () => {
     it("creates a single-correct MCQ draft; answers and solutions only through the audited secret route", async () => {
       const q = await create(mcq(neet));
@@ -801,7 +1025,9 @@ describe("Central question bank", () => {
           }),
         ),
       );
-      expect(edits.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([200, 409]);
+      expect(edits.map((r) => r.status).toSorted((left, right) => left - right)).toEqual([
+        200, 409,
+      ]);
       const fresh = body<Detail>(await qb("get", `questions/${q.id}`).expect(200));
       const approved = await approve(await submit(fresh));
       const publications = await Promise.all(
@@ -809,7 +1035,9 @@ describe("Central question bank", () => {
           qb("post", `revisions/${approved.head.id}/publish`, { expectedEdit: approved.head.edit }),
         ),
       );
-      expect(publications.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([200, 409]);
+      expect(publications.map((r) => r.status).toSorted((left, right) => left - right)).toEqual([
+        200, 409,
+      ]);
       expect(await db.questionSearch.count({ where: { itemId: q.id } })).toBe(1);
       expect(await db.questionEvent.count({ where: { itemId: q.id, action: "PUBLISHED" } })).toBe(
         1,

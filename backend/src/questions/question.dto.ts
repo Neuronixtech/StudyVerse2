@@ -432,6 +432,18 @@ export const ADMIN_STATUSES = [
   "ALL",
 ] as const;
 
+export class BankFilterQuery extends QuestionFilterQuery {
+  @ApiPropertyOptional({
+    type: [String],
+    description: "Limit the pool to these syllabus offerings (comma-separated UUIDs).",
+  })
+  @IsOptional()
+  @Transform(list)
+  @ArrayMaxSize(100)
+  @IsUUID("all", { each: true })
+  offeringIds?: string[];
+}
+
 export class AdminQuestionQuery extends QuestionFilterQuery {
   @ApiPropertyOptional({
     enum: ADMIN_STATUSES,

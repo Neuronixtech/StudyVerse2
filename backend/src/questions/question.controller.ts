@@ -28,7 +28,7 @@ import {
   ExpectedEditDto,
   OptionalReasonDto,
   PassageQuery,
-  QuestionFilterQuery,
+  BankFilterQuery,
   ReasonDto,
   SaveDraftDto,
   UploadImageDto,
@@ -333,7 +333,7 @@ export class InstitutionQuestionBankController {
   @Get("questions")
   @ApiResponse({ status: 200, type: BankQuestionPage })
   @ApiResponse({ status: 403, description: "subscription_inactive or institution_only" })
-  bankQuestions(@Req() req: Request, @Query(valid(QuestionFilterQuery)) q: QuestionFilterQuery) {
+  bankQuestions(@Req() req: Request, @Query(valid(BankFilterQuery)) q: BankFilterQuery) {
     return this.bank.list(req, q);
   }
 

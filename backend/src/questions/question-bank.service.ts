@@ -6,7 +6,7 @@ import { notLicensed } from "../institutions/institution.support.js";
 import type { Transaction } from "../identity/security.js";
 import { searchQuery } from "./question-admin.service.js";
 import { QuestionLibrary } from "./question-library.service.js";
-import type { QuestionFilterQuery } from "./question.dto.js";
+import type { BankFilterQuery } from "./question.dto.js";
 import { LIST_LIMITS } from "./question.support.js";
 import {
   contentOut,
@@ -68,7 +68,7 @@ export class InstitutionQuestionBank {
     return ids;
   }
 
-  list(req: Request, query: QuestionFilterQuery) {
+  list(req: Request, query: BankFilterQuery) {
     const limit = query.limit ?? LIST_LIMITS.pageSize;
     const offset = query.offset ?? 0;
     return this.access.read(async (tx) => {
@@ -274,10 +274,11 @@ export class InstitutionQuestionBank {
  * WHERE clause over the published projection. The licence list is always applied
  * first and is never empty here; every value is a bound parameter.
  */
-export function browseFilters(categories: string[], q: QuestionFilterQuery): Prisma.Sql {
+export function browseFilters(categories: string[], q: BankFilterQuery): Prisma.Sql {
   if (!categories.length) throw new Error("A licence list is required.");
   const parts: Prisma.Sql[] = [Prisma.sql`s.category_id = ANY(${categories}::uuid[])`];
   if (q.versionId) parts.push(Prisma.sql`s.syllabus_version_id = ${q.versionId}::uuid`);
+  if (q.offeringIds?.length) parts.push(Prisma.sql`s.offering_id = ANY(${q.offeringIds}::uuid[])`);
   if (q.offeringId) parts.push(Prisma.sql`s.offering_id = ${q.offeringId}::uuid`);
   if (q.chapterId) parts.push(Prisma.sql`s.chapter_id = ${q.chapterId}::uuid`);
   if (q.topicId) parts.push(Prisma.sql`s.topic_id = ${q.topicId}::uuid`);
