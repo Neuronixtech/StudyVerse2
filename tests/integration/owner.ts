@@ -1,7 +1,9 @@
-import { expect, type APIRequestContext, type CDPSession, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Browser, type CDPSession, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mailLink } from "./mail.js";
 
 /*
  * Shared fixtures for the browser suites. The Owner's one-time setup code is spent once, by the
@@ -73,6 +75,37 @@ export async function publishedCategory(request: APIRequestContext, name: string
   return category.id;
 }
 export const indiaDate = (days = 0) => new Date(Date.now() + 330 * 60_000 + days * 86_400_000).toISOString().slice(0, 10);
+
+/** An institution licensed for one category with a running period; returns its signed-in page and id. */
+export async function licensedInstitution(owner: Page, browser: Browser, categoryId: string, t: string) {
+  const email = "bank-" + randomUUID() + "@example.test";
+  const created = await send<{ id: string; edit: number }>(owner.request, "post", "admin/institutions", {
+    name: "Bank Academy " + t + " " + randomUUID().slice(0, 4),
+    contactEmail: email,
+  });
+  await send(owner.request, "post", `admin/institutions/${created.id}/invitation`);
+  const link = await mailLink(owner.request, email, "Set up your institution's Photon Educare account");
+  const password = randomUUID();
+  // A clean context: never the Owner's saved session (signing in here would replace it).
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const accepted = await context.request.post("/api/v1/auth/institution-invitations/accept", {
+    headers: csrf,
+    data: { token: new URLSearchParams(link.hash.slice(1)).get("token"), newPassword: password },
+  });
+  expect(accepted.status()).toBe(204);
+  await send(owner.request, "put", `admin/institutions/${created.id}/categories`, {
+    categoryIds: [categoryId],
+    expectedEdit: created.edit,
+  });
+  await send(owner.request, "post", `admin/institutions/${created.id}/periods`, { startDate: indiaDate(-1), endDate: indiaDate(30) });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await page.getByLabel("Email address").fill(email);
+  await page.locator('input[name="password"]').fill(password);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page).toHaveURL(/\/institution$/);
+  return { id: created.id, page, context };
+}
 
 /*
  * The API allows each client address 240 requests a minute (a fixed window, as in production),

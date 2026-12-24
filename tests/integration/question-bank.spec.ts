@@ -1,44 +1,12 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { mailLink } from "./mail.js";
-import { OWNER_SESSION, csrf, freshRateWindow, indiaDate, noteApiUse, publishedCategory, send } from "./owner.js";
+import { OWNER_SESSION, csrf, freshRateWindow, indiaDate, licensedInstitution, noteApiUse, publishedCategory, send } from "./owner.js";
 
 // Photon Exam Phase 5: the central question bank across the admin UI, API, PostgreSQL and the
 // institution browser. Independent of every other test: it needs only the owner-setup project,
 // and continues the Owner session that project signed in (sign-in attempts per address are
 // limited, as in production, and other suites use them).
 test.use({ storageState: OWNER_SESSION });
-
-/** An institution licensed for one category with a running period; returns its signed-in page and id. */
-async function licensedInstitution(owner: Page, browser: Browser, categoryId: string, t: string) {
-  const email = "bank-" + randomUUID() + "@example.test";
-  const created = await send<{ id: string; edit: number }>(owner.request, "post", "admin/institutions", {
-    name: "Bank Academy " + t + " " + randomUUID().slice(0, 4),
-    contactEmail: email,
-  });
-  await send(owner.request, "post", `admin/institutions/${created.id}/invitation`);
-  const link = await mailLink(owner.request, email, "Set up your institution's Photon Educare account");
-  const password = randomUUID();
-  // A clean context: never the Owner's saved session (signing in here would replace it).
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const accepted = await context.request.post("/api/v1/auth/institution-invitations/accept", {
-    headers: csrf,
-    data: { token: new URLSearchParams(link.hash.slice(1)).get("token"), newPassword: password },
-  });
-  expect(accepted.status()).toBe(204);
-  await send(owner.request, "put", `admin/institutions/${created.id}/categories`, {
-    categoryIds: [categoryId],
-    expectedEdit: created.edit,
-  });
-  await send(owner.request, "post", `admin/institutions/${created.id}/periods`, { startDate: indiaDate(-1), endDate: indiaDate(30) });
-  const page = await context.newPage();
-  await page.goto("/login");
-  await page.getByLabel("Email address").fill(email);
-  await page.locator('input[name="password"]').fill(password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page).toHaveURL(/\/institution$/);
-  return { id: created.id, page, context };
-}
 
 test("the Owner authors, reviews and publishes an MCQ; only a licensed, subscribed institution finds it", async ({ page, browser }) => {
   test.setTimeout(240_000);
