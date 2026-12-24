@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ContentDoc } from "@/lib/question-bank-client";
-import { MarkupError, blanksOf, fromDrafts, parseInline, plainText, serializeInline, toDrafts } from "./markup";
+import { MarkupError, blanksOf, fromDrafts, parseInline, plainText, serializeInline, toDrafts, suggestMath, withoutDelimiters } from "./markup";
 
 describe("inline mini-markup", () => {
   it("reads text, mathematics, marks, scripts and blanks", () => {
@@ -78,6 +78,17 @@ describe("blocks", () => {
     const result = fromDrafts(drafts);
     expect(Object.keys(result.problems)).toEqual([first.key]);
     expect(result.doc.blocks).toHaveLength(4);
+  });
+
+  it("suggests $ signs for mathematics written another way, and leaves the rest alone", () => {
+    expect(suggestMath("Find \\(x^2\\) and \\[y\\]")).toBe("Find $x^2$ and $y$");
+    expect(suggestMath("$$\\frac{1}{2}$$")).toBe("$\\frac{1}{2}$");
+    expect(suggestMath("Speed \\frac{d}{t} at \\theta_{1} and $\\pi$")).toBe("Speed $\\frac{d}{t}$ at $\\theta_{1}$ and $\\pi$");
+    expect(suggestMath("Water \\ce{H2O}")).toBe("Water $\\ce{H2O}$");
+    for (const fine of ["Plain text", "Pay \\$5", "A \\[literal\\_ bracket", "x^{2} and $x$", ""]) expect(suggestMath(fine)).toBeNull();
+    expect(withoutDelimiters("$$x$$")).toBe("x");
+    expect(withoutDelimiters("\\[ x \\]")).toBe("x");
+    expect(withoutDelimiters("x + y")).toBeNull();
   });
 
   it("lists blanks and plain words", () => {

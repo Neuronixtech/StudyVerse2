@@ -80,6 +80,30 @@ export function parseInline(source: string): Inline[] {
   return out;
 }
 
+/** \frac{a}{b}, \sqrt[3]{x}, \alpha_{1}: a command with its arguments and scripts. */
+const COMMAND = /\\[A-Za-z]{2,}(?:\[[^\][]*\])?(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*(?:[_^](?:\{[^{}]*\}|[A-Za-z0-9]))*/g;
+/**
+ * Text holding mathematics written another way, as it would read between $ signs; null
+ * when there is none. Offered to the author, never applied without being asked.
+ */
+export function suggestMath(source: string): string | null {
+  const inline = (_: string, latex: string) => `$${latex.trim()}$`;
+  const delimited = source
+    .replace(/\$\$([^$]+)\$\$/g, inline)
+    .replace(/\\\(([\s\S]+?)\\\)/g, inline)
+    .replace(/\\\[([\s\S]+?)\\\]/g, inline);
+  const next = delimited
+    .split(/(\$(?:\\.|[^$\\])+\$)/)
+    .map((part, i) => (i % 2 ? part : part.replace(COMMAND, (latex) => `$${latex}$`)))
+    .join("");
+  return next === source ? null : next;
+}
+/** An equation block is mathematics already: delimiters pasted around it are not part of it. */
+export function withoutDelimiters(latex: string): string | null {
+  const found = /^\s*(?:\$\$([\s\S]+)\$\$|\$([^$]+)\$|\\\[([\s\S]+)\\\]|\\\(([\s\S]+)\\\))\s*$/.exec(latex);
+  return found ? (found[1] ?? found[2] ?? found[3] ?? found[4]).trim() : null;
+}
+
 const escapeText = (text: string) => text.replace(/[\\{}$^_[]/g, (c) => "\\" + c);
 
 export function serializeInline(nodes: Inline[]): string {

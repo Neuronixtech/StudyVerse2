@@ -7,8 +7,8 @@ import { Callout } from "@/components/ui/feedback";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { questionAdmin, type ContentDoc } from "@/lib/question-bank-client";
 import { problemOf } from "@/lib/taxonomy-client";
-import { ContentView, MathView } from "./content-view";
-import { blockKey, fromDrafts, toDrafts, type BlockDraft } from "./markup";
+import { ContentView, MathView, renderMath } from "./content-view";
+import { blockKey, fromDrafts, parseInline, suggestMath, toDrafts, withoutDelimiters, type BlockDraft } from "./markup";
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
@@ -82,6 +82,9 @@ export function ContentEditor({
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  const [symbols, setSymbols] = useState(!compact);
+  /** Text the author chose to keep as typed, by block. */
+  const [kept, setKept] = useState<Record<string, string>>({});
   const fields = useRef(new Map<string, HTMLTextAreaElement>());
   const parsed = fromDrafts(drafts);
 
@@ -100,6 +103,12 @@ export function ContentEditor({
     next.splice(index + by, 0, item);
     update(next);
   };
+  const focusSoon = (key: string, caret?: number) =>
+    requestAnimationFrame(() => {
+      const element = fields.current.get(key);
+      element?.focus();
+      if (caret !== undefined) element?.setSelectionRange(caret, caret);
+    });
   const add = (kind: BlockDraft["kind"]) => {
     const key = blockKey();
     const block: BlockDraft =
@@ -112,24 +121,65 @@ export function ContentEditor({
             : kind === "table"
               ? { key, kind, header: true, text: "" }
               : { key, kind, assetId: "", alt: "", caption: "", size: "medium" };
-    update([...drafts, block]);
+    // After the block being edited, where the author is looking.
+    const at = drafts.findIndex((d) => d.key === focused);
+    update(at < 0 ? [...drafts, block] : drafts.toSpliced(at + 1, 0, block));
+    focusSoon(key);
   };
 
   function insert(snippet: string) {
-    const target = drafts.find((d) => d.key === focused);
-    if (!target || target.kind === "image") return;
+    const target = drafts.find((d) => d.key === focused && d.kind !== "image") ?? drafts.findLast((d) => d.kind !== "image");
+    if (!target) {
+      const key = blockKey();
+      update([...drafts, { key, kind: "paragraph", text: snippet }]);
+      return focusSoon(key, snippet.length);
+    }
+    if (target.kind === "image") return;
     const element = fields.current.get(target.key);
     const field = target.kind === "math" ? "latex" : "text";
     const current = target.kind === "math" ? target.latex : target.text;
     // In a math block the delimiters are implicit.
     const text = target.kind === "math" ? snippet.replace(/^\$|\$$/g, "") : snippet;
-    const start = element?.selectionStart ?? current.length;
-    const end = element?.selectionEnd ?? current.length;
+    // A field not visited yet has its caret at the start: add at the end instead.
+    const start = target.key === focused ? (element?.selectionStart ?? current.length) : current.length;
+    const end = target.key === focused ? (element?.selectionEnd ?? current.length) : current.length;
     patch(target.key, { [field]: current.slice(0, start) + text + current.slice(end) });
-    requestAnimationFrame(() => {
-      element?.focus();
-      element?.setSelectionRange(start + text.length, start + text.length);
-    });
+    focusSoon(target.key, start + text.length);
+  }
+
+  /** Offers $ signs for mathematics written another way. Nothing changes until the author agrees. */
+  function suggestion(draft: BlockDraft) {
+    if (draft.kind === "image") return null;
+    const text = draft.kind === "math" ? draft.latex : draft.text;
+    const next = draft.kind === "math" ? withoutDelimiters(text) : suggestMath(text);
+    if (next === null || kept[draft.key] === text) return null;
+    let readable = draft.kind === "math";
+    if (!readable)
+      try {
+        parseInline(next);
+        readable = true;
+      } catch {
+        return null;
+      }
+    return (
+      <Callout
+        tone="warning"
+        className="mt-2 p-3"
+        title={draft.kind === "math" ? "The signs around this formula are not needed" : "This looks like mathematics"}
+      >
+        {draft.kind === "math" ? "An equation block is always mathematics." : "Without $ signs it is printed exactly as typed. Converted, it becomes:"}
+        <code className="mt-1 block font-mono text-xs wrap-anywhere">{next}</code>
+        {/* Below the text: the editor is too narrow for buttons beside it. */}
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => patch(draft.key, draft.kind === "math" ? { latex: next } : { text: next })}>
+            {draft.kind === "math" ? "Remove them" : "Convert to mathematics"}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setKept((k) => ({ ...k, [draft.key]: text }))}>
+            Keep as typed
+          </Button>
+        </div>
+      </Callout>
+    );
   }
 
   async function upload(key: string, file: File | undefined) {
@@ -169,17 +219,33 @@ export function ContentEditor({
     <fieldset className="space-y-2" disabled={disabled}>
       <legend className="text-sm font-semibold text-fg">{label}</legend>
       {hint && <p className="text-xs text-slate-500">{hint}</p>}
-      {!compact && (
+      {compact ? (
+        <Button size="xs" variant="ghost" className="h-8" aria-expanded={symbols} onClick={() => setSymbols((o) => !o)}>
+          <Sigma aria-hidden /> Symbols and formulas
+        </Button>
+      ) : (
+        <div className="space-y-1 text-xs">
+          <p>
+            Type mathematics between $ signs: <code className="font-mono text-fg">$\frac{"{a}{b}"}$</code> gives{" "}
+            <MathView latex="\frac{a}{b}" />. The buttons below insert ready-made pieces to edit. For a formula on its own line, add an equation.
+          </p>
+        </div>
+      )}
+      {symbols && (
         <div className="flex flex-wrap gap-1" role="toolbar" aria-label={`Insert into ${label.toLowerCase()}`}>
+          <Button size="xs" variant="outline" className="h-9" disabled={disabled} onClick={() => add("math")}>
+            <Sigma aria-hidden /> Equation on its own line
+          </Button>
           {SNIPPETS.map((s) => (
             <button
               key={s.title}
               type="button"
               title={s.title}
-              disabled={disabled || !focused}
+              disabled={disabled}
+              aria-label={s.title}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => insert(s.text)}
-              className="rounded-md border border-line px-2 py-0.5 text-xs font-semibold text-slate-600 hover:border-brand-300 disabled:opacity-40 dark:text-slate-300"
+              className="min-h-9 min-w-9 rounded-md border border-line px-2 text-sm font-semibold text-slate-600 hover:border-brand-300 disabled:opacity-40"
             >
               {s.label}
             </button>
@@ -238,7 +304,7 @@ export function ContentEditor({
                   onChange={(e) => patch(draft.key, { latex: e.target.value })}
                   className="font-mono text-sm"
                 />
-                {draft.latex.trim() && <MathView latex={draft.latex} display />}
+                <Equation latex={draft.latex} />
               </>
             )}
             {draft.kind === "image" && (
@@ -278,6 +344,7 @@ export function ContentEditor({
                 </div>
               </div>
             )}
+            {suggestion(draft)}
             {uploading === draft.key && <p className="mt-1 text-xs text-slate-500">Uploading…</p>}
             {problems[draft.key] && <p className="mt-1 text-xs text-red-600">{problems[draft.key]}</p>}
           </li>
@@ -312,5 +379,16 @@ export function ContentEditor({
         </details>
       )}
     </fieldset>
+  );
+}
+
+/** The equation as it will print, or what stops it. */
+function Equation({ latex }: { latex: string }) {
+  if (!latex.trim()) return null;
+  const { problem } = renderMath(latex, true);
+  return problem ? (
+    <p className="mt-1 text-xs text-red-700 dark:text-red-300">This formula cannot be shown yet: {problem}</p>
+  ) : (
+    <MathView latex={latex} display />
   );
 }
