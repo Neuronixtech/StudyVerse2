@@ -10,7 +10,7 @@ Reuse Test for the named paper and TestVersion for an editable selection that fr
 |---|---|
 | Manual | Choose category, filter scoped bank by offering and attributes, add exact revision IDs, reorder slots and view count and attainable marks. Save an incomplete draft with diagnostics. |
 | Random | Submit criteria and exclusion policy. Store a GenerationRequest with normalized input, algorithm version, candidate snapshot digest, seed, actual ordered assignments or shortage report. Commit a validated selection into an editable draft. |
-| Photon Expert | A scoped curator endorses a reviewed frozen version. Select that version directly or duplicate to an editable paper with source lineage. Append withdrawal to stop new use. Confirm curator, review and cloning rights under RQ-11. |
+| Photon Expert | Phase 6C offers published blueprint versions, which are copied to an editable paper with source lineage. Endorsing complete, frozen papers depends on finalization: a scoped curator endorses a reviewed frozen version. Select that version directly or duplicate to an editable paper with source lineage. Append withdrawal to stop new use. Confirm curator, review and cloning rights under RQ-11. |
 
 Apply the same structural checks and parent lock to all modes, including empty drafts. Reject cross-category, unpublished, archived, duplicate canonical IDs and over-cap saves. A partially populated draft may fall short of a quota. Freeze requires every quota and mark to reconcile. Show edits against the submitted revision counter. Replacing a pinned question with its successor is explicit.
 
@@ -35,7 +35,15 @@ Institutions draw questions at random into their editable drafts. The [completio
 - **Evidence.** `paper_generations` keeps the normalized request, seed, algorithm version, candidate digest and actual outcome, and cannot be updated. The same request key returns the same outcome.
 - **Redrawing.** A new draw replaces the section's drawn questions, keeps the ones picked by hand, and returns a replaced question only when nothing else matches. One question, or one whole passage, can be replaced by the rule that chose it.
 
-Exclusion by earlier use, blueprints, finalization and sets are not part of Phase 6B.
+Exclusion by earlier use, finalization and sets are not part of Phase 6B.
+
+### Extended in Phase 6C
+
+[Photon Expert](PHOTON_EXPERT_PHASE_6C_REPORT.md) uses the same selection engine. A paper started from a template is an editable copy that keeps a link to the published version.
+
+- **Questions already in the paper can count.** A request can ask that kept questions fill matching places first (`fill`). The engine assigns as many of them as possible, then draws only the rest. All other steps stay the same. Without the option, requests behave as in Phase 6B.
+- **Whole-template check.** Before a blueprint is published or a template is used, its rules are solved for all sections together. The answer says whether the questions published at that moment are enough. Nothing is chosen or reserved.
+- **Method and changes.** A template paper has the method EXPERT. On each save the server compares it with its template and stores the kinds of change. An unfinished paper is not reported as changed.
 
 Within-paper uniqueness is mandatory. RQ-04 must define whether historical exclusion covers generated, frozen, published or attempted material, which population, lookback, release on abandonment and shortage policy. Use versioned scope and event time. Query the corresponding facts, including presented attempts for learner-specific history. A strict generated-history policy reserves the initial selection on commit. Revalidate edits at the relevant event. Preserve actual IDs, ordering, quota assignment, timestamps and algorithm version for reproduction even when inventory changes. Seed alone is insufficient.
 

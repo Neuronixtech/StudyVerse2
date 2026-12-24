@@ -38,6 +38,8 @@ Each row lists the complete conjunction for that action. A plus means every list
 | Change score or solution visibility | paper.read + result.release | Sitting policy, permitted channel, effective time and conflict check. Returns decision receipt only. |
 | Archive paper or closed sitting | paper.read + exam.archive | Preserve dependencies and active deliveries. Cancellation needs separate authority and policy. |
 
+**Phase 6C as built.** Reading blueprints needs `blueprint.manage` or `expert.manage`. Creating, editing, discarding, renaming and archiving need `blueprint.manage`, and the availability check also needs `question.read`. Publishing and withdrawing need `paper.read`, `expert.manage` and a sign-in within the last ten minutes. In place of an endorsed frozen paper, `expert.manage` covers a published blueprint version. Institutions have no blueprint permission. They read published templates through their subscription and licensed categories, without the source note or the names of authors.
+
 Review alone cannot export keys. Document answer authority applies only to an authorized frozen output. It cannot retrieve arbitrary bank keys. Paper builders may reference an opaque approved marking manifest. The server resolves private parts internally. A publisher cannot turn an unreviewed draft into a sealed revision. Propose a reviewer distinct from the last author for official items, including Owner-authored material, pending staffing approval. Until agreed, exercise both actors in acceptance tests. Disable file deletion, ad hoc redistribution, score overrides and exceptional cancellation until their policies are approved.
 
 ## Candidate and asset access

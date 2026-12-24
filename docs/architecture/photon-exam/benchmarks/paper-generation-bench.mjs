@@ -99,4 +99,43 @@ for (const n of [10, 25]) {
   const times = (await Promise.all(builders.slice(0, n).map((c) => call("", cases["90 in 3 sections: subject, format, difficulty"], {}, c)))).map((r) => r.ms);
   console.log(`${`${n} institutions at once, 90 questions each`.padEnd(52)}${show(pct(times, 0.5))} ${show(Math.max(...times))}   all done in ${(performance.now() - started).toFixed(0)} ms`);
 }
+// Phase 6C: kept questions that count towards the rules, and a template of 300 questions.
+{
+  await db.$executeRaw`DELETE FROM auth_rate_buckets`;
+  const time = async (name, work) => {
+    await work();
+    const times = [];
+    for (let i = 0; i < 15; i++) { const started = performance.now(); await work(); times.push(performance.now() - started); }
+    console.log(`${name.padEnd(52)}${show(pct(times, 0.5))} ${show(Math.max(...times))}`);
+  };
+  const send = async (path, body, method = "POST") => {
+    const response = await fetch(base.replace("/papers/draws", "") + path, { method, headers: { "content-type": "application/json", origin, "x-studyverse-request": "1", cookie: builders[0] }, body: body && JSON.stringify(body) });
+    const text = await response.text();
+    if (!response.ok) throw new Error(response.status + " " + text.slice(0, 300));
+    return JSON.parse(text);
+  };
+  const many = cases["300 in 10 sections, 50 rules, 150 requirements"];
+  await time("300 of a chapter, 290 of them already there", async () => {
+    const { body } = await call("", [S([{ count: 300, chapterIds: [chapter] }], kept)], { fill: true });
+    if (body.sections[0].questions.length !== 10) throw new Error("fill");
+  });
+  const head = { title: "", instructions: "", marks: 100, negative: 0 };
+  const by = "00000000-0000-4000-8000-000000000001";
+  const blueprint = await db.examBlueprint.create({ data: { name: "Bench " + randomUUID(), categoryId: version.category_id, createdById: by } });
+  const empty = { offeringId: null, chapterIds: [], topicIds: [], formats: [], structures: [], language: null, sources: [], pyq: null, pyqExam: null, pyqYear: null, difficulty: null };
+  const draft = await db.blueprintVersion.create({ data: { blueprintId: blueprint.id, categoryId: version.category_id, versionId: version.id, number: 1, source: "Synthetic", subjects: [], minutes: 180, maximum: 30000, total: 30000, presented: 300, toAnswer: 300, createdById: by, editedById: by,
+    sections: { create: many.map((s, position) => ({ position, ...head, title: "S" + position, rules: s.rules.map((r) => ({ ...empty, ...r })) })) } } });
+  await db.blueprintVersion.update({ where: { id: draft.id }, data: { state: "PUBLISHED", digest: "0".repeat(64), publishedAt: new Date(), publishedById: by } });
+  await time("Template preview: 300 questions, 50 rules", () => send("/blueprints/" + draft.id, undefined, "GET"));
+  await time("Whole-template check: 300 questions, 50 rules", async () => {
+    if ((await send(`/blueprints/${draft.id}/availability`)).state !== "SELECTED") throw new Error("supply");
+  });
+  const { sections } = (await call("", many, { fill: true })).body;
+  const paper = { categoryId: version.category_id, versionId: version.id, title: "Bench", subtitle: "", instructions: "", subjects: [], minutes: 180, maximum: 30000,
+    sections: many.map((s, i) => ({ ...head, title: "S" + i, rules: s.rules, questions: sections[i].questions.map(({ revisionId, generationId }) => ({ revisionId, generationId })) })) };
+  const { id, changes } = await send("/papers", { ...paper, blueprintVersionId: draft.id, expectedEdit: 0 });
+  if (changes.length) throw new Error("changes " + changes);
+  let edit = 1;
+  await time("Save a template paper with 300 questions", async () => ({ edit } = await send("/papers/" + id, { ...paper, expectedEdit: edit }, "PUT")));
+}
 await app.close();

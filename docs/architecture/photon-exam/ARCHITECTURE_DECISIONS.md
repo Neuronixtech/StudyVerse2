@@ -92,3 +92,29 @@ These records implement ADR-09 for institutional drafts. Evidence is in the [Pha
 | ADR-40 · Implemented, awaiting review | Select in SQL with `ORDER BY random()`, load the pool, or read windows | Read candidate windows from a random point along `sample_key`, at least as long as the whole selection, so a shortage in a window is a shortage in the bank. | Neighbours along the key are somewhat likelier to appear together. A full random sort reads the whole pool each time. | 500,000-question benchmark. |
 | ADR-41 · Implemented, awaiting review | Draw into the saved paper, or into the open editor | Return a recorded selection to the editor. The paper changes only on an ordinary save, which verifies that each question belongs to the recorded selection. | Unsaved selections remain as records and are deleted after 30 days, at the next draw. | Integration tests for provenance, replay and expiry. |
 | ADR-42 · Implemented, awaiting review | Store the creation method or derive it | Derive MANUAL, RANDOM or MIXED from the placements on every save. | MIXED is new: the approved three modes had no name for a paper that combines them. | Integration and browser tests. |
+
+## Phase 6C Photon Expert
+
+These records apply the [blueprint specification](EXAM_BLUEPRINT_SPEC.md#implemented-in-phase-6c). Evidence is in the [Phase 6C report](PHOTON_EXPERT_PHASE_6C_REPORT.md).
+
+| ID and status | Context and options | Decision and rationale | Consequences and rejected alternatives | Verification |
+|---|---|---|---|---|
+| ADR-43 · Implemented, awaiting review | Tree of sections with separate quota records, or the paper's flat sections and rules | Use the same sections and rules as papers. A section's quantity is the sum of its rules. A copy therefore needs no translation, and one engine serves Random and Photon Expert. | Subsections become separate sections. Overlapping minimum quotas are not expressible. A quantity stored beside the rules could contradict them. | Unit tests for totals and validation, API tests, browser journey. |
+| ADR-44 · Implemented, awaiting review | Separate approval step, or publication by a curator | One step: `paper.read` and `expert.manage` with a recent sign-in. Author, last editor and publisher are recorded. The approved matrix has no separate approval permission. | One person holding all permissions can write and publish. A second approver can be added later without changing published versions. | API tests for each role and for an old sign-in. |
+| ADR-45 · Implemented, awaiting review | Protect published content in the service, or also in the database | Do both. Triggers refuse any change to a published version or its sections, and allow only its retirement. Publishing a successor retires the previous version in the same transaction. | Correcting a published blueprint always means a new version. | Database tests as the application role, and an upgrade test. |
+| ADR-46 · Implemented, awaiting review | Paper refers to the live template, or is a copy | Copy the content into an ordinary paper and store the version it came from. The link can never change. | A corrected template does not reach papers already started. They stay usable after the template is replaced or withdrawn, as long as the institution has access. | API and browser tests. |
+| ADR-47 · Implemented, awaiting review | Client reports a customization, or the server derives it | Compare the paper with its template on every save and store the kinds of change. An unfinished paper has changed nothing. | The status is current as of the last save. | Unit test for each kind of change, API and browser tests. |
+| ADR-48 · Implemented, awaiting review | Kept questions are extra (as in Phase 6B), or count towards the rules | Let the request choose. Template papers count them, so a hand-picked question takes a place of the template. Manual and Random papers keep the Phase 6B behaviour. | Two behaviours exist, and the editor names the one that applies. Changing Phase 6B papers was rejected, because saved rules would mean something else. | Solver compared with exhaustive search, API and editor tests. |
+| ADR-49 · Implemented, awaiting review | Copying a blueprint to an edition that lacks some of its chapters: leave them out, refuse the copy, or keep them open | Keep each missing subject, chapter and topic in the draft as an unresolved choice. A save must say for each one whether it is decided or still open. | Leaving them out widened rules without the author deciding so. Refusing the copy would lose the parts that do match. Publication and the availability check wait until nothing is open. | API tests for complete, partial and entirely missing matches, a database check, and form tests. |
+
+**What needs a product decision.** The records above are engineering decisions that await review. These parts change what people experience and need separate product approval:
+
+| Decision | Question for the product owner | Position so far |
+|---|---|---|
+| ADR-43 | Are flat sections, without quotas such as "at least five", enough? | Nested sections, individual compulsory questions and section time limits are deferred by instruction of 24 December 2026. |
+| ADR-44 | May one person write and publish a blueprint? | Keep the present permissions and audit, by instruction of 24 December 2026. A second approver remains open. |
+| ADR-46 | May papers keep using a template version that was withdrawn because it was wrong? | They do. Institutions see that it is no longer offered, but not why. |
+| ADR-47 | Which changes make a paper "Customized", and should institutions see the list? | Any change of settings or rules, and questions outside the rules. The list is shown. |
+| ADR-48 | Should hand-picked questions count towards a template, unlike in Random papers? | They do. |
+
+ADR-45 and ADR-49 are technical. They carry out requirements that were already given.

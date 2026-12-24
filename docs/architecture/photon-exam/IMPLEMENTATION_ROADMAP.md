@@ -78,7 +78,7 @@ Use the same authorized examples for question, key, solution and classroom PDF t
 
 ## 9. Advanced blueprints and Random
 
-> Random selection for institutional drafts was built in Phase 6B of the approved [delivery brief](CLAUDE_IMPLEMENTATION.md), ahead of this step. See the [Phase 6B report](RANDOM_GENERATION_PHASE_6B_REPORT.md). Blueprints, history exclusion and reservation remain here.
+> Random selection for institutional drafts was built in Phase 6B of the approved [delivery brief](CLAUDE_IMPLEMENTATION.md), ahead of this step. See the [Phase 6B report](RANDOM_GENERATION_PHASE_6B_REPORT.md). Blueprints followed in [Phase 6C](PHOTON_EXPERT_PHASE_6C_REPORT.md). History exclusion, reservation and approved examination patterns remain here.
 
 **FR-02, FR-07, FR-08, FR-10, FR-12, FR-15, FR-17–FR-21.** Depends on Phases 4–8 and approved patterns.
 
@@ -87,6 +87,8 @@ Use the same authorized examples for question, key, solution and classroom PDF t
 - Resolve RQ-04, RQ-05, RQ-09, RQ-12 and RQ-22. Done when a feasible request yields a valid frozen selection and an infeasible request explains the shortage without silently relaxing criteria.
 
 ## 10. Photon Expert
+
+> Phase 6C of the approved delivery brief built Photon Expert on published blueprints: authoring, publication, withdrawal, and independent institution copies with source lineage. See the [Phase 6C report](PHOTON_EXPERT_PHASE_6C_REPORT.md). Endorsing complete frozen papers remains here, because it depends on finalization.
 
 **FR-02, FR-03, FR-16, FR-17, FR-19–FR-21.** Depends on the frozen library and Phase 9 pattern validation.
 
