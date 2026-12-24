@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Building2, Library, Network, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ArrowRight, Building2, LayoutTemplate, Library, Network, ShieldCheck, type LucideIcon } from "lucide-react";
 import { Card, PageHeader } from "@/components/ui/feedback";
 import { useSession } from "@/lib/hooks";
 import { canSee } from "./admin-shell";
 
-const SECTIONS: { href: string; title: string; body: string; icon: LucideIcon; ownerOnly?: boolean; grant?: string }[] = [
+const SECTIONS: { href: string; title: string; body: string; icon: LucideIcon; ownerOnly?: boolean; grant?: string | readonly string[] }[] = [
   {
     href: "/admin/institutions",
     title: "Institutions",
@@ -27,6 +27,13 @@ const SECTIONS: { href: string; title: string; body: string; icon: LucideIcon; o
     body: "Write, review and publish the questions institutions choose from.",
     icon: Library,
     grant: "question.read",
+  },
+  {
+    href: "/admin/blueprints",
+    title: "Exam blueprints",
+    body: "Prepare, check and publish the Photon Expert templates institutions start papers from.",
+    icon: LayoutTemplate,
+    grant: ["blueprint.manage", "expert.manage"],
   },
   { href: "/admin/staff", title: "Admins & staff", body: "Invite staff and manage their permissions.", icon: ShieldCheck, ownerOnly: true },
 ];

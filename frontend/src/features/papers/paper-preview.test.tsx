@@ -40,6 +40,7 @@ function paper(): Saved {
     title: "Language paper",
     id: "paper",
     edit: 1,
+    changes: [],
     institutionName: "Example School",
     version: {
       state: "ACTIVE",

@@ -41,6 +41,8 @@ export type Rule = {
   pyq: boolean | null;
   pyqExam: string | null;
   pyqYear: number | null;
+  /** Blueprint drafts only: choices of the copied version that this edition does not have, by id. */
+  unresolved?: number[];
 };
 export type Section = {
   title: string;
@@ -52,8 +54,27 @@ export type Section = {
   answerCount: number | null;
   questions: Selection[];
   rules: Rule[] | null;
+  /** As in a rule, for the section's subject. */
+  unresolved?: number[];
 };
+/** The published Photon Expert version a paper was copied from. */
+export type PaperTemplate = { versionId: string; name: string; number: number; offered: boolean };
+/** What a paper changed from its template. Decided by the server; any entry makes it Customized. */
+export const CHANGE_LABEL = {
+  SUBJECTS: "subjects",
+  DURATION: "duration",
+  INSTRUCTIONS: "instructions",
+  SECTIONS: "sections",
+  QUANTITIES: "number of questions",
+  MARKS: "marks",
+  OPTIONAL: "optional questions",
+  DIFFICULTY: "difficulty",
+  RULES: "question rules",
+  QUESTIONS: "questions outside the rules",
+} as const;
+export type Change = keyof typeof CHANGE_LABEL;
 export type Draft = {
+  template: PaperTemplate | null;
   title: string;
   subtitle: string;
   examDate: string | null;
@@ -68,6 +89,7 @@ export type Draft = {
 export type Saved = Draft & {
   id: string;
   edit: number;
+  changes: Change[];
   institutionName: string;
   passages: Record<string, PassageView>;
   version: {
@@ -94,6 +116,8 @@ export type PaperRow = {
   subjects: string[];
   updatedAt: string;
   method: string;
+  template: PaperTemplate | null;
+  changes: Change[];
   presented: number;
   total: number;
   status: string;
@@ -114,7 +138,7 @@ const ruleBody = (r: Rule): Rule => ({
   pyqExam: r.pyqExam,
   pyqYear: r.pyqYear,
 });
-const rulesBody = (rules: Rule[] | null) => (rules?.length ? rules.map(ruleBody) : null);
+export const rulesBody = (rules: Rule[] | null) => (rules?.length ? rules.map(ruleBody) : null);
 /** Exactly what a save sends: pinned revisions and settings, never question content. */
 const body = (d: Draft) => ({
   title: d.title,
@@ -137,12 +161,14 @@ const body = (d: Draft) => ({
     questions: s.questions.map(({ revisionId, marks, generationId }) => ({ revisionId, marks, generationId })),
     rules: rulesBody(s.rules),
   })),
+  ...(d.template && { blueprintVersionId: d.template.versionId }),
 });
+export type SaveResult = { id: string; edit: number; issues: string[]; changes: Change[] };
 export const api = {
   list: (offset: number) => identityApi<Page<PaperRow>>(base + "?offset=" + offset),
   get: (id: string) => identityApi<Saved>(base + "/" + id),
   save: (id: string | undefined, expectedEdit: number, d: Draft) =>
-    identityApi<{ id: string; edit: number; issues: string[] }>(id ? base + "/" + id : base, id ? "PUT" : "POST", {
+    identityApi<SaveResult>(id ? base + "/" + id : base, id ? "PUT" : "POST", {
       ...body(d),
       expectedEdit,
     }),
@@ -161,6 +187,8 @@ export type DrawRequest = {
   sections: { offeringId: string | null; format: string | null; questions: string[]; rules: Rule[] | null }[];
   replace?: { section: number; questions: { revisionId: string; generationId: string | null }[] };
   avoid?: string[];
+  /** Questions already in a section count towards its rules. */
+  fill?: true;
 };
 export type Shortage = {
   reason: "SUPPLY" | "SHARED" | "PASSAGES" | "LIMIT";
@@ -181,6 +209,8 @@ export type DrawOutcome = {
 export type RuleCount = {
   section: number;
   rule: number;
+  /** When filling: questions in the section that already count towards this rule. */
+  placed: number;
   available: number;
   inPassages: number;
   difficulty: Record<Difficulty, number>;
@@ -219,7 +249,8 @@ export const fitRules = (rules: Rule[] | null, section: Pick<Section, "offeringI
 
 /**
  * The whole paper as a draw sees it, so nothing in it is chosen twice. The sections being
- * drawn give up the questions drawn for them before and keep the ones picked by hand.
+ * drawn give up the questions drawn for them before and keep the ones picked by hand. A template says how many
+ * questions a section has, so there the ones kept count towards its rules.
  */
 export function drawScope(d: Draft, targets: readonly number[]): DrawRequest {
   return {
@@ -232,6 +263,7 @@ export function drawScope(d: Draft, targets: readonly number[]): DrawRequest {
       questions: (targets.includes(i) ? pickedIn(s) : s.questions).map((q) => q.revisionId),
       rules: targets.includes(i) ? rulesBody(s.rules) : null,
     })),
+    ...(d.template && targets.length > 0 && { fill: true as const }),
   };
 }
 export function withDrawn(d: Draft, targets: readonly number[], outcome: DrawOutcome): Section[] {
@@ -248,10 +280,13 @@ export function withReplaced(questions: Selection[], old: Selection[], drawn: Se
   return groups(questions.flatMap((q) => (q.itemId === old[0].itemId ? next : gone.has(q.itemId) ? [] : [q]))).flat();
 }
 
-const listed = (parts: string[]) => (parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts.at(-1) : (parts[0] ?? ""));
-/** What was short, why, and the number that would fit where one change is enough. */
-export function shortageText(s: Shortage, d: Draft, replacing = false) {
-  const many = d.sections.length > 1 && new Set(s.places.map((p) => p.section)).size > 1;
+export const listed = (parts: string[]) => (parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts.at(-1) : (parts[0] ?? ""));
+/**
+ * What was short, why, and the number that would fit where one change is enough. The
+ * section is named unless it is the only one `asked` for.
+ */
+export function shortageText(s: Shortage, d: { sections: Pick<Section, "title">[] }, { replacing = false, asked = 1 } = {}) {
+  const many = d.sections.length > 1 && (asked > 1 || new Set(s.places.map((p) => p.section)).size > 1);
   const name = (p: Shortage["places"][number]) =>
     `rule ${p.rule + 1}${many ? " of " + sectionLabel(d.sections[p.section], p.section) : ""}${p.difficulty ? ` (${p.difficulty.toLowerCase()})` : ""}`;
   const who = replacing ? "this place" : listed(s.places.map(name));
@@ -297,10 +332,10 @@ export const sameDraft = (a: Draft, b: Draft) => {
  * After a save whose answer never arrived, finds out whether the server kept it, so a
  * retry neither adds a second paper nor mistakes our own save for a colleague's.
  */
-export async function findOwnSave(id: string | undefined, sent: Draft): Promise<{ id: string; edit: number } | null> {
+export async function findOwnSave(id: string | undefined, sent: Draft): Promise<Omit<SaveResult, "issues"> | null> {
   if (id) {
     const latest = await api.get(id);
-    return sameDraft(latest, sent) ? { id, edit: latest.edit } : null;
+    return sameDraft(latest, sent) ? { id, edit: latest.edit, changes: latest.changes } : null;
   }
   const presented = sent.sections.reduce((n, s) => n + s.questions.length, 0);
   const recent = (await api.list(0)).items.filter(
@@ -312,7 +347,7 @@ export async function findOwnSave(id: string | undefined, sent: Draft): Promise<
   );
   for (const row of recent.slice(0, 3)) {
     const found = await api.get(row.id);
-    if (sameDraft(found, sent)) return { id: row.id, edit: found.edit };
+    if (sameDraft(found, sent)) return { id: row.id, edit: found.edit, changes: found.changes };
   }
   return null;
 }
@@ -328,6 +363,7 @@ export const newSection = (n: number): Section => ({
   rules: null,
 });
 export const newDraft = (): Draft => ({
+  template: null,
   title: "",
   subtitle: "",
   examDate: null,
@@ -366,7 +402,7 @@ export const fromBank = (q: BankRow): Selection => ({
 export const compatible = (s: Section, q: Selection) =>
   (!s.offeringId || s.offeringId === q.offeringId) && (!s.format || s.format === q.format);
 /** A section's name as the API reports it; an untitled section is known by its place. */
-export const sectionLabel = (s: Section, i: number) => s.title.trim() || "Section " + (i + 1);
+export const sectionLabel = (s: Pick<Section, "title">, i: number) => s.title.trim() || "Section " + (i + 1);
 /** Every question placed outside the current section, with a name that identifies its owner. */
 export function placedElsewhere(all: Section[], current: number) {
   const labels = all.map(sectionLabel);
@@ -420,6 +456,8 @@ export type Issue = {
   equalize?: Equalize;
   /** The selection rule to correct. */
   rule?: number;
+  /** The section needs more questions. */
+  unfilled?: boolean;
 };
 export function summary(d: Draft) {
   let presented = 0,
@@ -452,11 +490,20 @@ export function summary(d: Draft) {
         rule: incomplete,
         blocking: true,
       });
-    if (!n || (s.answerCount ?? n) > n)
+    const planned = d.template ? ruleTotal(s.rules) : 0;
+    if (n < planned)
+      problems.push({
+        text: `${label} has ${n} of ${planned} questions.`,
+        hint: `Draw or choose ${planned - n} more, or change its rules to need fewer.`,
+        section: i,
+        unfilled: true,
+      });
+    else if (!n || (s.answerCount ?? n) > n)
       problems.push({
         text: "Add more questions to " + label + ".",
         hint: n ? `It asks for ${s.answerCount} answers and has ${counted(n, "question")}.` : undefined,
         section: i,
+        unfilled: true,
       });
     if (s.questions.some((q) => q.content === null))
       problems.push({ text: "Replace unavailable questions in " + label + ".", section: i });

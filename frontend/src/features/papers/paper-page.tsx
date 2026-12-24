@@ -3,8 +3,11 @@ import { Fragment, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { FilePlus2 } from "lucide-react";
 import { Button, ButtonLink, buttonClass } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Callout, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/feedback";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { draftFrom, templateApi } from "@/features/blueprints/blueprint-model";
+import { TemplateProblem } from "@/features/blueprints/photon-expert";
 import { AccessEnded, refusalOf, useAccessWatch } from "@/features/institution/access-recovery";
 import { BackLink, InstitutionGate, useInstitutionGate } from "@/features/institution/institution-portal";
 import { Pager, useLoad } from "@/features/taxonomy/taxonomy-shared";
@@ -116,6 +119,16 @@ function Library() {
                 <li key={p.id} className="flex flex-col gap-3 p-4 sm:p-5 lg:flex-row lg:items-center">
                   <div className="min-w-0 flex-1 text-sm">
                     <h2 className="text-base font-bold wrap-anywhere">{p.title || "Untitled paper"}</h2>
+                    {p.template && (
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="min-w-0 wrap-anywhere">Photon Expert · {p.template.name}</span>
+                        {p.changes.length > 0 && (
+                          <Badge tone="violet" size="xs">
+                            Customized
+                          </Badge>
+                        )}
+                      </p>
+                    )}
                     <p className="wrap-anywhere">
                       {p.category} · {p.subjects.join(", ") || "All subjects"}
                     </p>
@@ -194,11 +207,14 @@ function Preview({ paper }: { paper: Saved }) {
 
 function Workspace({
   id,
+  templateId,
   preview,
   session,
   onHold,
 }: {
   id?: string;
+  /** Start a new paper from this published template version. */
+  templateId?: string;
   preview?: boolean;
   session: "active" | "signed-out" | "unreachable";
   onHold: (hold: boolean) => void;
@@ -207,13 +223,14 @@ function Workspace({
   const paper = useLoad(ended ? null : (id ?? null), () => api.get(id!));
   const cats = useLoad(preview ? null : "categories", institutionPortal.categories);
   const profile = useLoad(!id ? "institution" : null, institutionPortal.overview);
+  const template = useLoad(!id && !ended ? (templateId ?? null) : null, () => templateApi.get(templateId!));
   // The editor watches for itself, so that unsaved work survives.
   useAccessWatch(!!preview && !!paper.data, (refusal) => refusal === "subscription" && setEnded(true));
   const problem = paper.problem ?? cats.problem ?? profile.problem;
-  const ready = (!id || paper.data) && (preview || cats.data) && (id || profile.data);
+  const ready = (!id || paper.data) && (preview || cats.data) && (id || profile.data) && (!templateId || template.data);
   const retry = () => {
     setEnded(false);
-    [paper, cats, profile].forEach((l) => l.reload());
+    [paper, cats, profile, template].forEach((l) => l.reload());
   };
   return (
     <>
@@ -228,6 +245,8 @@ function Workspace({
       {!preview && <PageHeader title={id ? "Edit examination paper" : "Create Question Paper"} />}
       {ended ? (
         <AccessEnded onRetry={retry} />
+      ) : template.problem && !ready ? (
+        <TemplateProblem problem={template.problem} onRetry={retry} />
       ) : problem && !ready ? (
         <PageProblem problem={problem} onRetry={retry} />
       ) : !ready ? (
@@ -236,8 +255,9 @@ function Workspace({
         <Preview paper={paper.data} />
       ) : (
         <PaperEditor
-          key={id ?? "new"}
+          key={id ?? templateId ?? "new"}
           saved={paper.data}
+          start={template.data && draftFrom(template.data)}
           institutionName={paper.data?.institutionName ?? profile.data?.institution.name ?? ""}
           categories={cats.data?.items ?? []}
           session={session}
@@ -248,12 +268,13 @@ function Workspace({
   );
 }
 
-export function PaperPage({ id, mode }: { id?: string; mode: "library" | "new" | "edit" | "preview" }) {
+export function PaperPage({ id, template, mode }: { id?: string; template?: string; mode: "library" | "new" | "edit" | "preview" }) {
   const [hold, setHold] = useState(false);
   const [owner, setOwner] = useState<string | null>(null);
   const [dropped, setDropped] = useState(false);
   const [visit, setVisit] = useState(0);
-  const gate = useInstitutionGate(usePathname(), hold);
+  const path = usePathname();
+  const gate = useInstitutionGate(template ? `${path}?template=${encodeURIComponent(template)}` : path, hold);
   const principal = useIdentity().principal?.id ?? null;
   // One account's unsaved paper is never shown to the next account that signs in here.
   if (principal && principal !== owner) {
@@ -284,6 +305,7 @@ export function PaperPage({ id, mode }: { id?: string; mode: "library" | "new" |
           ) : (
             <Workspace
               id={id}
+              templateId={template}
               preview={mode === "preview"}
               session={gate.status === "visitor" ? "signed-out" : gate.status === "error" ? "unreachable" : "active"}
               onHold={setHold}

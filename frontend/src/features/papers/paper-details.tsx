@@ -32,8 +32,11 @@ export function PaperDetails({
   change: (patch: Partial<Draft>) => void;
 }) {
   const edition = category.data?.syllabi.find((v) => v.versionId === draft.versionId);
-  const locked = !!saved || selected > 0;
-  const lockedHint = saved ? "Fixed once a draft is saved. Create another paper to use a different one." : "Remove the selected questions to change this.";
+  const locked = !!saved || !!draft.template || selected > 0;
+  const lockedHint = draft.template
+    ? "Set by the Photon Expert template."
+    : saved
+      ? "Fixed once a draft is saved. Create another paper to use a different one." : "Remove the selected questions to change this.";
   const syllabusName = (v: { name: string; board: string | null; level: string | null; academicYear: string; edition: number }) =>
     [v.name, v.board, v.level, v.academicYear, "Edition " + v.edition].filter(Boolean).join(" · ");
   return (
@@ -95,29 +98,7 @@ export function PaperDetails({
           {category.data && !category.data.syllabi.length && !saved && (
             <Callout tone="info">No syllabus has been published for this category yet. Contact Photon Educare or choose another category.</Callout>
           )}
-          {draft.versionId && (
-            <fieldset>
-              <legend className="text-sm font-semibold text-fg">Subjects</legend>
-              <p className="mt-0.5 mb-2 text-xs text-slate-500">Leave all unticked to use every subject in the syllabus.</p>
-              {subjects.length ? (
-                <div className="flex flex-wrap gap-x-6 gap-y-1">
-                  {subjects.map((o) => (
-                    <Checkbox
-                      key={o.id}
-                      className="min-w-0 py-1.5 wrap-anywhere"
-                      label={o.label}
-                      checked={draft.subjects.includes(o.id)}
-                      onChange={(e) =>
-                        change({ subjects: e.target.checked ? [...draft.subjects, o.id] : draft.subjects.filter((id) => id !== o.id) })
-                      }
-                    />
-                  ))}
-                </div>
-              ) : (
-                <Skeleton className="h-6 w-56" />
-              )}
-            </fieldset>
-          )}
+          {draft.versionId && <SubjectChoice subjects={subjects} chosen={draft.subjects} onChange={(chosen) => change({ subjects: chosen })} />}
         </div>
       </Card>
 
@@ -176,5 +157,37 @@ export function PaperDetails({
         </div>
       </Card>
     </div>
+  );
+}
+
+export function SubjectChoice({
+  subjects,
+  chosen,
+  onChange,
+}: {
+  subjects: { id: string; label: string }[];
+  chosen: string[];
+  onChange: (chosen: string[]) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-semibold text-fg">Subjects</legend>
+      <p className="mt-0.5 mb-2 text-xs text-slate-500">Leave all unticked to use every subject in the syllabus.</p>
+      {subjects.length ? (
+        <div className="flex flex-wrap gap-x-6 gap-y-1">
+          {subjects.map((o) => (
+            <Checkbox
+              key={o.id}
+              className="min-w-0 py-1.5 wrap-anywhere"
+              label={o.label}
+              checked={chosen.includes(o.id)}
+              onChange={(e) => onChange(e.target.checked ? [...chosen, o.id] : chosen.filter((id) => id !== o.id))}
+            />
+          ))}
+        </div>
+      ) : (
+        <Skeleton className="h-6 w-56" />
+      )}
+    </fieldset>
   );
 }

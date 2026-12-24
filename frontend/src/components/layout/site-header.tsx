@@ -61,6 +61,7 @@ const INSTITUTION_NAV = [
 const WORK_NAV = [
   { href: "/institution", label: "My institution" },
   { href: "/institution/papers", label: "Question papers" },
+  { href: "/institution/photon-expert", label: "Photon Expert" },
   { href: "/institution/question-bank", label: "Question bank" },
 ];
 

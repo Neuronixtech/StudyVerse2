@@ -54,6 +54,7 @@ const paper = (...sections: Section[]): Saved => ({
   sections,
   id: "paper",
   edit: 1,
+  changes: [],
   institutionName: "Example School",
   passages: {},
   version: {
@@ -88,7 +89,7 @@ beforeEach(() => {
   draws.mockReset();
   counts.mockReset().mockImplementation(async (request) => ({
     items: request.sections.flatMap((s, i) =>
-      (s.rules ?? []).map((_, r) => ({ section: i, rule: r, available: 40, inPassages: 0, difficulty: { EASY: 20, MEDIUM: 15, HARD: 5 }, language: { en: 40 } })),
+      (s.rules ?? []).map((_, r) => ({ section: i, rule: r, placed: 0, available: 40, inPassages: 0, difficulty: { EASY: 20, MEDIUM: 15, HARD: 5 }, language: { en: 40 } })),
     ),
   }));
   vi.spyOn(drawApi, "draw").mockImplementation(draws);
@@ -238,7 +239,7 @@ describe("Drawing questions at random", () => {
     draws
       .mockResolvedValueOnce(outcome({ 0: [question("z", "new")] }))
       .mockResolvedValueOnce(outcome({ 0: [question("y1", "new2"), question("y2", "new2")] }));
-    vi.spyOn(api, "save").mockResolvedValue({ id: "paper", edit: 2, issues: [] });
+    vi.spyOn(api, "save").mockResolvedValue({ id: "paper", edit: 2, issues: [], changes: [] });
     open(paper(section("Section A", [question("a"), question("b", "draw", { marks: 300 }), question("p1", "draw", shared), question("p2", "draw", shared)])));
     await press("Options for question 2");
     await press("Replace question 2 at random");
@@ -294,7 +295,7 @@ describe("Drawing questions at random", () => {
 
   it("offers no draw from a retired edition, and warns when languages would mix", async () => {
     counts.mockResolvedValue({
-      items: [{ section: 0, rule: 0, available: 9, inPassages: 0, difficulty: { EASY: 9, MEDIUM: 0, HARD: 0 }, language: { en: 5, kn: 4 } }],
+      items: [{ section: 0, rule: 0, placed: 0, available: 9, inPassages: 0, difficulty: { EASY: 9, MEDIUM: 0, HARD: 0 }, language: { en: 5, kn: 4 } }],
     });
     const active = open(paper(section("Section A", [question("mine")], [rule()])));
     expect(await screen.findByText(/In English \(5\) and Kannada \(4\)/)).toBeVisible();
@@ -357,7 +358,10 @@ describe("Selection rules in the paper model", () => {
       text: "Rule 1 needs 5 questions and none can be used. 2 more questions match, but their passages cannot be used whole here: other questions in the passage do not match, or it is longer than the number asked for.",
       fix: null,
     });
-    expect(shortageText(shortage({ requested: 1, available: 0 }), d, true).text).toMatch(/^No other question like this one/);
+    // One of several sections asked for at once is named, though it alone is short.
+    expect(shortageText(shortage(), d, { asked: 2 }).text).toMatch(/^Rule 1 of /);
+    expect(shortageText(shortage(), d).text).toMatch(/^Rule 1 needs /);
+    expect(shortageText(shortage({ requested: 1, available: 0 }), d, { replacing: true }).text).toMatch(/^No other question like this one/);
     expect(withCount([rule({ count: 6, difficulty: { EASY: 1, MEDIUM: 1, HARD: 4 } })], 0, "HARD", 2)[0]).toMatchObject({
       count: 4,
       difficulty: { EASY: 1, MEDIUM: 1, HARD: 2 },

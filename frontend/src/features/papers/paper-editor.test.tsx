@@ -74,6 +74,7 @@ const stored = (draft: Draft, edit = 1): Saved => ({
   ...draft,
   id: "paper",
   edit,
+  changes: [],
   institutionName: "Example School",
   passages: { passage: PASSAGE },
   version: {
@@ -249,7 +250,7 @@ describe("Paper question selection across sections", () => {
     await show(0);
     await option(1, "Replace");
     await userEvent.click(box(FORCE));
-    const save = vi.spyOn(api, "save").mockResolvedValue({ id: "paper", edit: 2, issues: [] });
+    const save = vi.spyOn(api, "save").mockResolvedValue({ id: "paper", edit: 2, issues: [], changes: [] });
     await press("Save Draft");
     expect(save.mock.calls[0][2].sections.map((s) => s.questions.map((q) => q.revisionId))).toEqual([["force-r2"], ["energy-r1"]]);
   });
@@ -279,7 +280,7 @@ describe("Paper question selection across sections", () => {
     await open(paper(section("Section A", FORCE), section("Section B")));
     await show(1);
     await userEvent.click(box(ENERGY));
-    const save = vi.spyOn(api, "save").mockResolvedValue({ id: "paper", edit: 2, issues: [] });
+    const save = vi.spyOn(api, "save").mockResolvedValue({ id: "paper", edit: 2, issues: [], changes: [] });
     await press("Save Draft");
     const draft = save.mock.calls[0][2];
     expect(draft.sections.map((s) => s.questions.map((q) => q.itemId))).toEqual([["force"], ["energy"]]);
@@ -308,6 +309,7 @@ describe("Paper save notification", () => {
     await open(paper(section("Section 1", FORCE), section("Section 2"), section("")));
     const eligibility = "Review the questions that are no longer eligible.";
     vi.spyOn(api, "save").mockResolvedValue({
+      changes: [],
       id: "paper",
       edit: 2,
       issues: ["Add more questions to Section 2.", "Name section 3.", "Add more questions to Section 3.", eligibility],
@@ -377,7 +379,7 @@ describe("Failed saves", () => {
     const save = vi
       .spyOn(api, "save")
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValue({ id: "paper", edit: 2, issues: [] });
+      .mockResolvedValue({ id: "paper", edit: 2, issues: [], changes: [] });
     vi.spyOn(api, "get").mockResolvedValue(paper(section("Section A", FORCE)));
     await press("Save Draft");
     expect(await screen.findByRole("alert")).toHaveTextContent("the server did not answer");
@@ -426,7 +428,7 @@ describe("Failed saves", () => {
     expect(screen.getByRole("button", { name: "Save Draft" })).toBeDisabled();
     expect(title()).toHaveValue("Edited title");
 
-    save.mockResolvedValueOnce({ id: "copy", edit: 1, issues: [] });
+    save.mockResolvedValueOnce({ id: "copy", edit: 1, issues: [], changes: [] });
     await press("Save my changes as a copy");
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/institution/papers/copy/edit"));
     const [id, edit, sent] = save.mock.calls[1];
@@ -448,7 +450,7 @@ describe("Failed saves", () => {
     // The other version still cannot be overwritten, and both ways out remain.
     expect(screen.getByRole("button", { name: "Save Draft" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Open the latest saved version" })).toBeEnabled();
-    save.mockResolvedValueOnce({ id: "copy", edit: 1, issues: [] });
+    save.mockResolvedValueOnce({ id: "copy", edit: 1, issues: [], changes: [] });
     await press("Save my changes as a copy");
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/institution/papers/copy/edit"));
   });
@@ -464,7 +466,7 @@ describe("Failed saves", () => {
     await press("Open the latest saved version");
     await answer("Discard mine and open latest");
     await waitFor(() => expect(title()).toHaveValue("Colleague's title"));
-    save.mockResolvedValueOnce({ id: "paper", edit: 6, issues: [] });
+    save.mockResolvedValueOnce({ id: "paper", edit: 6, issues: [], changes: [] });
     await userEvent.type(title(), "!");
     await press("Save Draft");
     await waitFor(() => expect(save.mock.calls[1].slice(0, 2)).toEqual(["paper", 5]));
@@ -545,7 +547,7 @@ describe("Scoring", () => {
     const uneven = optional();
     uneven.questions[1].marks = 500;
     await open(paper(uneven));
-    const save = vi.spyOn(api, "save").mockResolvedValue({ id: "paper", edit: 2, issues: [] });
+    const save = vi.spyOn(api, "save").mockResolvedValue({ id: "paper", edit: 2, issues: [], changes: [] });
     await press("Save Draft");
     expect(status()).toHaveTextContent("Not saved yet: Optional questions must have equal marks in Section A.");
     expect(save).not.toHaveBeenCalled();

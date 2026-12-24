@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Callout } from "@/components/ui/feedback";
 import { Segmented } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
@@ -13,6 +13,7 @@ import { institutionPortal, type CategoryRef } from "@/lib/institution-client";
 import type { PassageView } from "@/lib/question-bank-client";
 import { problemOf, type Problem } from "@/lib/taxonomy-client";
 import { counted, cn } from "@/lib/utils";
+import { CreationMethod, TemplateStatus } from "./creation-method";
 import { PaperDetails } from "./paper-details";
 import { DrawProblem, PaperDraw, type DrawFailure } from "./paper-draw";
 import { EqualizeMarks } from "./paper-issues";
@@ -69,17 +70,20 @@ const resumeAt = (next: Resume | null) => {
 };
 
 type Action = "save" | "preview" | "copy";
-type Failure = { kind: "conflict" | "unanswered" | "busy" | "missing" | "refused"; problem: Problem; action: Action };
+type Failure = { kind: "conflict" | "withdrawn" | "unanswered" | "busy" | "missing" | "refused"; problem: Problem; action: Action };
 type Question = { title: string; description: string; label: string; tone?: "default"; run: () => void };
 
 export function PaperEditor({
   saved: opened,
+  start: prepared,
   categories,
   institutionName,
   session = "active",
   onHold,
 }: {
   saved?: Saved;
+  /** A new paper already filled in, from a Photon Expert template. */
+  start?: Draft;
   categories: CategoryRef[];
   institutionName: string;
   /** Whether the server still recognises the person; "unreachable" is a network problem, not a refusal. */
@@ -90,13 +94,15 @@ export function PaperEditor({
   const router = useRouter();
   const [start] = useState(() => (resume && resume.id === opened?.id ? resume : null));
   const [saved, setSaved] = useState(opened);
-  const [draft, setDraft] = useState<Draft>(() => opened ?? { ...newDraft(), categoryId: categories.length === 1 ? categories[0].id : "" });
+  const [draft, setDraft] = useState<Draft>(() => opened ?? prepared ?? { ...newDraft(), categoryId: categories.length === 1 ? categories[0].id : "" });
   const [step, setStep] = useState<Step>(start?.step ?? (opened ? "questions" : "details"));
   const [arrivals, setArrivals] = useState(0);
   const [current, setCurrent] = useState(start?.current ?? 0);
-  const [settings, setSettings] = useState(!opened);
+  const [settings, setSettings] = useState(!opened && !prepared);
   const [pane, setPane] = useState<"bank" | "selected">("bank");
-  const [source, setSource] = useState<"bank" | "random">(() => (opened?.sections[start?.current ?? 0]?.rules?.length ? "random" : "bank"));
+  /** How the person means to fill a new paper: where a section without rules or questions opens. */
+  const [method, setMethod] = useState<"bank" | "random">("bank");
+  const [source, setSource] = useState<"bank" | "random">(() => ((opened ?? prepared)?.sections[start?.current ?? 0]?.rules?.length ? "random" : "bank"));
   const [rule, setRule] = useState<number | null>(null);
   const [replace, setReplace] = useState<string | null>(null);
   const [busy, setBusy] = useState<"" | "save" | "draw">("");
@@ -224,12 +230,12 @@ export function PaperEditor({
     setReplace(null);
     setRule(null);
     setUndrawn(null);
-    setSource(sections[i]?.rules?.length ? "random" : "bank");
+    setSource(sections[i]?.rules?.length ? "random" : sections[i]?.questions.length ? "bank" : method);
   }
   function choose(i: number) {
     if (i === index || !valid()) return;
     activate(i);
-    setSettings(!draft.sections[i].questions.length);
+    setSettings(!draft.sections[i].questions.length && !draft.sections[i].rules?.length);
     setMessage("");
   }
   function go(next: Step) {
@@ -247,7 +253,7 @@ export function PaperEditor({
       setRule(issue.rule);
     }
     setSettings(issue.rule === undefined && /^(Name|Enter|Choose)/.test(issue.text));
-    setPane(issue.rule !== undefined || /^Add more/.test(issue.text) ? "bank" : "selected");
+    setPane(issue.rule !== undefined || issue.unfilled ? "bank" : "selected");
   }
   function equalizeSection(i: number) {
     const plan = score.sections[i].equalize;
@@ -431,7 +437,8 @@ export function PaperEditor({
         else setBlock("category");
       } else
         setFailure({
-          kind: problem.status === 409 ? "conflict" : problem.status === 429 ? "busy" : unanswered(problem) ? "unanswered" : "refused",
+          kind:
+            problem.code === "template_withdrawn" ? "withdrawn" : problem.status === 409 ? "conflict" : problem.status === 429 ? "busy" : unanswered(problem) ? "unanswered" : "refused",
           problem,
           action,
         });
@@ -454,9 +461,10 @@ export function PaperEditor({
     router.replace("/institution/papers/" + id + "/edit");
   }
   /** This paper cannot be saved over the version on the server; only a copy or the latest version remains. */
-  const stuck = failure?.kind === "conflict" || failure?.kind === "missing" || failure?.action === "copy";
-  async function save(preview = false) {
-    if (stuck || !valid()) return;
+  const stuck = failure?.kind === "conflict" || failure?.kind === "missing" || failure?.kind === "withdrawn" || failure?.action === "copy";
+  async function save(preview = false, sent = draft) {
+    // Leaving the template behind is the answer to its withdrawal, not another try.
+    if ((stuck && sent === draft) || !valid()) return;
     if (!draft.versionId) {
       go("details");
       setMessage("Not saved yet: choose a category and a syllabus first.");
@@ -470,7 +478,7 @@ export function PaperEditor({
     }
     if (preview && saved && !dirty) return openPreview(saved.id);
     await attempt(preview ? "preview" : "save", async () => {
-      const result = await store(target.current.id, target.current.edit, draft);
+      const result = await store(target.current.id, target.current.edit, sent);
       target.current = { id: result.id, edit: result.edit };
       // The page already shows the issues the editor finds; add only what the server alone knows.
       const text = ["Draft saved.", ...result.issues.filter((issue) => !score.issues.includes(issue))].join(" ");
@@ -478,17 +486,27 @@ export function PaperEditor({
       else if (!saved) await openEditor(result.id, text);
       else {
         setDirty(false);
+        setSaved({ ...saved, changes: result.changes });
         setMessage(text);
       }
     });
   }
-  const saveCopy = () =>
+  const saveCopy = (from = draft) =>
     attempt("copy", async () => {
-      const copy = { ...draft, title: (draft.title.trim() || "Untitled paper").slice(0, 193) + " (copy)" };
+      // A new paper can only start from a template that is still offered.
+      const template = from.template?.offered ? from.template : null;
+      const copy = { ...from, template, title: (draft.title.trim() || "Untitled paper").slice(0, 193) + " (copy)" };
       // An ordinary new draft: the server checks the pinned revisions and licence again.
       const result = await store(undefined, 0, copy);
       await openEditor(result.id, "Saved as a separate paper with your changes. The other version was not changed.");
     });
+  /** The withdrawn template is left behind; everything taken from it stays. */
+  const saveWithoutTemplate = () => {
+    const plain = { ...draft, template: null };
+    setDraft(plain);
+    if (failure?.action === "copy") void saveCopy(plain);
+    else void save(failure?.action === "preview", plain);
+  };
   const openLatest = () =>
     setAsk({
       title: "Open the latest saved version?",
@@ -605,7 +623,7 @@ export function PaperEditor({
 
           {failure && (
             <div ref={alert} role="alert" tabIndex={-1} className="scroll-mt-40 rounded-xl">
-              <SaveFailure failure={failure} onRetry={() => void (failure.action === "copy" ? saveCopy() : save(failure.action === "preview"))} onCopy={() => void saveCopy()} onLatest={openLatest} />
+              <SaveFailure failure={failure} onRetry={() => void (failure.action === "copy" ? saveCopy() : save(failure.action === "preview"))} onCopy={() => void saveCopy()} onLatest={openLatest} onPlain={saveWithoutTemplate} />
             </div>
           )}
           {session === "unreachable" && (
@@ -623,6 +641,16 @@ export function PaperEditor({
             {STEPS[at].title}
           </h2>
 
+          {draft.template && <TemplateStatus template={draft.template} saved={saved} dirty={dirty} />}
+          {step === "details" && !saved && !draft.template && (
+            <CreationMethod
+              value={method}
+              onChange={(next) => {
+                setMethod(next);
+                if (section && !section.rules?.length && !section.questions.length) setSource(next);
+              }}
+            />
+          )}
           {step === "details" && (
             <PaperDetails
               draft={draft}
@@ -850,11 +878,13 @@ function SaveFailure({
   onRetry,
   onCopy,
   onLatest,
+  onPlain,
 }: {
   failure: Failure;
   onRetry: () => void;
   onCopy: () => void;
   onLatest: () => void;
+  onPlain: () => void;
 }) {
   const retry = (
     <Button size="sm" onClick={onRetry}>
@@ -885,6 +915,26 @@ function SaveFailure({
       >
         Another tab or person saved a newer version while you were editing. That version was not overwritten, and your changes are still on this
         page.
+      </Callout>
+    );
+  if (kind === "withdrawn")
+    return (
+      <Callout
+        tone="warning"
+        title="Not saved: the template is no longer offered"
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={onPlain}>
+              Save without the template
+            </Button>
+            <ButtonLink size="sm" variant="secondary" href="/institution/photon-expert">
+              See current templates
+            </ButtonLink>
+          </div>
+        }
+      >
+        Photon Educare replaced or withdrew it while you were working. Your questions, sections and rules are still on this page and can be saved
+        as an ordinary paper.
       </Callout>
     );
   if (kind === "missing")

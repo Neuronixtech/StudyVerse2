@@ -5,7 +5,7 @@ import { IdentityError, identityApi, type FieldError } from "./identity-client";
 /** Server-evaluated grant that opens academic taxonomy management. */
 export const TAXONOMY_MANAGE = "taxonomy.manage";
 /** Read-only selectors also accept question readers. */
-export const TAXONOMY_SELECT = [TAXONOMY_MANAGE, "question.read"] as const;
+export const TAXONOMY_SELECT = [TAXONOMY_MANAGE, "question.read", "blueprint.manage"] as const;
 
 export type Status = "active" | "archived" | "all";
 export type Page<T> = { items: T[]; total: number; limit: number; offset: number };

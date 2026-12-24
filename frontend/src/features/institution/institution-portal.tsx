@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpenCheck, FilePlus2, KeyRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpenCheck, FilePlus2, KeyRound, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Callout, Card, CardHeader, PageHeader, Skeleton } from "@/components/ui/feedback";
@@ -165,6 +165,9 @@ function OverviewView({ overview, categories }: { overview: InstitutionOverview;
             <nav aria-label="Question papers" className="flex flex-wrap gap-2">
               <ButtonLink href="/institution/papers/new">
                 <FilePlus2 aria-hidden /> Create Question Paper
+              </ButtonLink>
+              <ButtonLink href="/institution/photon-expert" variant="secondary">
+                <Sparkles aria-hidden /> Photon Expert
               </ButtonLink>
               <ButtonLink href="/institution/question-bank" variant="secondary">
                 Browse questions

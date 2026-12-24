@@ -19,12 +19,15 @@ export function SectionNav({
   current,
   onChoose,
   onAdd,
+  count = (s) => s.questions.length,
 }: {
   sections: Section[];
-  score: Score;
+  score: { problems: { section?: number }[]; sections: { total: number }[] };
   current: number;
   onChoose: (index: number) => void;
   onAdd: () => void;
+  /** How many questions a section shows as having. */
+  count?: (section: Section) => number;
 }) {
   const tabs = sections.length <= 6;
   const attention = (i: number) => score.problems.some((p) => p.section === i);
@@ -35,7 +38,7 @@ export function SectionNav({
           <Select {...p} value={current} onChange={(e) => onChoose(Number(e.target.value))}>
             {sections.map((s, i) => (
               <option key={i} value={i}>
-                {i + 1}. {sectionLabel(s, i)} ({s.questions.length})
+                {i + 1}. {sectionLabel(s, i)} ({count(s)})
               </option>
             ))}
           </Select>
@@ -60,7 +63,7 @@ export function SectionNav({
                 {sectionLabel(s, i)}
               </span>
               <span className="flex items-center gap-1.5 text-xs">
-                {counted(s.questions.length, "question")} · {marksText(score.sections[i].total)}
+                {counted(count(s), "question")} · {marksText(score.sections[i].total)}
                 {attention(i) && <TriangleAlert className="size-3.5 text-amber-700 dark:text-amber-300" aria-label="needs attention" />}
               </span>
             </button>

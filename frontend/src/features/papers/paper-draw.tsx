@@ -39,6 +39,7 @@ import {
   type DrawRequest,
   type Rule,
   type RuleCount,
+  type Section,
   type Shortage,
 } from "./paper-model";
 
@@ -74,11 +75,16 @@ export function PaperDraw({
   const outline = useLoad(draft.versionId || null, () => questionBank.outline(draft.versionId));
   const facets = useLoad(`facets:${draft.categoryId}`, () => questionBank.facets(draft.categoryId));
   const counts = useCounts(draft, index);
+  const filling = !!draft.template;
   const drawn = drawnIn(section).length;
   const picked = pickedIn(section).length;
   const total = ruleTotal(rules);
+  const placed = filling ? counts.placed : 0;
+  const needed = Math.max(0, total - (placed ?? 0));
   const withRules = draft.sections.flatMap((s, i) => (s.rules?.length ? [i] : []));
-  const update = (at: number, rule: Rule) => change(rules.map((r, i) => (i === at ? rule : r)));
+  // A template paper is finished section by section, so what is already full is left alone.
+  const short = filling ? withRules.filter((i) => draft.sections[i].questions.length < ruleTotal(draft.sections[i].rules)) : [];
+  const together = short.length ? short : withRules;
   return (
     <Card className="min-w-0 self-start">
       <CardHeader
@@ -98,63 +104,136 @@ export function PaperDraw({
           Some choices could not be loaded.
         </Callout>
       )}
+      <RuleList
+        rules={rules}
+        section={section}
+        subjects={subjects}
+        outline={outline.data?.subjects}
+        exams={facets.data?.exams ?? []}
+        years={facets.data?.years ?? []}
+        open={open}
+        onOpen={onOpen}
+        change={change}
+        count={counts.of}
+        matches={(rule, i) => <Matches rule={rule} count={counts.of(i)} counts={counts} />}
+      />
+      <div className="space-y-4 border-t border-line p-4 empty:hidden sm:p-5">
+        {children}
+        {rules.length > 0 && (
+          <div className="space-y-3">
+            <p className="text-sm empty:hidden">
+              {picked > 0 &&
+                (filling
+                  ? `The ${counted(picked, "question")} you picked ${picked === 1 ? "stays" : "stay"}${placed === undefined ? "" : `, and ${placed === picked ? (picked === 1 ? "counts" : "all count") : `${placed} of them ${placed === 1 ? "counts" : "count"}`} towards these rules`}. `
+                  : `The ${counted(picked, "question")} you picked ${picked === 1 ? "stays" : "stay"}, in addition to these rules. `)}
+              {drawn > 0 && `A new draw replaces the ${counted(drawn, "drawn question")}.`}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {/* Nothing to draw where the questions picked already fill every rule. */}
+              <Button disabled={!needed} onClick={() => onDraw([index])}>
+                <Dices aria-hidden /> {total && !needed ? "Every rule is filled" : `Draw ${counted(needed, "question")}${drawn ? " again" : ""}`}
+              </Button>
+              {together.length > 1 && (
+                <Button variant="secondary" onClick={() => onDraw(together)}>
+                  {short.length ? `Draw all ${short.length} unfinished sections` : `Draw all ${withRules.length} sections with rules`}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** A section's rules, each in words with its settings on request. */
+export function RuleList({
+  rules,
+  section,
+  subjects,
+  outline,
+  exams,
+  years,
+  open,
+  onOpen,
+  change,
+  count,
+  matches,
+  note,
+}: {
+  rules: Rule[];
+  section: Pick<Section, "offeringId" | "format">;
+  subjects: { id: string; label: string }[];
+  outline: Outline | undefined;
+  exams: string[];
+  years: number[];
+  open: number | null;
+  onOpen: (rule: number | null) => void;
+  change: (rules: Rule[]) => void;
+  /** What a rule could choose from now, where that is known. */
+  count?: (rule: number) => RuleCount | undefined;
+  matches?: (rule: Rule, at: number) => ReactNode;
+  /** What someone must know or decide about a rule. */
+  note?: (rule: Rule, at: number) => ReactNode;
+}) {
+  return (
+    <>
       {!rules.length && (
         <p className="px-5 pt-8 text-center text-sm">
-          <span className="font-semibold text-fg">No rules for this section yet.</span> Add one to draw, for example, 10 questions of two chapters.
+          <span className="font-semibold text-fg">No rules for this section yet.</span> Add one to {matches ? "draw" : "ask for"}, for example, 10 questions
+          of two chapters.
         </p>
       )}
       <ol className="divide-y divide-line">
-        {rules.map((rule, i) => {
-          const count = counts.of(i);
-          return (
-            <li key={i} className="space-y-3 px-4 py-4 sm:px-5">
-              <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1 text-sm">
-                  <h4 className="font-bold text-fg">
-                    Rule {i + 1} · {ruleValid(rule) ? counted(rule.count, "question") : "enter a number"}
-                  </h4>
-                  <p className="wrap-anywhere">{ruleText(rule, outline.data?.subjects, subjects, section.offeringId, section.format)}</p>
-                  <Matches rule={rule} count={count} counts={counts} />
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-expanded={open === i}
-                  aria-label={`${open === i ? "Close" : "Edit"} rule ${i + 1}`}
-                  onClick={() => onOpen(open === i ? null : i)}
-                >
-                  {open === i ? "Close" : "Edit"} <ChevronDown className={cn("transition-transform", open === i && "rotate-180")} aria-hidden />
-                </Button>
-                <IconButton
-                  size="md"
-                  variant="ghost"
-                  label={`Remove rule ${i + 1}`}
-                  onClick={() => {
-                    change(rules.filter((_, n) => n !== i));
-                    onOpen(null);
-                  }}
-                >
-                  <Trash2 aria-hidden />
-                </IconButton>
+        {rules.map((rule, i) => (
+          <li key={i} className="space-y-3 px-4 py-4 sm:px-5">
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1 text-sm">
+                <h4 className="font-bold text-fg">
+                  Rule {i + 1} · {ruleValid(rule) ? counted(rule.count, "question") : "enter a number"}
+                </h4>
+                <p className="wrap-anywhere">{ruleText(rule, namesIn(outline, subjects), section.offeringId, section.format)}</p>
+                {matches?.(rule, i)}
               </div>
-              {open === i && (
-                <RuleFields
-                  rule={rule}
-                  count={count}
-                  outline={outline.data?.subjects ?? []}
-                  subjects={subjects}
-                  exams={facets.data?.exams ?? []}
-                  years={facets.data?.years ?? []}
-                  fixedSubject={section.offeringId}
-                  fixedFormat={section.format}
-                  change={(next) => update(i, next)}
-                />
-              )}
-            </li>
-          );
-        })}
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-expanded={open === i}
+                aria-label={`${open === i ? "Close" : "Edit"} rule ${i + 1}`}
+                onClick={() => onOpen(open === i ? null : i)}
+              >
+                {open === i ? "Close" : "Edit"} <ChevronDown className={cn("transition-transform", open === i && "rotate-180")} aria-hidden />
+              </Button>
+              <IconButton
+                size="md"
+                variant="ghost"
+                label={`Remove rule ${i + 1}`}
+                onClick={() => {
+                  change(rules.filter((_, n) => n !== i));
+                  onOpen(null);
+                }}
+              >
+                <Trash2 aria-hidden />
+              </IconButton>
+            </div>
+            {note?.(rule, i)}
+            {open === i && (
+              <RuleFields
+                rule={rule}
+                count={count?.(i)}
+                outline={outline ?? []}
+                subjects={subjects}
+                exams={exams}
+                years={years}
+                fixedSubject={section.offeringId}
+                fixedFormat={section.format}
+                change={(next) => change(rules.map((r, n) => (n === i ? next : r)))}
+              />
+            )}
+          </li>
+        ))}
       </ol>
-      <div className="space-y-4 border-t border-line p-4 sm:p-5">
+      <div className="px-4 pb-4 sm:px-5">
         <Button
           size="sm"
           variant={rules.length ? "secondary" : "primary"}
@@ -166,36 +245,18 @@ export function PaperDraw({
         >
           <Plus aria-hidden /> {rules.length ? "Add another rule" : "Add a rule"}
         </Button>
-        {children}
-        {rules.length > 0 && (
-          <div className="space-y-3">
-            <p className="text-sm">
-              {picked > 0 && `The ${counted(picked, "question")} you picked ${picked === 1 ? "stays" : "stay"}, in addition to these rules. `}
-              {drawn > 0 && `A new draw replaces the ${counted(drawn, "drawn question")}.`}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button disabled={!total} onClick={() => onDraw([index])}>
-                <Dices aria-hidden /> {drawn ? `Draw ${counted(total, "question")} again` : `Draw ${counted(total, "question")}`}
-              </Button>
-              {withRules.length > 1 && (
-                <Button variant="secondary" onClick={() => onDraw(withRules)}>
-                  Draw all {withRules.length} sections with rules
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
       </div>
-    </Card>
+    </>
   );
 }
 
-/** Counts follow the rules after a pause in editing. The numbers asked for do not affect them. */
+/** Counts follow the rules after a pause in editing. The numbers asked for do not affect them,
+ * except where picked questions count towards the rules. */
 function useCounts(draft: Draft, index: number) {
   const scope = drawScope(draft, [index]);
   const place = scope.sections[index];
-  place.rules = place.rules?.map((r) => ({ ...r, count: 1, difficulty: null })) ?? null;
-  const wanted = place.rules ? JSON.stringify(scope) : null;
+  if (!scope.fill) place.rules = place.rules?.map((r) => ({ ...r, count: 1, difficulty: null })) ?? null;
+  const wanted = place.rules?.every(ruleValid) ? JSON.stringify(scope) : null;
   const [key, setKey] = useState(wanted);
   useEffect(() => {
     const t = setTimeout(() => setKey(wanted), 400);
@@ -205,12 +266,14 @@ function useCounts(draft: Draft, index: number) {
   const current = key === wanted ? load.data : undefined;
   return {
     of: (rule: number) => current?.items.find((c) => c.rule === rule),
+    placed: current?.items.reduce((n, c) => n + c.placed, 0),
+    waiting: wanted !== null,
     problem: key === wanted ? load.problem : undefined,
     reload: load.reload,
   };
 }
 
-function Matches({ rule, count, counts }: { rule: Rule; count?: RuleCount; counts: { problem?: Problem; reload: () => void } }) {
+function Matches({ rule, count, counts }: { rule: Rule; count?: RuleCount; counts: { problem?: Problem; waiting: boolean; reload: () => void } }) {
   if (counts.problem)
     return (
       <p>
@@ -220,15 +283,22 @@ function Matches({ rule, count, counts }: { rule: Rule; count?: RuleCount; count
         </button>
       </p>
     );
-  if (!count) return <p>Counting matches…</p>;
+  if (!count) return <p>{counts.waiting ? "Counting matches…" : "Matches are counted once every rule has a number."}</p>;
   const { difficulty } = rule;
-  const short = difficulty ? DIFFICULTIES.some((d) => difficulty[d] > count.difficulty[d]) : rule.count > count.available;
+  const { placed } = count;
+  const missing = difficulty ? DIFFICULTIES.reduce((n, d) => n + Math.max(0, difficulty[d] - count.difficulty[d]), 0) : rule.count - count.available;
+  const short = missing > placed;
   const languages = LANGUAGES.filter((l) => count.language[l]);
   return (
     <>
       <p className={cn("font-semibold", short ? "text-amber-800 dark:text-amber-200" : "text-emerald-700 dark:text-emerald-300")}>
         {short && <TriangleAlert className="mr-1 inline size-4" aria-hidden />}
-        {count.available ? `${counted(count.available, "question")} ${count.available === 1 ? "matches" : "match"}` : "No question matches"}
+        {placed > 0 && `${placed} of ${rule.count} filled by your own questions; `}
+        {count.available
+          ? `${counted(count.available, placed ? "more" : "question", placed ? "more" : undefined)} ${count.available === 1 ? "matches" : "match"}`
+          : placed
+            ? "no other matches"
+            : "No question matches"}
         {short && count.available > 0 && ", too few for this rule"}
       </p>
       {!rule.language && languages.length > 1 && (
@@ -495,23 +565,27 @@ function Choices<T extends string>({
   );
 }
 
+const namesIn = (outline: Outline | undefined, subjects: { id: string; label: string }[]): Record<string, string> =>
+  Object.fromEntries([
+    ...(outline ?? []).flatMap((s) => [
+      [s.id, s.name],
+      ...s.chapters.flatMap((c) => [[c.id, c.name], ...c.topics.map((t) => [t.id, t.name])]),
+    ]),
+    ...subjects.map((s) => [s.id, s.label]),
+  ]);
+
 /** What a rule asks for, in one line, so a closed rule can still be checked. */
-function ruleText(
-  r: Rule,
-  outline: Outline | undefined,
-  subjects: { id: string; label: string }[],
-  sectionSubject: string | null,
-  sectionFormat: string | null,
-) {
-  const subject = outline?.find((s) => s.id === (sectionSubject ?? r.offeringId));
-  const chapters = subject?.chapters.filter((c) => r.chapterIds.includes(c.id)) ?? [];
-  const topics = chapters.flatMap((c) => c.topics.filter((t) => r.topicIds.includes(t.id)));
-  const some = (names: string[], many: string) => (names.length > 2 ? counted(names.length, many) : names.join(" and "));
+export function ruleText(r: Rule, names: Readonly<Record<string, string>>, sectionSubject: string | null, sectionFormat: string | null) {
+  const subject = sectionSubject ?? r.offeringId;
+  const some = (ids: string[], many: string) => {
+    const known = ids.flatMap((id) => names[id] ?? []);
+    return known.length > 2 ? counted(known.length, many) : known.join(" and ");
+  };
   return [
     r.difficulty ? DIFFICULTIES.flatMap((d) => (r.difficulty![d] ? [`${r.difficulty![d]} ${DIFFICULTY_LABEL[d].toLowerCase()}`] : [])).join(", ") : "Any difficulty",
-    subjects.find((s) => s.id === (sectionSubject ?? r.offeringId))?.label ?? subject?.name ?? "any subject",
-    some(chapters.map((c) => c.name), "chapter"),
-    some(topics.map((t) => t.name), "topic"),
+    (subject && names[subject]) || "any subject",
+    some(r.chapterIds, "chapter"),
+    some(r.topicIds, "topic"),
     (sectionFormat ? [sectionFormat as Format] : r.formats).map((f) => FORMAT_LABEL[f]).join(" or "),
     r.structures.map((s) => STRUCTURE_LABEL[s]).join(" and "),
     r.language && LANGUAGE_LABEL[r.language as Language],
@@ -544,7 +618,7 @@ export function DrawProblem({
 }) {
   const { shortages, problem, kind, itemId } = failure;
   if (shortages) {
-    const lines = shortages.map((s) => shortageText(s, draft, !!itemId));
+    const lines = shortages.map((s) => shortageText(s, draft, { replacing: !!itemId, asked: failure.sections.length }));
     return (
       <Callout tone="warning" title={itemId ? "Nothing was replaced" : "Nothing was drawn"}>
         <ul className="space-y-2">

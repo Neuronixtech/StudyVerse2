@@ -30,9 +30,9 @@ describe("route table", () => {
   const routes = routeTable();
   const urls = routes.map((r) => r.url);
 
-  it("serves the expected 73 routes", () => {
-    expect(routes).toHaveLength(73);
-    expect(urls).toEqual(expect.arrayContaining(["/about", "/contact", "/terms", "/institution/papers", "/institution/papers/new", "/institution/papers/[id]/edit", "/institution/papers/[id]/preview"]));
+  it("serves the expected 77 routes", () => {
+    expect(routes).toHaveLength(77);
+    expect(urls).toEqual(expect.arrayContaining(["/about", "/contact", "/terms", "/institution/papers", "/institution/papers/new", "/institution/photon-expert", "/institution/photon-expert/[versionId]", "/admin/blueprints", "/admin/blueprints/[blueprintId]", "/institution/papers/[id]/edit", "/institution/papers/[id]/preview"]));
   });
 
   it("has no two files resolving to the same URL", () => {
