@@ -37,6 +37,13 @@ export type Problem = {
   demands: readonly Demand[];
   singles: readonly Single[];
   passages: readonly Passage[];
+  /**
+   * Questions already in the paper that count towards its demands. As many as fit are
+   * placed first. Others may move them between demands but never displace them, and
+   * they are not part of the answer. Each stays in its section: its demands are all of
+   * one section, which the search relies on.
+   */
+  kept?: readonly Element[];
   /** Demands with more passage questions than were loaded. */
   partial: ReadonlySet<number>;
   /** No more can be loaded: report the limit rather than asking for the rest. */
@@ -69,7 +76,7 @@ export type Solution =
   /** Not settled by what was loaded. Load more passages and solve again. */
   | { state: "PARTIAL" };
 
-type Element = { itemId: string; revisionId: string; demands: readonly number[] };
+export type Element = { itemId: string; revisionId: string; demands: readonly number[] };
 
 /** Elements placed so far. Adding one may move others between demands, never remove one. */
 class Matching {
@@ -131,6 +138,14 @@ class Matching {
   }
 }
 
+/** A place for as many of these elements as possible, each with the demand it fills. */
+export function settled<E extends Element>(capacity: readonly number[], elements: readonly E[]) {
+  const matching = new Matching(capacity);
+  const placed = elements.filter((e) => matching.add(e));
+  const at = new Map(matching.entries());
+  return new Map(placed.map((e) => [e, at.get(e)!]));
+}
+
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 const signature = (demands: readonly number[]) => demands.join();
 
@@ -182,7 +197,10 @@ export function solve(problem: Problem): Solution {
     (a, b) =>
       a.avoided - b.avoided || a.late - b.late || (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0),
   );
-  let matching = new Matching(capacity);
+  const kept = [...settled(capacity, problem.kept ?? []).keys()];
+  const base = new Matching(capacity);
+  for (const element of kept) base.add(element);
+  let matching = base.copy();
   const refused = new Set<string>();
   const used = new Set<string>();
   for (const { single, unit } of entries) {
@@ -208,10 +226,10 @@ export function solve(problem: Problem): Solution {
   const singles = entries.flatMap((e) => (e.single ? [e.single] : []));
   const units = entries.flatMap((e) => (e.unit ? [e.unit] : []));
   const long = blocked.filter((p) => matchesWhole(p, demands));
-  const supply = shortSupply(problem, capacity, singles, units, blocked, long);
+  const supply = shortSupply(problem, base, kept, singles, units, blocked, long);
   if (supply?.every((s) => s.demands.every((d) => !problem.partial.has(d))))
     return { state: "INFEASIBLE", shortages: supply };
-  const found = supply ? null : search(problem, capacity, singles, units);
+  const found = supply ? null : search(problem, base, singles, units);
   if (found?.matching) return selected(problem, found.matching, rank);
   if (problem.partial.size && !problem.last) return { state: "PARTIAL" };
   const proven = found && !found.exhausted && !problem.partial.size;
@@ -220,7 +238,7 @@ export function solve(problem: Problem): Solution {
     state: proven ? "INFEASIBLE" : "EXHAUSTED",
     shortages: [
       {
-        ...count(short, demands, singles, units, blocked),
+        ...count(short, demands, [...kept, ...singles], units, blocked),
         reason: proven ? "PASSAGES" : "LIMIT",
       },
     ],
@@ -294,17 +312,19 @@ function addWhole(matching: Matching, fit: Fit, refused?: Set<string>) {
 /** Demands that cannot be met even if passages could be split, or null if none. */
 function shortSupply(
   { demands }: Problem,
-  capacity: readonly number[],
+  base: Matching,
+  kept: readonly Element[],
   singles: readonly Single[],
   units: readonly Unit[],
   blocked: readonly Passage[],
   long: readonly Passage[],
 ): Shortage[] | null {
+  const alone: Element[] = [...kept, ...singles];
   const elements: Element[] = [...singles, ...units.flatMap(partsOf)];
-  const matching = new Matching(capacity);
+  const matching = base.copy();
   const refused = new Set<string>();
   for (const e of elements) addSingle(matching, e, refused);
-  if (matching.size === sum(capacity)) return null;
+  if (matching.size === sum(matching.capacity)) return null;
   // Where the longer passages would make up the number, their length is the reason.
   const explain = (reason: "SUPPLY" | "SHARED", s: Omit<Shortage, "reason">): Shortage => {
     const { blocked: more } = count(s.demands, demands, [], [], long);
@@ -319,14 +339,14 @@ function shortSupply(
         };
   };
   const shortages: Shortage[] = [];
-  for (const set of shortSets(matching, elements)) {
-    const alone = set.flatMap((d) => {
-      const one = count([d], demands, singles, units, blocked);
+  for (const set of shortSets(matching, [...kept, ...elements])) {
+    const lacking = set.flatMap((d) => {
+      const one = count([d], demands, alone, units, blocked);
       return one.available < one.requested ? [one] : [];
     });
-    shortages.push(...alone.map((s) => explain("SUPPLY", s)));
-    const all = count(set, demands, singles, units, blocked);
-    const explained = sum(alone.map((s) => s.requested - s.available));
+    shortages.push(...lacking.map((s) => explain("SUPPLY", s)));
+    const all = count(set, demands, alone, units, blocked);
+    const explained = sum(lacking.map((s) => s.requested - s.available));
     if (all.requested - all.available > explained) shortages.push(explain("SHARED", all));
   }
   return shortages;
@@ -365,7 +385,7 @@ function shortSets(matching: Matching, elements: readonly Element[]): number[][]
 function count(
   set: readonly number[],
   demands: readonly Demand[],
-  singles: readonly Single[],
+  singles: readonly Element[],
   units: readonly Unit[],
   blocked: readonly Passage[],
 ): Omit<Shortage, "reason"> {
@@ -401,10 +421,11 @@ function useful(singles: readonly Single[], capacity: readonly number[]) {
  */
 function search(
   problem: Problem,
-  capacity: readonly number[],
+  base: Matching,
   all: readonly Single[],
   units: readonly Unit[],
 ): { matching?: Matching; exhausted: boolean; short: number[] } {
+  const { capacity } = base;
   const wanted = sum(capacity);
   const singles = useful(all, capacity);
   const types = new Map<string, Unit[]>();
@@ -476,7 +497,7 @@ function search(
     return null;
   };
   try {
-    const matching = visit(new Matching(capacity), new Set(), new Set(), new Set());
+    const matching = visit(base, new Set(), new Set(), new Set());
     return { matching: matching ?? undefined, exhausted: false, short: short ?? [] };
   } catch (error) {
     if (!(error instanceof BudgetSpent)) throw error;

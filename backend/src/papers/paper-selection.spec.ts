@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { solve, type Demand, type Passage, type Problem, type Single } from "./paper-selection.js";
+import {
+  settled,
+  solve,
+  type Demand,
+  type Passage,
+  type Problem,
+  type Single,
+} from "./paper-selection.js";
 
 const demand = (count: number, section = 0, rule = 0): Demand => ({ section, rule, count });
 const singles = (prefix: string, n: number, demands: number[]): Single[] =>
@@ -16,6 +23,11 @@ const passage = (id: string, members: number[][], familyId = id): Passage => ({
     revisionId: `r-${id}-${i}`,
     demands,
   })),
+});
+const kept = (itemId: string, demands: number[]) => ({
+  itemId,
+  revisionId: "r-" + itemId,
+  demands,
 });
 const problem = (p: Partial<Problem> & Pick<Problem, "demands">): Problem => ({
   singles: [],
@@ -329,20 +341,143 @@ describe("random paper selection", () => {
       shortages: [{ reason: "LIMIT", requested: 299 }],
     });
   });
+
+  describe("with questions already in the paper", () => {
+    it("adds only what is missing, and never moves a kept question out", () => {
+      const picks = items(
+        problem({
+          demands: [demand(5)],
+          kept: [kept("mine", [0]), kept("also", [0])],
+          singles: singles("q", 20, [0]),
+        }),
+      );
+      expect(picks).toHaveLength(3);
+      expect(picks).not.toContain("mine");
+    });
+
+    it("lets a kept question fill whichever place the bank cannot", () => {
+      // The kept question fits both rules. Only rule 0 can be filled from the bank.
+      for (let s = 0; s < 20; s++)
+        expect(
+          items(
+            problem({
+              demands: [demand(1), demand(1, 0, 1)],
+              kept: [kept("mine", [0, 1])],
+              singles: singles("q", 3, [0]),
+              seed: "k" + s,
+            }),
+          ),
+        ).toHaveLength(1);
+    });
+
+    it("does the same where whole passages are needed to finish", () => {
+      const picks = items(
+        problem({
+          demands: [demand(5), demand(1, 0, 1)],
+          kept: [kept("mine", [0, 1])],
+          passages: [passage("long", [[0], [0], [0]]), passage("pair", [[0], [0]])],
+        }),
+      );
+      expect(picks).toHaveLength(5);
+    });
+
+    it("ignores kept questions beyond the numbers or outside the rules", () => {
+      const p = problem({
+        demands: [demand(2)],
+        kept: [kept("a", [0]), kept("b", []), kept("c", [0]), kept("d", [0])],
+        singles: singles("q", 5, [0]),
+      });
+      expect(solve(p)).toMatchObject({ state: "SELECTED", picks: [] });
+    });
+
+    it("counts kept questions as available when it explains a shortage", () => {
+      expect(
+        solve(
+          problem({
+            demands: [demand(5)],
+            kept: [kept("a", [0]), kept("b", [0])],
+            singles: singles("q", 1, [0]),
+          }),
+        ),
+      ).toMatchObject({
+        state: "INFEASIBLE",
+        shortages: [{ reason: "SUPPLY", requested: 5, available: 3 }],
+      });
+    });
+
+    it("agrees with trying every assignment on small random problems", () => {
+      let state = 11;
+      const pick = (n: number) => (state = (state * 48271) % 2147483647) % n;
+      const some = (n: number) => Array.from({ length: n }, (_, i) => i).filter(() => pick(2));
+      const seen = { SELECTED: 0, INFEASIBLE: 0 };
+      for (let i = 0; i < 1500; i++) {
+        const demands = Array.from({ length: 1 + pick(3) }, (_, d) =>
+          demand(1 + pick(3), pick(2), d),
+        );
+        const p = problem({
+          demands,
+          // A question in the paper can only fill places of its own section.
+          kept: Array.from({ length: pick(4) }, (_, k) => {
+            const own = pick(2);
+            return kept(
+              "k" + k,
+              some(demands.length).filter((d) => demands[d].section === own),
+            );
+          }),
+          singles: Array.from({ length: pick(4) }, (_, q) => ({
+            ...kept("q" + q, some(demands.length)),
+          })),
+          passages: Array.from({ length: pick(4) }, (_, g) =>
+            passage(
+              "g" + g,
+              Array.from({ length: 1 + pick(3) }, () => some(demands.length)),
+            ),
+          ),
+          seed: "r" + i,
+        });
+        const result = solve(p);
+        const fixed = [
+          ...settled(
+            demands.map((d) => d.count),
+            p.kept ?? [],
+          ).keys(),
+        ];
+        expect(result.state, JSON.stringify(p)).toBe(
+          possible(
+            p,
+            fixed.map((e) => e.demands),
+          )
+            ? "SELECTED"
+            : "INFEASIBLE",
+        );
+        if (result.state === "SELECTED") {
+          const wanted = demands.reduce((n, d) => n + d.count, 0);
+          expect(result.picks).toHaveLength(wanted - fixed.length);
+        }
+        if (result.state === "SELECTED" || result.state === "INFEASIBLE") seen[result.state]++;
+      }
+      expect(seen.SELECTED).toBeGreaterThan(100);
+      expect(seen.INFEASIBLE).toBeGreaterThan(100);
+    });
+  });
 });
 
 /** Tries every way to assign questions, unit by unit. */
-function possible({ demands, singles: alone, passages }: Problem): boolean {
+function possible(
+  { demands, singles: alone, passages }: Problem,
+  required: readonly (readonly number[])[] = [],
+): boolean {
   const left = demands.map((d) => d.count);
   const units = [
+    ...required.map((d) => ({ family: null as string | null, members: [d] })),
     ...alone.map((s) => ({ family: null as string | null, members: [s.demands] })),
     ...passages.map((p) => ({ family: p.familyId, members: p.members.map((m) => m.demands) })),
   ];
   const families = new Set<string>();
   const next = (u: number): boolean => {
-    if (left.every((n) => !n)) return true;
+    if (u >= required.length && left.every((n) => !n)) return true;
     if (u === units.length) return false;
-    if (next(u + 1)) return true;
+    if (u >= required.length && next(u + 1)) return true;
     const { family, members } = units[u];
     if (family && families.has(family)) return false;
     if (family) families.add(family);
