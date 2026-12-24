@@ -152,7 +152,7 @@ export function subscriptionSummary(s: SubscriptionStatus) {
     case "expired":
       return s.last ? `Ended ${formatLocalDate(s.last.endDate)}` : "Ended";
     default:
-      return "No subscription yet";
+      return "Not active";
   }
 }
 export const subscriptionTone = (state: SubscriptionState) =>

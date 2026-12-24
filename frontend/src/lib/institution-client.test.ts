@@ -14,7 +14,7 @@ describe("institution subscription display", () => {
     expect(formatInstant("2026-12-19T18:30:00.000Z")).toMatch(/^20 Dec 2026, 12:00\s?am IST$/i);
   });
   it("summarises each state from the server's dates", () => {
-    expect(subscriptionSummary(none)).toBe("No subscription yet");
+    expect(subscriptionSummary(none)).toBe("Not active");
     expect(subscriptionSummary({ ...none, state: "active", current: window("2026-12-01", "2026-12-31"), accessEndDate: "2027-03-31" })).toBe(
       "Active until 31 Mar 2027",
     );

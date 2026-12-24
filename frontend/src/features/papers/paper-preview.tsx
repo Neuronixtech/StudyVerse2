@@ -1,82 +1,98 @@
 "use client";
-import { QuestionPreview } from "@/features/question-bank/question-preview";
+import { PassageBox, QuestionBody } from "@/features/question-bank/question-preview";
 import { questionBank } from "@/lib/question-bank-client";
-import { points, summary, type Saved } from "./paper-model";
+import { duration, examDate, groups, marksText, points, sectionRule, summary, type Printable } from "./paper-model";
 
-export function PaperPreview({ paper }: { paper: Saved }) {
+/**
+ * The paper as candidates see it: a white sheet in both themes, without difficulty,
+ * revision, source or other administrative details.
+ */
+export function PaperPreview({ paper, embedded }: { paper: Printable; embedded?: boolean }) {
+  // Inside the editor the page already has its own title.
+  const [Title, Part, Item] = embedded ? (["h3", "h4", "h5"] as const) : (["h1", "h2", "h3"] as const);
   const score = summary(paper);
-  let number = 0;
-  const syllabus = paper.version.syllabus;
+  const used = new Set(paper.sections.flatMap((s) => s.questions.map((q) => q.offeringId)));
+  const subjects = paper.version.offerings
+    .filter((o) => (paper.subjects.length ? paper.subjects.includes(o.id) : !used.size || used.has(o.id)))
+    .map((o) => o.label);
+  const facts = [
+    ["Date", paper.examDate && examDate(paper.examDate)],
+    ["Time allowed", paper.minutes && duration(paper.minutes)],
+    ["Maximum marks", points(paper.maximum ?? score.total)],
+  ].filter(([, value]) => value);
   return (
-    <article className="mx-auto max-w-4xl space-y-7 rounded-xl border border-line bg-surface p-5 sm:p-10">
-      <header className="space-y-2 text-center">
-        <p className="font-semibold">{paper.institutionName}</p>
-        <h1 className="text-3xl font-bold">{paper.title || "Untitled paper"}</h1>
-        <p>{paper.subtitle}</p>
-        <p>
-          {[
-            syllabus.name,
-            syllabus.academicYear,
-            syllabus.programme.board?.name,
-            syllabus.programme.level?.name,
-            "Edition " + paper.version.edition,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-        <p>
-          {paper.version.offerings
-            .filter((o) => !paper.subjects.length || paper.subjects.includes(o.id))
-            .map((o) => o.label)
-            .join(", ")}
-        </p>
-        <p>
-          {[paper.examDate, paper.minutes && paper.minutes + " minutes", points(paper.maximum ?? score.total) + " maximum marks"]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-      </header>
-      {paper.version.state !== "ACTIVE" && <p role="alert">The pinned syllabus edition has retired.</p>}
-      {score.issues.map((msg, i) => (
-        <p key={i} role="status">
-          {msg}
-        </p>
-      ))}
-      <p className="whitespace-pre-line">{paper.instructions}</p>
-      {paper.sections.map((s, i) => (
-        <section key={i} className="space-y-4">
-          <h2 className="text-xl font-semibold">{s.title}</h2>
-          <p>
-            Answer {s.answerCount ?? s.questions.length} of {s.questions.length} questions.
-          </p>
-          <p className="whitespace-pre-line">{s.instructions}</p>
-          {s.questions.map((q, j) => (
-            <div key={q.itemId}>
-              <h3 className="mb-2 font-semibold">Question {++number}</h3>
-              {q.content ? (
-                <QuestionPreview
-                  question={{
-                    ...q.content,
-                    passage:
-                      q.passageId &&
-                      !s.questions.slice(0, j).some((previous) => previous.content && previous.passageId === q.passageId)
-                        ? (paper.passages[q.passageId] ?? null)
-                        : null,
-                  }}
-                  imageSrc={questionBank.imageUrl}
-                  marks={{
-                    marks: points(q.marks ?? s.marks),
-                    negativeMarks: points(s.negative),
-                  }}
-                />
-              ) : (
-                <p>Question no longer eligible. Review this placement.</p>
-              )}
+    <article className="paper-sheet mx-auto w-full max-w-4xl space-y-7 rounded-lg border border-line bg-surface p-4 text-fg shadow-card wrap-anywhere sm:p-10">
+      <header className="space-y-1.5 border-b-2 border-fg pb-5 text-center">
+        <p className="text-lg font-bold">{paper.institutionName}</p>
+        <Title className="text-2xl font-bold sm:text-3xl">{paper.title || "Untitled paper"}</Title>
+        {paper.subtitle && <p>{paper.subtitle}</p>}
+        <p className="font-semibold">{subjects.join(", ")}</p>
+        <dl className="flex flex-wrap justify-center gap-x-8 gap-y-1 pt-2 text-sm">
+          {facts.map(([name, value]) => (
+            <div key={name} className="flex gap-1.5">
+              <dt>{name}:</dt>
+              <dd className="font-semibold">{value}</dd>
             </div>
           ))}
+        </dl>
+      </header>
+      {paper.instructions && (
+        <section aria-label="General instructions" className="text-sm">
+          <Part className="mb-1 font-bold">General instructions</Part>
+          <p className="whitespace-pre-line">{paper.instructions}</p>
         </section>
-      ))}
-      <footer className="border-t border-line pt-4 text-center">Powered by Photon Educare</footer>
+      )}
+      {paper.sections.map((s, i) => {
+        let number = score.sections[i].first - 1;
+        return (
+          <section key={i} className="space-y-5">
+            <header className="space-y-1 text-center">
+              <Part className="text-lg font-bold">{s.title || "Section " + (i + 1)}</Part>
+              {s.questions.length > 0 && <p className="text-sm">{sectionRule(s)}</p>}
+              {s.instructions && <p className="text-left text-sm whitespace-pre-line">{s.instructions}</p>}
+            </header>
+            {groups(s.questions).map((group) => {
+              const passage = group[0].passageId && (paper.passages[group[0].passageId] ?? group[0].content?.passage);
+              return (
+                <div key={group[0].itemId} className="space-y-5">
+                  {passage && (
+                    <div className="space-y-2">
+                      {group.length > 1 && (
+                        <p className="text-sm font-semibold">
+                          Read the passage and answer questions {number + 1} to {number + group.length}.
+                        </p>
+                      )}
+                      <PassageBox passage={passage} imageSrc={questionBank.imageUrl} />
+                    </div>
+                  )}
+                  {group.map((q) => {
+                    number++;
+                    return (
+                      <div key={q.itemId} className="flex gap-2 sm:gap-3">
+                        <Item className="w-7 shrink-0 text-right font-bold sm:w-8" aria-label={"Question " + number}>
+                          {number}.
+                        </Item>
+                        <div className="min-w-0 flex-1 space-y-2.5" lang={q.content?.language}>
+                          <p className="float-right ml-3 text-sm font-semibold whitespace-nowrap">[{marksText(q.marks ?? s.marks)}]</p>
+                          {q.content ? (
+                            <>
+                              <QuestionBody question={{ ...q.content, passage: null }} imageSrc={questionBank.imageUrl} look="plain" />
+                              {q.content.format === "MULTIPLE" && <p className="text-sm italic">One or more options may be correct.</p>}
+                            </>
+                          ) : (
+                            <p role="alert">Question no longer eligible. Replace it before using this paper.</p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </section>
+        );
+      })}
+      <footer className="border-t border-line pt-4 text-center text-sm">Powered by Photon Educare</footer>
     </article>
   );
 }

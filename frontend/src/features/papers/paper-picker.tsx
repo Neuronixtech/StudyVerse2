@@ -1,85 +1,128 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { Card, CardHeader } from "@/components/ui/feedback";
 import {
   BankFilters,
+  BankListState,
   BankQuestionList,
   BankQuestionModal,
-  useBankFilters,
   useBankSearch,
+  type useBankFilters,
 } from "@/features/question-bank/question-bank-browser";
 import { Pager } from "@/features/taxonomy/taxonomy-shared";
-import { Callout, Card, CardHeader } from "@/components/ui/feedback";
-import { FORMATS } from "@/lib/question-bank-client";
-import type { Section, Selection } from "./paper-model";
-import { fromBank } from "./paper-model";
+import { FORMATS, type QuestionFilters } from "@/lib/question-bank-client";
+import { counted } from "@/lib/utils";
+import { fromBank, type Draft, type Section, type Selection } from "./paper-model";
+
+/**
+ * The bank's filters as they apply to one section. The section's own subject and format
+ * win; a chapter or topic is dropped where it belongs to another subject. The filters
+ * themselves are kept, so they apply again in a section they fit.
+ */
+export function sectionFilters(filters: QuestionFilters, draft: Pick<Draft, "categoryId" | "versionId" | "subjects">, section: Section): QuestionFilters {
+  const allowed = !draft.subjects.length || (!!filters.offeringId && draft.subjects.includes(filters.offeringId));
+  const offeringId = section.offeringId ?? (allowed ? filters.offeringId : undefined);
+  const placed = offeringId === filters.offeringId;
+  return {
+    ...filters,
+    categoryId: draft.categoryId,
+    versionId: draft.versionId,
+    offeringIds: draft.subjects,
+    offeringId,
+    chapterId: placed ? filters.chapterId : undefined,
+    topicId: placed ? filters.topicId : undefined,
+    format: section.format ? FORMATS.filter((f) => f === section.format) : filters.format,
+  };
+}
 
 export function PaperPicker({
-  categoryId,
-  versionId,
+  draft,
   section,
-  subjects,
+  label,
+  bank,
   selected,
   elsewhere,
   toggle,
+  onOpenOwner,
 }: {
-  categoryId: string;
-  versionId: string;
+  draft: Draft;
   section: Section;
-  subjects: string[];
+  label: string;
+  bank: ReturnType<typeof useBankFilters>;
   /** Questions of the current section. */
   selected: ReadonlySet<string>;
   /** Questions of the other sections, with the name of the section that owns each. */
   elsewhere: ReadonlyMap<string, string>;
   toggle: (q: Selection) => void;
+  onOpenOwner: (itemId: string) => void;
 }) {
-  const { filters, set, page } = useBankFilters({
-    categoryId,
-    versionId,
-    offeringId: section.offeringId ?? undefined,
-  });
-  const scoped = {
-    ...filters,
-    offeringIds: subjects,
-    format: section.format ? FORMATS.filter((f) => f === section.format) : filters.format,
-  };
-  const results = useBankSearch(scoped);
+  // A page number means nothing once the section's subject or format changes the list.
+  const scope = [section.offeringId, section.format, ...draft.subjects].join();
+  const [paged, setPaged] = useState(scope);
+  const filters = { ...sectionFilters(bank.filters, draft, section), ...(paged !== scope && { offset: 0 }) };
+  const results = useBankSearch(filters);
   const [preview, setPreview] = useState<string | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const page = !results.problem && results.data;
   return (
-    <Card className="self-start">
-      <CardHeader title={"Questions for " + section.title} />
-      <details className="p-4">
-        <summary>Filter questions</summary>
+    <Card className="min-w-0 self-start">
+      <div ref={top} className="scroll-mt-40" />
+      <CardHeader title={"Question bank for " + label} description={page ? `${counted(page.total, "question")} to choose from` : undefined} />
+      <div className="border-b border-line p-4">
         <BankFilters
           fixedSyllabus
           categories={[]}
           fixedFormat={!!section.format}
           fixedOffering={!!section.offeringId}
-          filters={scoped}
-          onChange={set}
+          filters={filters}
+          epoch={bank.epoch}
+          onClear={bank.clear}
+          onChange={(change) => {
+            setPaged(scope);
+            // A chapter belongs to the subject in force, which may be the section's own.
+            bank.set("chapterId" in change || "topicId" in change ? { offeringId: filters.offeringId, chapterId: filters.chapterId, ...change } : change);
+          }}
           counts={results.data?.counts}
         />
-      </details>
-      {results.problem ? (
-        <Callout tone="danger">{results.problem.message}</Callout>
-      ) : (
+      </div>
+      <BankListState
+        results={results}
+        filters={filters}
+        fixed={[...(section.offeringId ? (["offeringId"] as const) : []), ...(section.format ? (["format"] as const) : [])]}
+        onClear={bank.clear}
+      />
+      {page && (
         <BankQuestionList
-          page={results.data}
+          page={page}
           loading={results.loading}
           onPreview={setPreview}
+          showCategory={false}
           selection={{
             selected,
+            onOpenOwner,
             unavailable: (id) => {
               const owner = elsewhere.get(id);
               return owner && "Already added to " + owner;
             },
             onToggle: (id) => {
-              const row = results.data?.items.find((q) => q.id === id);
+              const row = page.items.find((q) => q.id === id);
               if (row) toggle(fromBank(row));
             },
           }}
         />
       )}
-      <Pager page={results.data} onOffset={page} />
+      {page && page.total > page.limit && (
+        <div className="border-t border-line p-4">
+          <Pager
+            page={page}
+            onOffset={(offset) => {
+              setPaged(scope);
+              bank.page(offset);
+              top.current?.scrollIntoView?.({ block: "start" });
+            }}
+          />
+        </div>
+      )}
       <BankQuestionModal itemId={preview} onClose={() => setPreview(null)} />
     </Card>
   );

@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowRight, BookOpenCheck, Building2, KeyRound, Mail, Phone } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpenCheck, FilePlus2, KeyRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Callout, Card, CardHeader, PageHeader, Skeleton } from "@/components/ui/feedback";
-import { company } from "@/lib/brand";
+import { api as paperApi, marksText } from "@/features/papers/paper-model";
+import { LoadProblem, useLoad } from "@/features/taxonomy/taxonomy-shared";
 import { IdentityError, integratedIdentity, refreshIdentity, signOut, useIdentity } from "@/lib/identity-client";
+import { counted } from "@/lib/utils";
 import {
+  formatInstant,
   formatLocalDate,
   institutionPortal,
   subscriptionSummary,
@@ -18,28 +21,44 @@ import {
   type CategoryRef,
   type InstitutionOverview,
 } from "@/lib/institution-client";
+import { AccessEnded, SupportLinks } from "./access-recovery";
 
 type Load<T> = { status: "loading" } | { status: "ready"; value: T } | { status: "error"; error: IdentityError | Error };
 
-/** Signed-in institutions only; anyone else is sent to sign in or told this page is not for them. */
-export function useInstitutionGate(next: string) {
+/**
+ * Signed-in institutions only; anyone else is sent to sign in or told this page is not
+ * for them. `hold` keeps the page mounted while it has unsaved work: the page itself then
+ * hides its content and explains how to sign in again without losing that work.
+ */
+export function useInstitutionGate(next: string, hold = false) {
   const identity = useIdentity();
   const router = useRouter();
   const principal = identity.principal;
   const isInstitution = !!principal && !principal.administrative && principal.roles.includes("INSTITUTION");
   useEffect(() => {
-    if (identity.status === "visitor") router.replace("/login?next=" + encodeURIComponent(next));
-  }, [identity.status, next, router]);
-  return { status: identity.status, isInstitution };
+    if (identity.status === "visitor" && !hold) router.replace("/login?next=" + encodeURIComponent(next));
+  }, [identity.status, hold, next, router]);
+  return { status: identity.status, isInstitution, hold };
 }
 
-export function InstitutionGate({ status, isInstitution, children }: { status: string; isInstitution: boolean; children: React.ReactNode }) {
+export function InstitutionGate({
+  status,
+  isInstitution,
+  hold,
+  children,
+}: {
+  status: string;
+  isInstitution: boolean;
+  hold?: boolean;
+  children: React.ReactNode;
+}) {
   if (!integratedIdentity)
     return (
       <Callout tone="info" title="Available with server sign-in">
         Institution accounts are provided by the Photon Educare API, which this prototype build does not connect to.
       </Callout>
     );
+  if (hold) return <>{children}</>;
   if (status === "error")
     return (
       <Callout tone="danger" title="Account service unavailable" action={<Button size="sm" variant="secondary" onClick={() => void refreshIdentity()}>Retry</Button>}>
@@ -64,22 +83,11 @@ export function InstitutionGate({ status, isInstitution, children }: { status: s
   return <>{children}</>;
 }
 
-function RenewalContact() {
+export function BackLink({ href = "/institution", children = "Your institution" }: { href?: string; children?: React.ReactNode }) {
   return (
-    <Card>
-      <CardHeader title="Renewals and changes" description="Photon Educare manages subscriptions and licensed categories." />
-      <div className="flex flex-wrap gap-3 px-5 py-4 text-sm font-semibold">
-        <a className="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2 hover:border-brand-300" href={`mailto:${company.email}?subject=${encodeURIComponent("Photon Exam subscription renewal")}`}>
-          <Mail className="size-4 text-brand-600" /> {company.email}
-        </a>
-        <a className="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2 hover:border-brand-300" href={`tel:+91${company.mobile}`}>
-          <Phone className="size-4 text-brand-600" /> {company.mobile}
-        </a>
-        <Link className="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2 hover:border-brand-300" href="/contact">
-          Contact page
-        </Link>
-      </div>
-    </Card>
+    <Link href={href} className="inline-flex min-h-8 items-center gap-1.5 text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300">
+      <ArrowLeft className="size-4" aria-hidden /> {children}
+    </Link>
   );
 }
 
@@ -113,12 +121,20 @@ export function InstitutionPortal() {
   }, [ready]);
 
   return (
-    <section className="container-page max-w-5xl space-y-6 py-10 sm:py-14">
-      <InstitutionGate status={gate.status} isInstitution={gate.isInstitution}>
+    <section className="container-page max-w-5xl space-y-6 py-8 sm:py-12">
+      <InstitutionGate {...gate}>
         {overview.status === "loading" ? (
           <Skeleton className="h-64 w-full" />
         ) : overview.status === "error" ? (
-          <Callout tone="danger" title="Couldn't load your institution">
+          <Callout
+            tone="danger"
+            title="Couldn't load your institution"
+            action={
+              <Button size="sm" variant="secondary" onClick={() => window.location.reload()}>
+                Try again
+              </Button>
+            }
+          >
             {overview.error.message}
           </Callout>
         ) : (
@@ -135,74 +151,42 @@ function OverviewView({ overview, categories }: { overview: InstitutionOverview;
   return (
     <>
       <PageHeader
-        eyebrow={
-          <span className="inline-flex items-center gap-2 text-sm font-semibold text-brand-700 dark:text-brand-300">
-            <Building2 className="size-4" /> Institution
-          </span>
-        }
         title={institution.name}
-        description={institution.contactEmail}
+        description={
+          <>
+            <span className="block wrap-anywhere">{institution.contactEmail}</span>
+            <Badge tone={subscriptionTone(subscription.state)} dot className="mt-2">
+              {subscriptionSummary(subscription)}
+            </Badge>
+          </>
+        }
         actions={
-          <ButtonLink href="/forgot-password" variant="secondary" size="sm">
-            <KeyRound /> Reset password
-          </ButtonLink>
+          active && (
+            <nav aria-label="Question papers" className="flex flex-wrap gap-2">
+              <ButtonLink href="/institution/papers/new">
+                <FilePlus2 aria-hidden /> Create Question Paper
+              </ButtonLink>
+              <ButtonLink href="/institution/question-bank" variant="secondary">
+                Browse questions
+              </ButtonLink>
+            </nav>
+          )
         }
       />
-      <Card>
-        <CardHeader
-          title="Subscription"
-          action={<Badge tone={subscriptionTone(subscription.state)} dot>{subscriptionSummary(subscription)}</Badge>}
-        />
-        <dl className="grid gap-4 px-5 py-4 text-sm sm:grid-cols-3">
-          <div>
-            <dt className="text-slate-500">Current period</dt>
-            <dd className="font-semibold text-fg">
-              {subscription.current ? `${formatLocalDate(subscription.current.startDate)} – ${formatLocalDate(subscription.current.endDate)}` : "None"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">Access until</dt>
-            <dd className="font-semibold text-fg">{subscription.accessEndDate ? formatLocalDate(subscription.accessEndDate) : "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">Next period</dt>
-            <dd className="font-semibold text-fg">
-              {subscription.next ? `${formatLocalDate(subscription.next.startDate)} – ${formatLocalDate(subscription.next.endDate)}` : "None scheduled"}
-            </dd>
-          </div>
-        </dl>
-        <div className="border-t border-line px-5 py-4 text-sm">
-          <p className="text-slate-500">Licensed exam categories</p>
-          <p className="mt-1 font-semibold text-fg">
-            {overview.licensedCategories.length ? overview.licensedCategories.map((c) => c.name).join(", ") : "None assigned yet"}
-          </p>
-        </div>
-      </Card>
 
       {!active && (
         <Callout tone="warning" title={subscription.state === "expired" ? "Your subscription has ended" : subscription.state === "scheduled" ? "Your subscription has not started yet" : "No active subscription"}>
           {subscription.state === "scheduled" && subscription.next
             ? `Access opens on ${formatLocalDate(subscription.next.startDate)}. `
-            : "Content is available while a subscription period is active. Your institution's records are kept. "}
+            : "Questions and papers are available while a subscription period is active. Your saved papers are kept. "}
           Contact Photon Educare to {subscription.state === "expired" ? "renew" : "arrange access"}.
         </Callout>
       )}
 
-      {active && <nav aria-label="Question papers" className="flex flex-wrap gap-3">
-        <ButtonLink href="/institution/papers/new">Create Question Paper</ButtonLink>
-        <ButtonLink href="/institution/papers" variant="secondary">My Question Papers</ButtonLink>
-      </nav>}
+      {active && <RecentPapers />}
       {active && (
         <Card>
-          <CardHeader
-            title="Your exam categories"
-            description="Published syllabi for each category in your subscription."
-            action={
-              <ButtonLink href="/institution/question-bank" size="sm" variant="secondary">
-                Browse questions
-              </ButtonLink>
-            }
-          />
+          <CardHeader title="Your exam categories" description="Open a category to see its published syllabi." />
           {categories.status === "loading" ? (
             <div className="p-5">
               <Skeleton className="h-16 w-full" />
@@ -218,9 +202,9 @@ function OverviewView({ overview, categories }: { overview: InstitutionOverview;
               {categories.value.map((c) => (
                 <li key={c.id}>
                   <Link href={`/institution/categories/${c.id}`} className="flex items-center gap-3 px-5 py-4 font-semibold text-fg hover:bg-slate-50 dark:hover:bg-white/5">
-                    <BookOpenCheck className="size-5 text-brand-600" />
-                    <span className="flex-1">{c.name}</span>
-                    <ArrowRight className="size-4 text-slate-400" />
+                    <BookOpenCheck className="size-5 shrink-0 text-brand-600" aria-hidden />
+                    <span className="min-w-0 flex-1 wrap-anywhere">{c.name}</span>
+                    <ArrowRight className="size-4 shrink-0 text-slate-400" aria-hidden />
                   </Link>
                 </li>
               ))}
@@ -228,8 +212,86 @@ function OverviewView({ overview, categories }: { overview: InstitutionOverview;
           )}
         </Card>
       )}
-      <RenewalContact />
+
+      <Card>
+        <CardHeader title="Subscription" />
+        <div className="space-y-4 px-5 py-4 text-sm">
+          <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+            {subscription.current && <Fact name="Current period">{periodText(subscription.current)}</Fact>}
+            {subscription.next && <Fact name="Next period">{periodText(subscription.next)}</Fact>}
+            {!subscription.current && subscription.last && <Fact name="Last period">{periodText(subscription.last)}</Fact>}
+            <Fact name="Licensed exam categories">
+              {overview.licensedCategories.length ? overview.licensedCategories.map((c) => c.name).join(", ") : "None assigned yet"}
+            </Fact>
+          </dl>
+          <div className="space-y-2 border-t border-line pt-4">
+            <p>To renew or change your categories, contact Photon Educare.</p>
+            <SupportLinks />
+          </div>
+        </div>
+      </Card>
+      <p className="text-sm">
+        <Link href="/forgot-password" className="inline-flex min-h-8 items-center gap-1.5 font-semibold text-brand-700 hover:underline dark:text-brand-300">
+          <KeyRound className="size-4" aria-hidden /> Reset your password
+        </Link>
+      </p>
     </>
+  );
+}
+
+const periodText = (p: { startDate: string; endDate: string }) => `${formatLocalDate(p.startDate)} – ${formatLocalDate(p.endDate)}`;
+const Fact = ({ name, children }: { name: string; children: React.ReactNode }) => (
+  <div className="min-w-0">
+    <dt className="text-slate-500">{name}</dt>
+    <dd className="font-semibold text-fg wrap-anywhere">{children}</dd>
+  </div>
+);
+
+/** The drafts most likely to be continued. The full list has its own page. */
+function RecentPapers() {
+  const papers = useLoad("papers", () => paperApi.list(0));
+  return (
+    <Card>
+      <CardHeader
+        title="Recent question papers"
+        action={
+          !!papers.data?.total && (
+            <ButtonLink href="/institution/papers" size="sm" variant="secondary">
+              My Question Papers
+            </ButtonLink>
+          )
+        }
+      />
+      {papers.problem ? (
+        <div className="p-5">
+          <LoadProblem problem={papers.problem} onRetry={papers.reload} what="Your papers" />
+        </div>
+      ) : !papers.data ? (
+        <div className="p-5">
+          <Skeleton className="h-16 w-full" />
+        </div>
+      ) : !papers.data.items.length ? (
+        <p className="px-5 py-6 text-sm">
+          No papers yet. Enter the examination details, choose questions from the question bank, then review the paper as candidates will see it.
+        </p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {papers.data.items.slice(0, 3).map((p) => (
+            <li key={p.id}>
+              <Link href={`/institution/papers/${p.id}/edit`} className="flex items-center gap-3 px-5 py-4 hover:bg-slate-50 dark:hover:bg-white/5">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold text-fg wrap-anywhere">{p.title || "Untitled paper"}</span>
+                  <span className="block text-sm">
+                    {p.category} · {counted(p.presented, "question")} · {marksText(p.total)} · Changed {formatInstant(p.updatedAt)}
+                  </span>
+                </span>
+                <ArrowRight className="size-4 shrink-0 text-slate-400" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 
@@ -251,13 +313,13 @@ export function InstitutionCategory({ categoryId }: { categoryId: string }) {
   }, [ready, categoryId]);
 
   return (
-    <section className="container-page max-w-5xl space-y-6 py-10 sm:py-14">
-      <Link href="/institution" className="text-sm font-semibold text-brand-700 dark:text-brand-300">
-        ← Back to your institution
-      </Link>
-      <InstitutionGate status={gate.status} isInstitution={gate.isInstitution}>
+    <section className="container-page max-w-5xl space-y-6 py-8 sm:py-12">
+      <BackLink />
+      <InstitutionGate {...gate}>
         {detail.status === "loading" ? (
           <Skeleton className="h-64 w-full" />
+        ) : detail.status === "error" && detail.error instanceof IdentityError && detail.error.code === "subscription_inactive" ? (
+          <AccessEnded />
         ) : detail.status === "error" ? (
           <Callout tone={detail.error instanceof IdentityError && detail.error.status === 403 ? "warning" : "danger"} title={problemTitle(detail.error)}>
             {detail.error.message}
@@ -278,9 +340,9 @@ export function InstitutionCategory({ categoryId }: { categoryId: string }) {
                   />
                   <ul className="divide-y divide-line">
                     {s.subjects.map((subject) => (
-                      <li key={subject.id} className="flex items-center justify-between px-5 py-3 text-sm">
-                        <span className="font-semibold text-fg">{subject.label}</span>
-                        <span className="text-slate-500">
+                      <li key={subject.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                        <span className="min-w-0 font-semibold text-fg wrap-anywhere">{subject.label}</span>
+                        <span className="shrink-0 text-slate-500">
                           {subject.chapterCount} {subject.chapterCount === 1 ? "chapter" : "chapters"}
                         </span>
                       </li>
@@ -299,6 +361,5 @@ export function InstitutionCategory({ categoryId }: { categoryId: string }) {
 function problemTitle(error: Error) {
   if (!(error instanceof IdentityError)) return "Something went wrong";
   if (error.status === 404) return "Category not available";
-  if (error.code === "subscription_inactive") return "Your subscription is not active";
   return "Access refused";
 }

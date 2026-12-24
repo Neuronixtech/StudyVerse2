@@ -1,593 +1,748 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Callout, Card, CardHeader } from "@/components/ui/feedback";
-import { Input, Select, Textarea } from "@/components/ui/form";
+import { Callout } from "@/components/ui/feedback";
+import { Segmented } from "@/components/ui/form";
+import { ConfirmDialog } from "@/components/ui/modal";
+import { refusalOf, unanswered, useAccessWatch, type Refusal } from "@/features/institution/access-recovery";
+import { useBankFilters } from "@/features/question-bank/question-bank-browser";
+import { AccessContext, useLoad } from "@/features/taxonomy/taxonomy-shared";
+import { refreshIdentity } from "@/lib/identity-client";
 import { institutionPortal, type CategoryRef } from "@/lib/institution-client";
-import { FORMATS, FORMAT_LABEL } from "@/lib/question-bank-client";
-import { problemOf } from "@/lib/taxonomy-client";
-import { useLoad } from "@/features/taxonomy/taxonomy-shared";
-import { PaperPicker } from "./paper-picker";
+import type { PassageView } from "@/lib/question-bank-client";
+import { problemOf, type Problem } from "@/lib/taxonomy-client";
+import { counted, cn } from "@/lib/utils";
+import { PaperDetails } from "./paper-details";
+import { EqualizeMarks } from "./paper-issues";
 import {
   api,
   compatible,
+  equalized,
+  findOwnSave,
   groups,
+  marksText,
   newDraft,
   newSection,
   placedElsewhere,
   points,
+  sameDraft,
+  scoreText,
+  sectionLabel,
   summary,
   swap,
   type Draft,
+  type Issue,
   type Saved,
   type Section,
   type Selection,
 } from "./paper-model";
+import { PaperPicker } from "./paper-picker";
+import { AccessRecovery } from "./paper-recovery";
+import { PaperReview } from "./paper-review";
+import { SectionNav, SectionSettings, SelectedQuestions } from "./paper-sections";
+import { useLeaveGuard } from "./use-leave-guard";
 
-function Amount({
-  label,
-  value,
-  change,
-  min = 0,
-  required = false,
-  max = 1000000,
-}: {
-  label: string;
-  value: number | null;
-  change: (n: number | null) => void;
-  min?: number;
-  required?: boolean;
-  max?: number;
-}) {
-  return (
-    <label>
-      {label}
-      <Input
-        type="number"
-        min={points(min)}
-        max={points(max)}
-        step=".01"
-        required={required}
-        defaultValue={value == null ? "" : points(value)}
-        onChange={(e) => {
-          if (e.target.value === "" || !e.target.validity.valid) change(null);
-          else change(Number(e.target.valueAsNumber.toFixed(2).replace(".", "")));
-        }}
-      />
-    </label>
-  );
-}
-const moveButton = (label: string, disabled: boolean, onClick: () => void) => (
-  <Button type="button" size="xs" variant="secondary" disabled={disabled} onClick={onClick}>
-    {label}
-  </Button>
-);
+const STEPS = [
+  { id: "details", title: "Examination details", next: "Continue to questions" },
+  { id: "questions", title: "Questions and sections", next: "Continue to review" },
+  { id: "review", title: "Review and preview", next: "" },
+] as const;
+type Step = (typeof STEPS)[number]["id"];
+
+/** Where to continue when a first save or a copy opens the paper at its own address. */
+type Resume = { id: string; step: Step; current: number; message: string };
+let resume: Resume | null = null;
+const resumeAt = (next: Resume | null) => {
+  resume = next;
+};
+
+type Action = "save" | "preview" | "copy";
+type Failure = { kind: "conflict" | "unanswered" | "busy" | "missing" | "refused"; problem: Problem; action: Action };
+type Question = { title: string; description: string; label: string; run: () => void };
 
 export function PaperEditor({
-  saved,
+  saved: opened,
   categories,
   institutionName,
+  session = "active",
+  onHold,
 }: {
   saved?: Saved;
   categories: CategoryRef[];
   institutionName: string;
+  /** Whether the server still recognises the person; "unreachable" is a network problem, not a refusal. */
+  session?: "active" | "signed-out" | "unreachable";
+  /** Told while there is unsaved work, so the page is not taken away from under it. */
+  onHold?: (hold: boolean) => void;
 }) {
   const router = useRouter();
-  const [draft, setDraft] = useState<Draft>(() => saved ?? newDraft());
-  const [edit, setEdit] = useState(saved?.edit ?? 0);
-  const [current, setCurrent] = useState(0);
+  const [start] = useState(() => (resume && resume.id === opened?.id ? resume : null));
+  const [saved, setSaved] = useState(opened);
+  const [draft, setDraft] = useState<Draft>(() => opened ?? { ...newDraft(), categoryId: categories.length === 1 ? categories[0].id : "" });
+  const [step, setStep] = useState<Step>(start?.step ?? (opened ? "questions" : "details"));
+  const [arrivals, setArrivals] = useState(0);
+  const [current, setCurrent] = useState(start?.current ?? 0);
+  const [settings, setSettings] = useState(!opened);
+  const [pane, setPane] = useState<"bank" | "selected">("bank");
   const [replace, setReplace] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false),
-    [dirty, setDirty] = useState(false),
-    [message, setMessage] = useState(""),
-    [denied, setDenied] = useState(false),
-    [conflict, setConflict] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [message, setMessage] = useState(start?.message ?? "");
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [ask, setAsk] = useState<Question | null>(null);
+  const [block, setBlock] = useState<Refusal | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [trouble, setTrouble] = useState("");
+
   const form = useRef<HTMLFormElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const alert = useRef<HTMLDivElement>(null);
   const pending = useRef(false);
-  const leavingSavedDraft = useRef(false);
-  const category = useLoad(draft.categoryId || null, () => institutionPortal.category(draft.categoryId));
+  const target = useRef<{ id?: string; edit: number }>({ id: opened?.id, edit: opened?.edit ?? 0 });
+  /** A save that got no answer: it may have been carried out. */
+  const unsure = useRef<{ id?: string; sent: Draft } | null>(null);
+
+  const guard = useLeaveGuard(dirty, draft.title.trim() || "Untitled paper");
+  const bank = useBankFilters();
+  const category = useLoad(draft.categoryId && !block ? draft.categoryId : null, () => institutionPortal.category(draft.categoryId));
+  const reloadCategory = category.reload;
   const edition = category.data?.syllabi.find((v) => v.versionId === draft.versionId);
-  const subjects = edition?.subjects ?? saved?.version.offerings ?? [];
-  const section = draft.sections[current];
-  const selected = draft.sections.flatMap((s) => s.questions);
-  const elsewhere = placedElsewhere(draft.sections, current);
-  const score = summary(draft);
+  const offerings = edition?.subjects ?? saved?.version.offerings ?? [];
+  const inPaper = offerings.filter((o) => !draft.subjects.length || draft.subjects.includes(o.id));
+  const score = useMemo(() => summary(draft), [draft]);
+  const index = Math.min(current, draft.sections.length - 1);
+  const section = draft.sections[index] as Section | undefined;
+  const label = section ? sectionLabel(section, index) : "";
+  const total = score.presented;
+  const elsewhere = useMemo(() => placedElsewhere(draft.sections, index), [draft.sections, index]);
+  const passages = useMemo(() => {
+    const all: Record<string, PassageView> = { ...saved?.passages };
+    for (const s of draft.sections) for (const q of s.questions) if (q.content?.passage) all[q.content.passage.id] = q.content.passage;
+    return all;
+  }, [saved, draft.sections]);
+  const retired = saved?.version.state === "RETIRED";
+  const equalize = section && score.sections[index].equalize;
+
+  // ----- Access: what the server no longer allows is not shown, and nothing is lost -----
+
+  if (session === "signed-out" && block !== "signed-out") setBlock("signed-out");
+  if (category.problem && !category.loading && !block) {
+    const refusal = refusalOf(category.problem) ?? (category.problem.status === 404 ? "category" : null);
+    if (refusal) setBlock(refusal);
+  }
+  const refused = useCallback((problem: Problem) => {
+    const refusal = refusalOf(problem);
+    if (refusal) setBlock(refusal);
+  }, []);
+  useAccessWatch(!block && session === "active", setBlock);
+  /** Content returns only after the server confirms the session, the subscription and the category. */
+  const recheck = useCallback(async () => {
+    setChecking(true);
+    setTrouble("");
+    try {
+      await (draft.categoryId ? institutionPortal.category(draft.categoryId) : institutionPortal.categories());
+      setBlock(null);
+      reloadCategory();
+    } catch (e) {
+      const problem = problemOf(e);
+      const refusal = refusalOf(problem) ?? (problem.status === 404 ? "category" : null);
+      if (refusal) setBlock(refusal);
+      setTrouble(refusal ? "Access is not available yet." : "Access could not be checked just now. Wait a moment, check your connection and try again.");
+    } finally {
+      setChecking(false);
+    }
+  }, [draft.categoryId, reloadCategory]);
+  useEffect(() => {
+    // Signed in again, here or in another tab.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (session === "active" && block === "signed-out") void recheck();
+  }, [session, block, recheck]);
+
+  useEffect(() => {
+    resumeAt(null);
+  }, []);
+  useLayoutEffect(() => onHold?.(dirty), [dirty, onHold]);
+  // Whoever moved to a step starts at its heading, with the keyboard and a screen reader too.
+  useEffect(() => {
+    if (!arrivals) return;
+    heading.current?.scrollIntoView?.({ block: "center" });
+    heading.current?.focus({ preventScroll: true });
+  }, [arrivals]);
+  useEffect(() => {
+    if (!failure) return;
+    alert.current?.scrollIntoView?.({ block: "center" });
+    alert.current?.focus({ preventScroll: true });
+  }, [failure]);
+
+  // ----- Editing -----
+
   function change(patch: Partial<Draft>) {
     setDraft((d) => ({ ...d, ...patch }));
     setDirty(true);
     setMessage("");
+    if (patch.versionId !== undefined) {
+      bank.clear();
+      setCurrent(0);
+    }
   }
-  function sections(next: Section[]) {
-    change({ sections: next });
-  }
-  function active(patch: Partial<Section>) {
-    sections(draft.sections.map((s, i) => (i === current ? { ...s, ...patch } : s)));
-  }
+  const active = (patch: Partial<Section>) => change({ sections: draft.sections.map((s, i) => (i === index ? { ...s, ...patch } : s)) });
+  /** Fields leave the page with their step or panel, so an entry the browser rejects is corrected first. */
+  const valid = () => form.current?.reportValidity() ?? true;
   function activate(i: number) {
     setCurrent(i);
     setReplace(null);
   }
-  useEffect(() => {
-    if (!dirty) return;
-    const unload = (e: BeforeUnloadEvent) => {
-      if (leavingSavedDraft.current) return;
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    const click = (e: MouseEvent) => {
-      if (
-        e.target instanceof Element &&
-        e.target.closest("a[href]") &&
-        !window.confirm("Leave this draft and lose unsaved changes?")
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener("beforeunload", unload);
-    document.addEventListener("click", click, true);
-    return () => {
-      window.removeEventListener("beforeunload", unload);
-      document.removeEventListener("click", click, true);
-    };
-  }, [dirty]);
-  function remove(id: string) {
-    if (window.confirm("Remove this question from the paper?")) {
-      // Only the current section: another section's question is removed from that section.
-      active({ questions: section.questions.filter((q) => q.itemId !== id) });
-      setReplace(null);
-    }
+  function choose(i: number) {
+    if (i === index || !valid()) return;
+    activate(i);
+    setSettings(!draft.sections[i].questions.length);
+    setMessage("");
+  }
+  function go(next: Step) {
+    if (!valid()) return false;
+    setStep(next);
+    setReplace(null);
+    setArrivals((n) => n + 1);
+    return true;
+  }
+  function openIssue(issue: Issue) {
+    if (!go(issue.section === undefined ? "details" : "questions") || issue.section === undefined) return;
+    activate(Math.min(issue.section, draft.sections.length - 1));
+    setSettings(/^(Name|Enter|Choose)/.test(issue.text));
+    setPane(/^Add more/.test(issue.text) ? "bank" : "selected");
+  }
+  function equalizeSection(i: number) {
+    const plan = score.sections[i].equalize;
+    if (!plan) return;
+    change({ sections: draft.sections.map((s, n) => (n === i ? { ...s, questions: equalized(s, plan.target) } : s)) });
+    setMessage(`Marks changed for ${counted(plan.changes.length, "question")}. Every question in ${score.sections[i].label} now carries ${marksText(plan.target)}.`);
+  }
+  function remove(itemId: string) {
+    const at = section!.questions.findIndex((q) => q.itemId === itemId);
+    setAsk({
+      title: `Remove question ${score.sections[index].first + at}?`,
+      description: `It leaves ${label} and stays available in the question bank.`,
+      label: "Remove question",
+      run: () => {
+        // Only the current section: another section's question is removed from that section.
+        active({ questions: section!.questions.filter((q) => q.itemId !== itemId) });
+        setReplace(null);
+      },
+    });
   }
   function toggle(q: Selection) {
+    if (!section) return;
     const owner = elsewhere.get(q.itemId);
-    if (owner) {
-      setMessage("Already added to " + owner + ". Remove it there first.");
-      return;
-    }
+    if (owner) return setMessage("Already added to " + owner + ". Remove it there first.");
     const existing = section.questions.find((item) => item.itemId === q.itemId);
-    if (existing && replace && (replace !== q.itemId || existing.revisionId === q.revisionId)) {
-      setMessage("Choose an unselected question or the current published revision of the question being replaced.");
-      return;
-    }
-    if (existing && !replace) {
-      remove(q.itemId);
-      return;
-    }
-    if (!compatible(section, q) || (draft.subjects.length && !draft.subjects.includes(q.offeringId))) {
-      setMessage("Choose a question matching the section format and subjects.");
-      return;
-    }
-    if (!replace && selected.length >= 300) {
-      setMessage("This paper already presents 300 questions.");
-      return;
-    }
-    if (q.passageId && draft.sections.some((s, i) => i !== current && s.questions.some((a) => a.passageId === q.passageId))) {
-      setMessage("Select this question in the section containing its passage.");
-      return;
-    }
-    const next = replace
-      ? section.questions.map((a) => (a.itemId === replace ? { ...q, marks: a.marks } : a))
-      : [...section.questions, q];
+    if (existing && replace && (replace !== q.itemId || existing.revisionId === q.revisionId))
+      return setMessage("Choose an unselected question or the current published revision of the question being replaced.");
+    if (existing && !replace) return remove(q.itemId);
+    if (!compatible(section, q) || (draft.subjects.length && !draft.subjects.includes(q.offeringId)))
+      return setMessage("Choose a question matching the section format and subjects.");
+    if (!replace && total >= 300) return setMessage("This paper already presents 300 questions.");
+    if (q.passageId && draft.sections.some((s, i) => i !== index && s.questions.some((a) => a.passageId === q.passageId)))
+      return setMessage("Select this question in the section containing its passage.");
+    const next = replace ? section.questions.map((a) => (a.itemId === replace ? { ...q, marks: a.marks } : a)) : [...section.questions, q];
     active({ questions: groups(next).flat() });
+    if (replace) setMessage("Question replaced.");
     setReplace(null);
   }
-  function openPreview(id: string) {
-    // A separate document drops the retained Next.js editor and its source-year labels.
-    leavingSavedDraft.current = true;
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign("/institution/papers/" + id + "/preview");
-  }
-  async function save(preview: boolean) {
-    if (pending.current || !form.current?.reportValidity()) return;
-    if (preview && saved && !dirty) {
-      openPreview(saved.id);
-      return;
+
+  // ----- Saving -----
+
+  /** Saves once, even when the answer to an earlier attempt never arrived. */
+  async function store(id: string | undefined, edit: number, sent: Draft) {
+    const earlier = unsure.current;
+    if (earlier && earlier.id === id) {
+      const kept = await findOwnSave(id, earlier.sent);
+      unsure.current = null;
+      if (kept) {
+        if (sameDraft(earlier.sent, sent)) return { ...kept, issues: [] };
+        ({ id, edit } = kept);
+        if (target.current.id === undefined || target.current.id === id) target.current = kept;
+      }
     }
+    try {
+      return await api.save(id, edit, sent);
+    } catch (e) {
+      if (unanswered(problemOf(e))) unsure.current = { id, sent };
+      throw e;
+    }
+  }
+  /** Runs one save at a time and sorts its refusals: lost access, or something to resolve here. */
+  async function attempt(action: Action, work: () => Promise<void>) {
+    if (pending.current) return;
     pending.current = true;
     setBusy(true);
     setMessage("");
     try {
-      const result = await api.save(saved?.id, edit, draft);
-      setEdit(result.edit);
-      setDirty(false);
-      // The list below already shows the issues the editor finds; add only what the server alone knows.
-      setMessage(["Draft saved.", ...result.issues.filter((issue) => !score.issues.includes(issue))].join(" "));
-      if (preview) {
-        openPreview(result.id);
-      } else if (!saved) {
-        router.replace("/institution/papers/" + result.id + "/edit?saved=1");
-      }
+      await work();
+      setFailure(null);
     } catch (e) {
-      const p = problemOf(e);
-      setMessage(p.message);
-      setConflict(p.status === 409);
-      setDenied([401, 403, 404].includes(p.status));
+      const problem = problemOf(e);
+      const refusal = refusalOf(problem);
+      if (refusal) setBlock(refusal);
+      else if (problem.status === 404) {
+        // Either the paper was discarded elsewhere, or its category is no longer licensed.
+        const licensed = await institutionPortal.category(draft.categoryId).then(
+          () => true,
+          (err: unknown) => problemOf(err).status !== 404,
+        );
+        if (licensed) setFailure({ kind: "missing", problem, action });
+        else setBlock("category");
+      } else
+        setFailure({
+          kind: problem.status === 409 ? "conflict" : problem.status === 429 ? "busy" : unanswered(problem) ? "unanswered" : "refused",
+          problem,
+          action,
+        });
     } finally {
       pending.current = false;
       setBusy(false);
     }
   }
-  if (denied || category.problem) return <Callout tone="danger">{category.problem?.message ?? message}</Callout>;
-  const grouped = groups(section?.questions ?? []);
-  const locked = !!saved || selected.length > 0;
-  const describe = (values: string[]) =>
-    [...new Set(values)].map((v) => v + " (" + values.filter((w) => w === v).length + ")").join(", ");
+  function openPreview(id: string) {
+    // A separate document drops the retained Next.js editor and its source-year labels.
+    guard.allow();
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign("/institution/papers/" + id + "/preview");
+  }
+  async function openEditor(id: string, message: string) {
+    resumeAt({ id, step, current: index, message });
+    setDirty(false);
+    guard.allow();
+    await guard.settle();
+    router.replace("/institution/papers/" + id + "/edit");
+  }
+  /** This paper cannot be saved over the version on the server; only a copy or the latest version remains. */
+  const stuck = failure?.kind === "conflict" || failure?.kind === "missing" || failure?.action === "copy";
+  async function save(preview = false) {
+    if (stuck || !valid()) return;
+    if (!draft.versionId) {
+      go("details");
+      setMessage("Not saved yet: choose a category and a syllabus first.");
+      return;
+    }
+    const stop = score.problems.find((p) => p.blocking);
+    if (stop) {
+      openIssue(stop);
+      setMessage("Not saved yet: " + stop.text);
+      return;
+    }
+    if (preview && saved && !dirty) return openPreview(saved.id);
+    await attempt(preview ? "preview" : "save", async () => {
+      const result = await store(target.current.id, target.current.edit, draft);
+      target.current = { id: result.id, edit: result.edit };
+      // The page already shows the issues the editor finds; add only what the server alone knows.
+      const text = ["Draft saved.", ...result.issues.filter((issue) => !score.issues.includes(issue))].join(" ");
+      if (preview) openPreview(result.id);
+      else if (!saved) await openEditor(result.id, text);
+      else {
+        setDirty(false);
+        setMessage(text);
+      }
+    });
+  }
+  const saveCopy = () =>
+    attempt("copy", async () => {
+      const copy = { ...draft, title: (draft.title.trim() || "Untitled paper").slice(0, 193) + " (copy)" };
+      // An ordinary new draft: the server checks the pinned revisions and licence again.
+      const result = await store(undefined, 0, copy);
+      await openEditor(result.id, "Saved as a separate paper with your changes. The other version was not changed.");
+    });
+  const openLatest = () =>
+    setAsk({
+      title: "Open the latest saved version?",
+      description: "Your unsaved changes on this page will be discarded. To keep them, save them as a copy first.",
+      label: "Discard mine and open latest",
+      run: () =>
+        void attempt("save", async () => {
+          const latest = await api.get(saved!.id);
+          target.current = { id: latest.id, edit: latest.edit };
+          unsure.current = null;
+          setSaved(latest);
+          setDraft(latest);
+          setCurrent(0);
+          setReplace(null);
+          setDirty(false);
+          setMessage("This is the latest saved version.");
+        }),
+    });
+
+  // ----- Page -----
+
+  const dialogs = (
+    <>
+      <ConfirmDialog
+        open={!!ask}
+        tone="danger"
+        title={ask?.title}
+        description={ask?.description}
+        confirmLabel={ask?.label}
+        onClose={() => setAsk(null)}
+        onConfirm={() => {
+          setAsk(null);
+          ask?.run();
+        }}
+      />
+      {guard.dialog}
+    </>
+  );
+  if (block)
+    return (
+      <>
+        <AccessRecovery
+          reason={block}
+          title={draft.title.trim() || "Untitled paper"}
+          questions={total}
+          unsaved={dirty}
+          checking={checking}
+          trouble={trouble}
+          onCheck={() => {
+            if (block === "signed-out") void refreshIdentity();
+            void recheck();
+          }}
+        />
+        {guard.dialog}
+      </>
+    );
+
+  const at = STEPS.findIndex((s) => s.id === step);
+  const difference = draft.maximum == null ? 0 : score.total - draft.maximum;
   return (
-    <form
-      ref={form}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save(false);
-      }}
-      className="space-y-5"
-    >
-      <fieldset disabled={busy} className="space-y-5">
-        <Card>
-          <CardHeader title="Examination details" description={institutionName} />
-          <div className="grid gap-4 p-5 sm:grid-cols-2">
-            <label>
-              Examination title
-              <Input maxLength={200} value={draft.title} onChange={(e) => change({ title: e.target.value })} />
-            </label>
-            <label>
-              Subtitle
-              <Input maxLength={240} value={draft.subtitle} onChange={(e) => change({ subtitle: e.target.value })} />
-            </label>
-            <label>
-              Licensed category
-              <Select
-                required
-                disabled={locked}
-                value={draft.categoryId}
-                onChange={(e) =>
-                  change({
-                    categoryId: e.target.value,
-                    versionId: "",
-                    subjects: [],
-                    sections: [newSection(1)],
-                  })
-                }
-              >
-                <option value="">Choose category</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <label>
-              Programme and syllabus
-              <Select
-                required
-                disabled={locked}
-                value={draft.versionId}
-                onChange={(e) => {
-                  change({
-                    versionId: e.target.value,
-                    subjects: [],
-                    sections: [newSection(1)],
-                  });
-                  activate(0);
-                }}
-              >
-                <option value="">Choose active syllabus</option>
-                {saved && !edition && (
-                  <option value={saved.versionId}>
-                    {saved.version.syllabus.name} · edition {saved.version.edition}
-                  </option>
-                )}
-                {category.data?.syllabi.map((v) => (
-                  <option key={v.versionId} value={v.versionId}>
-                    {[v.name, v.board, v.level, v.academicYear, "Edition " + v.edition].filter(Boolean).join(" · ")}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <fieldset className="sm:col-span-2">
-              <legend>Subjects (all if empty)</legend>
-              {subjects.map((o) => (
-                <label className="mr-4" key={o.id}>
-                  <input
-                    type="checkbox"
-                    checked={draft.subjects.includes(o.id)}
-                    onChange={(e) =>
-                      change({
-                        subjects: e.target.checked ? [...draft.subjects, o.id] : draft.subjects.filter((id) => id !== o.id),
-                      })
-                    }
-                  />{" "}
-                  {o.label}
-                </label>
+    <AccessContext.Provider value={refused}>
+      <form
+        ref={form}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-5">
+          <nav aria-label="Steps">
+            <ol className="grid grid-cols-3 gap-2">
+              {STEPS.map((s, i) => (
+                <li key={s.id} className="min-w-0">
+                  <button
+                    type="button"
+                    aria-current={s.id === step ? "step" : undefined}
+                    onClick={() => s.id !== step && go(s.id)}
+                    className={cn(
+                      "flex size-full min-h-11 flex-col items-start gap-0.5 border-t-4 pt-2 text-left text-xs sm:flex-row sm:items-center sm:gap-2 sm:text-sm",
+                      s.id === step ? "border-brand-600 font-bold text-fg" : "border-line-strong font-medium hover:border-brand-300 hover:text-fg",
+                    )}
+                  >
+                    <span className="shrink-0 tabular-nums">{i + 1}.</span>
+                    <span className="min-w-0">{s.title}</span>
+                  </button>
+                </li>
               ))}
-            </fieldset>
-            <label>
-              Examination date
-              <Input type="date" value={draft.examDate ?? ""} onChange={(e) => change({ examDate: e.target.value || null })} />
-            </label>
-            <label>
-              Duration (minutes)
-              <Input
-                type="number"
-                min={1}
-                max={10080}
-                value={draft.minutes ?? ""}
-                onChange={(e) =>
-                  change({
-                    minutes: e.target.value ? Number(e.target.value) : null,
-                  })
-                }
-              />
-            </label>
-            <Amount
-              label="Maximum marks"
-              value={draft.maximum}
-              min={1}
-              max={300000000}
-              change={(maximum) => change({ maximum })}
-            />
-            <label>
-              General instructions
-              <Textarea maxLength={8000} value={draft.instructions} onChange={(e) => change({ instructions: e.target.value })} />
-            </label>
+            </ol>
+          </nav>
+
+          {/* Last on phones, where it stays under the thumb; at the top on larger screens. */}
+          <div className="sticky bottom-0 z-20 order-last -mx-4 flex items-center gap-3 border-t border-line bg-surface px-4 py-3 sm:mx-0 md:top-[72px] md:bottom-auto md:order-none md:rounded-xl md:border md:shadow-card [@media(max-height:500px)]:static">
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-semibold text-fg tabular-nums">
+                {scoreText(score, draft.maximum)}
+                {difference !== 0 && (
+                  <span className="font-semibold text-amber-800 dark:text-amber-200">
+                    {" "}
+                    · {points(Math.abs(difference))} {difference > 0 ? "over" : "short"}
+                  </span>
+                )}
+              </p>
+              <p role="status" className="wrap-anywhere">
+                {message || (busy ? "Saving…" : dirty ? "Unsaved changes" : saved ? "No unsaved changes" : "Not saved yet")}
+              </p>
+            </div>
+            <Button type="submit" className="shrink-0" disabled={stuck}>
+              Save Draft
+            </Button>
           </div>
-        </Card>
-        <div className="sticky top-16 z-10 lg:top-[72px] flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface p-3">
-          <strong>
-            {score.presented} presented · {score.answered} to answer · {points(score.total)} marks
-          </strong>
-          <Button type="submit" disabled={conflict || !draft.versionId}>
-            Save Draft
-          </Button>
-          <Button type="button" variant="secondary" disabled={conflict || !draft.versionId} onClick={() => void save(true)}>
-            Save and Preview
-          </Button>
-          {dirty && "Unsaved changes"}
-        </div>
-        {message && (
-          <Callout>
-            <span role="status">{message}</span>
-            {conflict && (
-              <Button
-                type="button"
-                onClick={() => {
-                  if (window.confirm("Discard local changes and reload?")) window.location.reload();
+
+          {failure && (
+            <div ref={alert} role="alert" tabIndex={-1} className="scroll-mt-40 rounded-xl">
+              <SaveFailure failure={failure} onRetry={() => void (failure.action === "copy" ? saveCopy() : save(failure.action === "preview"))} onCopy={() => void saveCopy()} onLatest={openLatest} />
+            </div>
+          )}
+          {session === "unreachable" && (
+            <Callout tone="warning" title="You seem to be offline">
+              You can keep editing. Your changes stay in this tab: save them when the connection is back.
+            </Callout>
+          )}
+          {retired && (
+            <Callout tone="warning" title="This syllabus edition has retired">
+              You can still edit, reorder and save the questions already selected. New questions can only come from an active edition.
+            </Callout>
+          )}
+
+          <h2 ref={heading} tabIndex={-1} className="scroll-mt-40 text-xl font-bold outline-none">
+            {STEPS[at].title}
+          </h2>
+
+          {step === "details" && (
+            <PaperDetails
+              draft={draft}
+              saved={saved}
+              institutionName={institutionName}
+              categories={categories}
+              category={category}
+              subjects={offerings}
+              selected={total}
+              total={score.total}
+              change={change}
+            />
+          )}
+
+          {step === "questions" && (
+            <div className="space-y-4">
+              <SectionNav
+                sections={draft.sections}
+                score={score}
+                current={index}
+                onChoose={choose}
+                onAdd={() => {
+                  if (!valid()) return;
+                  change({ sections: [...draft.sections, newSection(draft.sections.length + 1)] });
+                  activate(draft.sections.length);
+                  setSettings(true);
                 }}
-              >
-                Reload saved draft
-              </Button>
-            )}
-          </Callout>
-        )}
-        {saved?.version.state === "RETIRED" && <Callout tone="warning">The pinned syllabus edition has retired.</Callout>}
-        {score.issues.length > 0 && (
-          <ul className="text-sm">
-            {score.issues.map((msg, i) => (
-              <li key={i}>{msg}</li>
-            ))}
-          </ul>
-        )}
-        <div className="flex flex-wrap items-end gap-3">
-          <label>
-            Current section
-            <Select value={current} onChange={(e) => activate(Number(e.target.value))}>
-              {draft.sections.map((s, i) => (
-                <option key={i} value={i}>
-                  {i + 1}. {s.title}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={draft.sections.length >= 100}
-            onClick={() => {
-              sections([...draft.sections, newSection(draft.sections.length + 1)]);
-              activate(draft.sections.length);
-            }}
-          >
-            Add section
-          </Button>
-        </div>
-        {section && (
-          <div className="grid gap-4 lg:grid-cols-2">
-            {saved?.version.state === "RETIRED" ? (
-              <p>Question selection requires an active syllabus edition.</p>
-            ) : draft.versionId ? (
-              <PaperPicker
-                key={[draft.versionId, current, section.offeringId, section.format, ...draft.subjects].join("-")}
-                categoryId={draft.categoryId}
-                versionId={draft.versionId}
-                subjects={draft.subjects}
-                section={section}
-                selected={new Set(section.questions.map((q) => q.itemId))}
-                elsewhere={elsewhere}
-                toggle={toggle}
               />
-            ) : (
-              <p>Choose a category and syllabus to browse questions.</p>
-            )}
-            <Card className="self-start">
-              <CardHeader title={section.title || "Section"} />
-              <div key={current + "-" + draft.versionId} className="space-y-4 p-5">
-                <div className="flex flex-wrap gap-2">
-                  {[-1, 1].map((delta) => (
-                    <span key={delta}>
-                      {moveButton(delta < 0 ? "Section up" : "Section down", !draft.sections[current + delta], () => {
-                        sections(swap(draft.sections, current, current + delta));
-                        activate(current + delta);
-                      })}
-                    </span>
-                  ))}
-                  {moveButton("Remove section", false, () => {
-                    if (window.confirm("Remove this section and all its selections?")) {
-                      sections(draft.sections.filter((_, i) => i !== current));
-                      activate(Math.max(0, current - 1));
-                    }
-                  })}
-                </div>
-                <label>
-                  Section title
-                  <Input maxLength={160} value={section.title} onChange={(e) => active({ title: e.target.value })} />
-                </label>
-                <label>
-                  Section instructions
-                  <Textarea
-                    maxLength={4000}
-                    value={section.instructions}
-                    onChange={(e) => active({ instructions: e.target.value })}
+              {section && (
+                <>
+                  <SectionSettings
+                    section={section}
+                    index={index}
+                    count={draft.sections.length}
+                    subjects={inPaper}
+                    open={settings}
+                    onToggle={() => valid() && setSettings((o) => !o)}
+                    change={active}
+                    onMove={(delta) => {
+                      change({ sections: swap(draft.sections, index, index + delta) });
+                      activate(index + delta);
+                    }}
+                    onRemove={() => {
+                      const run = () => {
+                        change({ sections: draft.sections.filter((_, i) => i !== index) });
+                        activate(Math.max(0, index - 1));
+                      };
+                      if (!section.questions.length) return run();
+                      setAsk({
+                        title: `Remove ${label}?`,
+                        description: `Its settings and ${counted(section.questions.length, "selected question")} leave the paper. The questions stay in the question bank.`,
+                        label: "Remove section",
+                        run,
+                      });
+                    }}
                   />
-                </label>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label>
-                    Section subject
-                    <Select value={section.offeringId ?? ""} onChange={(e) => active({ offeringId: e.target.value || null })}>
-                      <option value="">Any paper subject</option>
-                      {subjects
-                        .filter((o) => !draft.subjects.length || draft.subjects.includes(o.id))
-                        .map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.label}
-                          </option>
-                        ))}
-                    </Select>
-                  </label>
-                  <label>
-                    Question format
-                    <Select value={section.format ?? ""} onChange={(e) => active({ format: e.target.value || null })}>
-                      <option value="">Any format</option>
-                      {FORMATS.map((f) => (
-                        <option key={f} value={f}>
-                          {FORMAT_LABEL[f]}
-                        </option>
-                      ))}
-                    </Select>
-                  </label>
-                  <Amount
-                    label="Marks per question"
-                    required
-                    min={1}
-                    value={section.marks}
-                    change={(v) => active({ marks: v ?? 0 })}
-                  />
-                  <Amount label="Negative marks" required value={section.negative} change={(v) => active({ negative: v ?? 0 })} />
-                  <label>
-                    Questions to answer
-                    <Input
-                      type="number"
-                      min={1}
-                      max={300}
-                      placeholder="All"
-                      value={section.answerCount ?? ""}
-                      onChange={(e) =>
-                        active({
-                          answerCount: e.target.value ? Number(e.target.value) : null,
-                        })
-                      }
+                  {equalize && (
+                    <EqualizeMarks
+                      issue={score.problems.find((p) => p.section === index && p.equalize)}
+                      equalize={equalize}
+                      onApply={() => equalizeSection(index)}
                     />
-                  </label>
-                </div>
-                <h3 className="font-bold">Selected questions ({section.questions.length})</h3>
-                {replace && (
-                  <Callout>
-                    Choose the replacement in the question bank. {moveButton("Cancel replacement", false, () => setReplace(null))}
-                  </Callout>
-                )}
-                {!grouped.length && <p>No questions selected in this section.</p>}
-                {grouped.map((group, g) => (
-                  <div className="space-y-3 border-t border-line pt-3" key={group[0].passageId ?? group[0].itemId}>
-                    {group[0].passageId && <strong>Shared passage group</strong>}
-                    {group.map((q, index) => (
-                      <div key={q.itemId} className="space-y-2">
-                        <p>{q.excerpt || "Diagram question"}</p>
-                        <Amount
-                          label="Question marks override"
-                          min={1}
-                          value={q.marks}
-                          change={(marks) =>
-                            active({
-                              questions: section.questions.map((a) => (a.itemId === q.itemId ? { ...a, marks } : a)),
-                            })
-                          }
+                  )}
+                  <Segmented
+                    className="flex w-full lg:hidden"
+                    label="Show"
+                    value={pane}
+                    onChange={setPane}
+                    options={[
+                      { value: "bank", label: "Question bank" },
+                      { value: "selected", label: `Selected (${section.questions.length})` },
+                    ]}
+                  />
+                  <div className="grid items-start gap-4 lg:grid-cols-2">
+                    <div className={cn("min-w-0", pane !== "bank" && "max-lg:hidden")}>
+                      {retired ? (
+                        <Callout>Question selection requires an active syllabus edition.</Callout>
+                      ) : draft.versionId ? (
+                        <PaperPicker
+                          draft={draft}
+                          section={section}
+                          label={label}
+                          bank={bank}
+                          selected={new Set(section.questions.map((q) => q.itemId))}
+                          elsewhere={elsewhere}
+                          toggle={toggle}
+                          onOpenOwner={(id) => {
+                            choose(draft.sections.findIndex((s) => s.questions.some((q) => q.itemId === id)));
+                            setPane("selected");
+                          }}
                         />
-                        <div className="flex flex-wrap gap-2">
-                          {group.length > 1 &&
-                            [-1, 1].map((delta) => (
-                              <span key={delta}>
-                                {moveButton(delta < 0 ? "Earlier in passage" : "Later in passage", !group[index + delta], () =>
-                                  active({
-                                    questions: grouped.flatMap((items, i) =>
-                                      i === g ? swap(items, index, index + delta) : items,
-                                    ),
-                                  }),
-                                )}
-                              </span>
-                            ))}
-                          {moveButton("Replace", false, () => setReplace(q.itemId))}
-                          {moveButton("Remove", false, () => remove(q.itemId))}
-                        </div>
-                      </div>
-                    ))}
-                    <div className="flex flex-wrap items-center gap-2">
-                      {[-1, 1].map((delta) => (
-                        <span key={delta}>
-                          {moveButton(delta < 0 ? "Move up" : "Move down", !grouped[g + delta], () =>
-                            active({
-                              questions: swap(grouped, g, g + delta).flat(),
-                            }),
-                          )}
-                        </span>
-                      ))}
-                      <Select
-                        aria-label="Move to section"
-                        value=""
-                        onChange={(e) => {
-                          const dest = Number(e.target.value);
-                          sections(
-                            draft.sections.map((s, i) =>
-                              i === dest
-                                ? {
-                                    ...s,
-                                    questions: [...s.questions, ...group],
-                                  }
-                                : i === current
-                                  ? {
-                                      ...s,
-                                      questions: grouped.filter((_, n) => n !== g).flat(),
-                                    }
+                      ) : (
+                        <Callout
+                          title="Choose a category and syllabus first"
+                          action={
+                            <Button size="sm" variant="secondary" onClick={() => go("details")}>
+                              Go to examination details
+                            </Button>
+                          }
+                        >
+                          They decide which questions are offered here.
+                        </Callout>
+                      )}
+                    </div>
+                    <div className={cn("min-w-0 self-stretch", pane !== "selected" && "max-lg:hidden")}>
+                      <SelectedQuestions
+                        key={index}
+                        sections={draft.sections}
+                        current={index}
+                        score={score.sections[index]}
+                        passages={passages}
+                        replacing={replace}
+                        subjects={offerings}
+                        change={(questions) => active({ questions })}
+                        onReplace={(id) => {
+                          setReplace(id);
+                          if (id) {
+                            setPane("bank");
+                            setMessage("Choose the replacement in the question bank.");
+                          } else setMessage("");
+                        }}
+                        onRemove={remove}
+                        onMoveTo={(group, destination) => {
+                          const moved = new Set(group.map((q) => q.itemId));
+                          change({
+                            sections: draft.sections.map((s, i) =>
+                              i === destination
+                                ? { ...s, questions: groups([...s.questions, ...group]).flat() }
+                                : i === index
+                                  ? { ...s, questions: s.questions.filter((q) => !moved.has(q.itemId)) }
                                   : s,
                             ),
-                          );
+                          });
                           setReplace(null);
+                          setMessage(`Moved to ${sectionLabel(draft.sections[destination], destination)}.`);
                         }}
-                      >
-                        <option value="">Move to section…</option>
-                        {draft.sections.map(
-                          (s, i) =>
-                            i !== current &&
-                            group.every((q) => compatible(s, q)) && (
-                              <option key={i} value={i}>
-                                {s.title}
-                              </option>
-                            ),
-                        )}
-                      </Select>
+                      />
                     </div>
                   </div>
-                ))}
-              </div>
-            </Card>
+                </>
+              )}
+            </div>
+          )}
+
+          {step === "review" && (
+            <PaperReview
+              paper={{
+                ...draft,
+                institutionName,
+                passages,
+                version: { state: saved?.version.state ?? "ACTIVE", offerings: offerings.map((o) => ({ id: o.id, label: o.label })) },
+              }}
+              score={score}
+              onOpen={openIssue}
+              onEqualize={equalizeSection}
+              onPreview={() => void save(true)}
+              previewDisabled={stuck}
+            />
+          )}
+
+          <div className="flex flex-wrap justify-between gap-3">
+            {at > 0 ? (
+              <Button variant="secondary" onClick={() => go(STEPS[at - 1].id)}>
+                Back
+              </Button>
+            ) : (
+              <span />
+            )}
+            {STEPS[at].next && (
+              <Button variant="outline" onClick={() => go(STEPS[at + 1].id)}>
+                {STEPS[at].next}
+              </Button>
+            )}
           </div>
-        )}
-        {selected.length > 0 && (
-          <div className="text-sm">
-            <p>Difficulty · {describe(selected.map((q) => q.difficulty ?? "Unspecified"))}</p>
-            <p>Subjects · {describe(selected.map((q) => subjects.find((s) => s.id === q.offeringId)?.label ?? "Unspecified"))}</p>
+        </fieldset>
+      </form>
+      {dialogs}
+    </AccessContext.Provider>
+  );
+}
+
+/** Why the draft was not saved and what to do now. The draft itself is always still on the page. */
+function SaveFailure({
+  failure: { kind, problem, action },
+  onRetry,
+  onCopy,
+  onLatest,
+}: {
+  failure: Failure;
+  onRetry: () => void;
+  onCopy: () => void;
+  onLatest: () => void;
+}) {
+  const retry = (
+    <Button size="sm" onClick={onRetry}>
+      Try saving again
+    </Button>
+  );
+  const copy = (
+    <Button size="sm" onClick={onCopy}>
+      Save my changes as a copy
+    </Button>
+  );
+  const latest = (
+    <Button size="sm" variant="secondary" onClick={onLatest}>
+      Open the latest saved version
+    </Button>
+  );
+  if (kind === "conflict")
+    return (
+      <Callout
+        tone="warning"
+        title="Not saved: this paper was changed elsewhere"
+        action={
+          <div className="flex flex-wrap gap-2">
+            {copy}
+            {latest}
           </div>
-        )}
-      </fieldset>
-    </form>
+        }
+      >
+        Another tab or person saved a newer version while you were editing. That version was not overwritten, and your changes are still on this
+        page.
+      </Callout>
+    );
+  if (kind === "missing")
+    return (
+      <Callout tone="warning" title="Not saved: this paper no longer exists" action={copy}>
+        It was discarded in another tab or by another person. Your version is still on this page and can be saved as a new paper.
+      </Callout>
+    );
+  if (kind === "refused" && action === "copy")
+    return (
+      <Callout
+        tone="danger"
+        title="The copy was not saved"
+        action={
+          <div className="flex flex-wrap gap-2">
+            {copy}
+            {latest}
+          </div>
+        }
+      >
+        {problem.message} A copy is a new paper, so it needs an active syllabus edition and the current version of every question. Replace the
+        questions that were revised or withdrawn, then save the copy again. Your changes are still on this page.
+      </Callout>
+    );
+  if (kind === "refused")
+    return (
+      <Callout tone="danger" title="Not saved: the paper needs a correction">
+        {problem.message}{" "}
+        {/no longer eligible/.test(problem.message)
+          ? "One of the questions was withdrawn or replaced by a newer revision since you added it. Remove the questions added since the last save, then add them again from the question bank."
+          : "Correct it and save again."}{" "}
+        Your changes are still on this page.
+      </Callout>
+    );
+  return (
+    <Callout tone="danger" title={kind === "busy" ? "Not saved: too many requests" : "Not saved: the server did not answer"} action={retry}>
+      {kind === "busy" ? "Wait a minute, then try again." : "Check your internet connection, then try again."} Your changes are still on this page.
+      Trying again first checks whether the last attempt was saved after all, so it will not add a second paper.
+    </Callout>
   );
 }

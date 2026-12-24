@@ -59,9 +59,19 @@ describe("Institution paper preview", () => {
     expect(screen.getAllByText("पाठ")).toHaveLength(1);
     expect(screen.getByText("ಎರಡನೇ ಪ್ರಶ್ನೆ")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Question 2" })).toBeVisible();
-    expect(screen.getByText("1.25 maximum marks")).toBeVisible();
+    expect(screen.getByText("Maximum marks:").nextSibling).toHaveTextContent("1.25");
+    expect(screen.getByText("Answer any 1 of 2 questions · 1.25 marks each")).toBeVisible();
+    expect(screen.getByText("Read the passage and answer questions 1 to 2.")).toBeVisible();
     expect(screen.getByText("Powered by Photon Educare")).toBeVisible();
     expect(summary(draft)).toMatchObject({ presented: 2, answered: 1, total: 125, issues: [] });
+  });
+  it("prints a date and duration in words and nothing meant for administrators", () => {
+    const { container } = render(<PaperPreview paper={{ ...paper(), examDate: "2027-01-18", minutes: 90, maximum: 3000 }} />);
+    expect(screen.getByText("18 January 2027")).toBeVisible();
+    expect(screen.getByText("1 hour 30 minutes")).toBeVisible();
+    expect(screen.getByText("Example School")).toBeVisible();
+    expect(container.textContent).not.toMatch(/Easy|Descriptive|Passage$|Edition|2026-27|PYQ|Kannada/);
+    expect(container.querySelector(".paper-sheet")).not.toBeNull();
   });
   it("keeps the passage visible when its first placement becomes ineligible", () => {
     const draft = paper();
