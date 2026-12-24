@@ -286,6 +286,17 @@ export class PaperDto {
   @ValidateNested({ each: true })
   @Type(() => SectionDto)
   sections!: SectionDto[];
+
+  @ApiPropertyOptional({
+    type: String,
+    format: "uuid",
+    nullable: true,
+    description:
+      "The published template version a new paper is copied from. A saved paper keeps it: leave it out, or send the same one.",
+  })
+  @IsOptional()
+  @IsUUID()
+  blueprintVersionId?: string | null;
 }
 
 /** A section as a random selection sees it: its limits, its questions and its rules. */
@@ -348,6 +359,15 @@ export class DrawScopeDto {
   @ValidateNested({ each: true })
   @Type(() => DrawSectionDto)
   sections!: DrawSectionDto[];
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description:
+      "Count the questions already in a section towards its rules, and only add what is missing. Otherwise the rules' full numbers are added.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  fill?: boolean;
 }
 
 export class ReplacedDto {

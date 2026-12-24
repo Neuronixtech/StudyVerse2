@@ -2,37 +2,15 @@
 // filters, difficulty numbers, manual and drawn questions together, shared passages,
 // shortages, replacement, replay, access checks before and at the moment of recording,
 // and the database's own rules. Synthetic fixtures only.
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import request from "supertest";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppModule } from "../src/app.module.js";
-import { PrismaService } from "../src/database/prisma.service.js";
-import { digest, randomProof } from "../src/identity/security.js";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { PrismaService } from "../src/database/prisma.service.js";
 import { InstitutionAccess } from "../src/institutions/institution-access.service.js";
-import { createTestApp, testConfig } from "../src/testing/create-test-app.js";
-import { TEST_DATABASE_URL } from "./setup/integration-env.js";
 import { connectAsMigrator, expectRefused, inRollback } from "./support/db.js";
+import { body, examFixture, many, type Json, type Place } from "./support/exam.js";
 
-const origin = "http://localhost:3100";
-type Json = Record<string, unknown>;
-type Chapter = { id: string; topicId: string };
-type Place = {
-  categoryId: string;
-  versionId: string;
-  offerings: { id: string; chapters: Chapter[] }[];
-};
-type Spec = {
-  chapter?: Chapter;
-  offeringId?: string;
-  format?: string;
-  difficulty?: string;
-  language?: string;
-  structures?: string[];
-  passage?: { id: string; order: number };
-  pyqKeys?: string[];
-  sourceKinds?: string[];
-};
 type Question = {
   revisionId: string;
   itemId: string;
@@ -65,14 +43,9 @@ type Detail = {
   method: string;
   sections: { rules: Json[] | null; questions: Question[] }[];
 };
-const tag = () => randomUUID().slice(0, 8);
-// The assertions that follow check each response; the type only names what they read.
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unnecessary-type-parameters
-const body = <T>(response: { body: unknown }) => response.body as T;
 const drawn = (o: Outcome) => o.sections.flatMap((s) => s.questions);
 const ids = (list: { revisionId: string }[]) => list.map((q) => q.revisionId);
 
-const many = (n: number, spec: Spec = {}) => Array.from({ length: n }, () => spec);
 const section = (rules: Json[] = [], pins: string[] = [], more: Json = {}) => ({
   questions: pins,
   rules,
@@ -117,225 +90,7 @@ describe("Random question selection", () => {
   let ownerId: string;
   let owner: string;
 
-  function api(method: "get" | "post" | "put", path: string, cookie?: string, payload?: Json) {
-    let call = request(app.getHttpServer())[method]("/api/v1/" + path);
-    if (cookie) call = call.set("Cookie", cookie);
-    if (method === "get") return call;
-    return call
-      .set("Origin", origin)
-      .set("X-StudyVerse-Request", "1")
-      .send(payload ?? {});
-  }
-  async function session(userId: string, administrative: boolean) {
-    const proof = randomProof();
-    await db.userSession.create({
-      data: {
-        userId,
-        tokenHash: digest(proof),
-        administrative,
-        expiresAt: new Date(Date.now() + 3600_000),
-      },
-    });
-    return "studyverse_session=" + proof;
-  }
-  async function account(role: "OWNER" | "INSTITUTION") {
-    const email = `gen-${randomUUID()}@example.test`;
-    const { id } = await db.user.create({
-      data: {
-        email,
-        normalizedEmail: email,
-        displayName: "Fixture " + tag(),
-        emailVerifiedAt: new Date(),
-        roles: { create: { role: { connect: { key: role } } } },
-      },
-    });
-    return { id, email };
-  }
-  async function institution(categories: string[]) {
-    const { id: userId, email } = await account("INSTITUTION");
-    const { id } = await db.institution.create({
-      data: {
-        name: "Institution " + tag(),
-        contactEmail: email,
-        normalizedContactEmail: email,
-        userId,
-        createdById: ownerId,
-        periods: {
-          create: {
-            startsAt: new Date(Date.now() - 86_400_000),
-            endsAt: new Date(Date.now() + 86_400_000),
-            createdById: ownerId,
-          },
-        },
-        grants: { create: categories.map((categoryId) => ({ categoryId, grantedById: ownerId })) },
-      },
-    });
-    return { id, userId, cookie: await session(userId, false) };
-  }
-  const cancel = (institutionId: string) =>
-    db.institutionSubscription.updateMany({
-      where: { institutionId, cancelledAt: null },
-      data: { cancelledAt: new Date(), cancelledById: ownerId, cancellationReason: "Fixture" },
-    });
-  const revoke = (institutionId: string, categoryId: string) =>
-    db.institutionCategoryGrant.updateMany({
-      where: { institutionId, categoryId, revokedAt: null },
-      data: { revokedAt: new Date(), revokedById: ownerId },
-    });
-
-  const made = async (path: string, payload: Json) =>
-    body<{ id: string }>(await api("post", "admin/taxonomy/" + path, owner, payload).expect(201))
-      .id;
-  /** A category with an active edition: two subjects of two chapters with one topic each. */
-  async function place(): Promise<Place> {
-    const t = tag();
-    const categoryId = await made("categories", { name: "Exam " + t, slug: "exam-" + t });
-    const programmeId = await made("programmes", { categoryId });
-    const syllabus = await made("syllabi", {
-      programmeId,
-      academicYear: "2026-27",
-      name: "Syllabus",
-    });
-    const versionId = await made(`syllabi/${syllabus}/versions`, {});
-    const offerings = [];
-    for (const name of ["Biology", "Physics"]) {
-      const subjectId = await made("subjects", {
-        name: name + t,
-        slug: name.toLowerCase() + "-" + t,
-      });
-      const id = await made(`versions/${versionId}/offerings`, { subjectId });
-      const chapters = [];
-      for (const code of ["ch-1", "ch-2"]) {
-        const chapter = await made(`offerings/${id}/chapters`, { code, name: code });
-        const topicId = await made(`chapters/${chapter}/topics`, { code: "t-1", name: "Topic" });
-        chapters.push({ id: chapter, topicId });
-      }
-      offerings.push({ id, chapters });
-    }
-    await api("post", `admin/taxonomy/versions/${versionId}/activate`, owner, {
-      expectedEdit: 0,
-    }).expect(200);
-    return { categoryId, versionId, offerings };
-  }
-
-  /** Published questions, created through the database's own publication transitions. */
-  async function questions(at: Place, specs: Spec[]) {
-    const now = new Date();
-    const rows = specs.map((s) => ({
-      id: randomUUID(),
-      itemId: randomUUID(),
-      offeringId: s.offeringId ?? at.offerings[0].id,
-      chapter: s.chapter ?? at.offerings[0].chapters[0],
-      format: s.format ?? "DESCRIPTIVE",
-      difficulty: s.difficulty ?? "EASY",
-      language: s.language ?? "en",
-      structures: s.structures ?? [],
-      passage: s.passage,
-      pyqKeys: s.pyqKeys ?? [],
-      sourceKinds: s.sourceKinds ?? [],
-    }));
-    const revisions = { id: { in: rows.map((r) => r.id) } };
-    await db.$transaction(async (tx) => {
-      await tx.questionBankItem.createMany({
-        data: rows.map((r) => ({
-          id: r.itemId,
-          cohort: "PHOTON",
-          categoryId: at.categoryId,
-          createdById: ownerId,
-        })),
-      });
-      await tx.questionRevision.createMany({
-        data: rows.map((r) => ({
-          id: r.id,
-          itemId: r.itemId,
-          number: 1,
-          categoryId: at.categoryId,
-          syllabusVersionId: at.versionId,
-          offeringId: r.offeringId,
-          chapterId: r.chapter.id,
-          topicId: r.chapter.topicId,
-          format: r.format,
-          difficulty: r.difficulty,
-          language: r.language,
-          structures: r.structures,
-          passageId: r.passage?.id,
-          passageOrder: r.passage?.order,
-          body: {
-            v: 1,
-            blocks: [{ kind: "paragraph", children: [{ kind: "text", text: "Explain " + r.id }] }],
-          },
-          searchText: "Explain " + r.id,
-          authorId: ownerId,
-          editorId: ownerId,
-        })),
-      });
-      await tx.questionSecret.createMany({
-        data: rows.map((r) => ({
-          revisionId: r.id,
-          solution: {
-            v: 1,
-            blocks: [{ kind: "paragraph", children: [{ kind: "text", text: "SECRET-SOLUTION" }] }],
-          },
-        })),
-      });
-      await tx.questionRevision.updateMany({
-        where: revisions,
-        data: { state: "IN_REVIEW", digest: "a".repeat(64), submittedAt: now },
-      });
-      await tx.questionRevision.updateMany({
-        where: revisions,
-        data: { state: "APPROVED", approvedById: ownerId, approvedAt: now },
-      });
-      await tx.questionRevision.updateMany({
-        where: revisions,
-        data: { state: "PUBLISHED", publishedById: ownerId, publishedAt: now },
-      });
-      await tx.$executeRaw`UPDATE question_bank_items i SET current_revision_id = r.id, head_revision_id = r.id
-        FROM question_revisions r WHERE r.item_id = i.id AND r.id = ANY(${revisions.id.in}::uuid[])`;
-      await tx.questionSearch.createMany({
-        data: rows.map((r) => ({
-          itemId: r.itemId,
-          revisionId: r.id,
-          categoryId: at.categoryId,
-          syllabusVersionId: at.versionId,
-          offeringId: r.offeringId,
-          chapterId: r.chapter.id,
-          topicId: r.chapter.topicId,
-          format: r.format,
-          structures: r.structures,
-          difficulty: r.difficulty,
-          language: r.language,
-          pyqKeys: r.pyqKeys,
-          sourceKinds: r.sourceKinds,
-          passageId: r.passage?.id,
-          searchText: "Explain",
-          sampleKey: randomInt(0, 2_147_483_647),
-          publishedAt: now,
-        })),
-      });
-    });
-    return rows.map((r) => ({ revisionId: r.id, itemId: r.itemId }));
-  }
-  const passage = async (at: Place, familyId = randomUUID(), number = 1) =>
-    (
-      await db.questionPassage.create({
-        data: {
-          familyId,
-          number,
-          categoryId: at.categoryId,
-          title: "Passage",
-          body: { v: 1, blocks: [] },
-          createdById: ownerId,
-        },
-      })
-    ).id;
-  const shared = async (at: Place, specs: Spec[]) => {
-    const id = await passage(at);
-    return questions(
-      at,
-      specs.map((s, i) => ({ ...s, passage: { id, order: i + 1 } })),
-    );
-  };
+  const { current, api, institution, cancel, revoke, place, questions, shared } = examFixture();
 
   const draw = (cookie: string, payload: Json) =>
     api("post", "institution/papers/draws", cookie, payload);
@@ -345,30 +100,8 @@ describe("Random question selection", () => {
   const qb = (path: string, payload: Json) =>
     api("post", "admin/question-bank/" + path, owner, payload);
 
-  beforeAll(async () => {
-    const config = testConfig({
-      DATABASE_URL: TEST_DATABASE_URL,
-      AUTH_PUBLIC_ORIGIN: origin,
-      AUTH_AUDIT_KEY: "c".repeat(64),
-      AUTH_SMTP_URL: "smtp://localhost:1",
-      AUTH_MAIL_FROM: "fixture@example.test",
-      AUTH_TERMS_VERSION: "test",
-    });
-    app = await createTestApp({ imports: [AppModule.forRoot(config)] }, config);
-    db = app.get(PrismaService);
-    ownerId = (await account("OWNER")).id;
-    owner = await session(ownerId, true);
-  });
-  beforeEach(async () => {
-    await db.$executeRaw`DELETE FROM auth_rate_buckets`;
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-  afterAll(async () => {
-    // Other suites bootstrap the first Owner in this disposable database.
-    if (ownerId) await db.userRole.deleteMany({ where: { userId: ownerId } });
-    await app?.close();
+  beforeAll(() => {
+    ({ app, db, owner, ownerId } = current());
   });
 
   it("applies every academic filter, and counts what each rule can choose from", async () => {
@@ -1040,7 +773,9 @@ describe("Random question selection", () => {
     const b = await institution([at.categoryId]);
     await questions(at, many(8));
     const used = await outcome(a.cookie, request6b(at, [section([{ count: 2 }])]));
-    const unused = await outcome(a.cookie, request6b(at, [section([{ count: 2 }])]));
+    // Other questions than the first, or the database would rightly accept the exchange.
+    const avoid = drawn(used).map((q) => q.itemId);
+    const unused = await outcome(a.cookie, request6b(at, [section([{ count: 2 }])], { avoid }));
     const saved = body<{ id: string }>(
       await api(
         "post",

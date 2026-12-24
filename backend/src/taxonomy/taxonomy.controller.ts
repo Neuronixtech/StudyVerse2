@@ -575,8 +575,8 @@ export class TaxonomyController {
 }
 
 /**
- * Read-only selectors for later workflows. Published editions only. taxonomy.manage or
- * question.read: question readers never need management rights.
+ * Read-only selectors for later workflows. Published editions only. taxonomy.manage,
+ * question.read or blueprint.manage: readers and authors never need management rights.
  */
 @Controller("taxonomy")
 @ApiTags("taxonomy")

@@ -213,40 +213,7 @@ export class InstitutionQuestionBank {
   outline(req: Request, versionId: string) {
     return this.access.read(async (tx) => {
       const categories = await this.scope(tx, req);
-      const version = await tx.syllabusVersion.findFirst({
-        where: {
-          id: versionId,
-          categoryId: { in: categories },
-          state: { in: ["ACTIVE", "RETIRED"] },
-        },
-        select: {
-          id: true,
-          offerings: {
-            orderBy: { position: "asc" },
-            select: {
-              id: true,
-              label: true,
-              chapters: {
-                orderBy: { position: "asc" },
-                select: {
-                  id: true,
-                  code: true,
-                  name: true,
-                  topics: {
-                    orderBy: { position: "asc" },
-                    select: { id: true, code: true, name: true },
-                  },
-                },
-              },
-            },
-          },
-        },
-      });
-      if (!version) throw new NotFoundException("Syllabus edition was not found.");
-      return {
-        versionId: version.id,
-        subjects: version.offerings.map((o) => ({ id: o.id, name: o.label, chapters: o.chapters })),
-      };
+      return editionOutline(tx, versionId, categories);
     });
   }
 
@@ -255,19 +222,61 @@ export class InstitutionQuestionBank {
     return this.access.read(async (tx) => {
       const categories = await this.scope(tx, req, categoryId);
       if (!categories.length) return { exams: [], years: [] };
-      const rows = await tx.$queryRaw<{ key: string }[]>`
-        SELECT DISTINCT k AS key FROM question_search s, unnest(s.pyq_keys) AS k
-         WHERE s.category_id = ANY(${categories}::uuid[]) AND (k LIKE 'exam:%' OR k LIKE 'year:%')
-         ORDER BY 1 LIMIT 400`;
-      return {
-        exams: rows.filter((r) => r.key.startsWith("exam:")).map((r) => r.key.slice(5)),
-        years: rows
-          .filter((r) => r.key.startsWith("year:"))
-          .map((r) => Number(r.key.slice(5)))
-          .toSorted((a, b) => b - a),
-      };
+      return pyqFacetsOf(tx, categories);
     });
   }
+}
+
+/** Subjects, chapters and topics of a published edition, in one of these categories if given. */
+export async function editionOutline(tx: Transaction, versionId: string, categories?: string[]) {
+  const version = await tx.syllabusVersion.findFirst({
+    where: {
+      id: versionId,
+      ...(categories ? { categoryId: { in: categories } } : {}),
+      state: { in: ["ACTIVE", "RETIRED"] },
+    },
+    select: {
+      id: true,
+      offerings: {
+        orderBy: { position: "asc" },
+        select: {
+          id: true,
+          label: true,
+          chapters: {
+            orderBy: { position: "asc" },
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              topics: {
+                orderBy: { position: "asc" },
+                select: { id: true, code: true, name: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!version) throw new NotFoundException("Syllabus edition was not found.");
+  return {
+    versionId: version.id,
+    subjects: version.offerings.map((o) => ({ id: o.id, name: o.label, chapters: o.chapters })),
+  };
+}
+
+export async function pyqFacetsOf(tx: Transaction, categories: string[]) {
+  const rows = await tx.$queryRaw<{ key: string }[]>`
+    SELECT DISTINCT k AS key FROM question_search s, unnest(s.pyq_keys) AS k
+     WHERE s.category_id = ANY(${categories}::uuid[]) AND (k LIKE 'exam:%' OR k LIKE 'year:%')
+     ORDER BY 1 LIMIT 400`;
+  return {
+    exams: rows.filter((r) => r.key.startsWith("exam:")).map((r) => r.key.slice(5)),
+    years: rows
+      .filter((r) => r.key.startsWith("year:"))
+      .map((r) => Number(r.key.slice(5)))
+      .toSorted((a, b) => b - a),
+  };
 }
 
 /**

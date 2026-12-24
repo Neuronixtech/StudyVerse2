@@ -16,13 +16,22 @@ import {
   demandsOf,
   loadPool,
   normalRule,
+  placedIn,
   type PlacedRule,
   type PoolDemand,
   type Rule,
   type Scope,
   type Taken,
 } from "./paper-pool.js";
-import { ALGORITHM, solve, type Shortage, type Solution } from "./paper-selection.js";
+import {
+  ALGORITHM,
+  settled,
+  solve,
+  type Element,
+  type Problem,
+  type Shortage,
+  type Solution,
+} from "./paper-selection.js";
 
 /** Unsaved selections are kept this long, so a draft left open can still be saved. */
 const KEEP_DAYS = 30;
@@ -35,7 +44,10 @@ type Plan = {
   demands: PoolDemand[];
   taken: Taken;
   kept: string[];
+  /** Of the kept questions, those that fill a place of the rules. */
+  counted: Element[];
 };
+type Pool = Awaited<ReturnType<typeof loadPool>>;
 type StoredPick = {
   revisionId: string;
   itemId: string;
@@ -51,6 +63,8 @@ type Criteria = {
   rules: PlacedRule[];
   kept: string[];
   replaced: string[];
+  /** Kept questions that fill places of the rules, when the request asked for that. */
+  counted?: string[];
 };
 
 const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
@@ -78,11 +92,14 @@ export class PaperGeneration {
         dto,
         dto.sections.flatMap((s) => s.questions),
       );
+      const demands = demandsOf(rules);
+      const counted = dto.fill ? await countedIn(tx, scope, demands, dto) : new Map();
       const items = [];
       for (const rule of rules)
         items.push({
           section: rule.section,
           rule: rule.rule,
+          placed: [...counted.values()].filter((d) => demands[d].source === rule).length,
           ...(await countMatches(tx, scope, rule, taken)),
         });
       return { items };
@@ -122,13 +139,22 @@ export class PaperGeneration {
         : placed(dto, true);
       await checkRules(tx, dto.versionId, rules);
       const demands = demandsOf(rules);
-      const wanted = demands.reduce((n, d) => n + d.count, 0);
+      const counted = dto.fill && !dto.replace ? await countedIn(tx, scope, demands, dto) : null;
+      const wanted = demands.reduce((n, d) => n + d.count, 0) - (counted?.size ?? 0);
+      if (!wanted) throw invalid("The questions in the paper already fill every rule.");
       if (kept.length + wanted > MAX_QUESTIONS)
         throw invalid(
           `This paper would present ${kept.length + wanted} questions. The most is ${MAX_QUESTIONS}.`,
         );
       const taken = await takenBy(tx, dto, [...kept, ...replaced]);
-      const plan: Plan = { scope, rules, demands, taken, kept };
+      const plan: Plan = {
+        scope,
+        rules,
+        demands,
+        taken,
+        kept,
+        counted: [...(counted?.keys() ?? [])],
+      };
       const pool = await loadPool(tx, scope, demands, taken, {
         seed,
         avoid: dto.avoid?.length ?? 0,
@@ -142,23 +168,22 @@ export class PaperGeneration {
     dto: DrawDto,
     requestHash: string,
     seed: string,
-    { plan, pool: narrow }: { plan: Plan; pool: Awaited<ReturnType<typeof loadPool>> },
+    { plan, pool: narrow }: { plan: Plan; pool: Pool },
   ) {
     const avoid = new Set(dto.avoid);
-    let pool = narrow;
-    let solution = solve({ ...pool, demands: plan.demands, avoid, seed });
-    if (solution.state === "PARTIAL") {
-      pool = await this.access.snapshot(async (tx) => {
-        await openScope(tx, await this.access.entitled(tx, req), dto);
-        return loadPool(tx, plan.scope, plan.demands, plan.taken, {
-          seed,
-          avoid: avoid.size,
-          wide: true,
-        });
-      });
-      solution = solve({ ...pool, demands: plan.demands, avoid, seed, last: true });
-    }
-    if (solution.state === "PARTIAL") throw new Error("A final selection cannot be partial.");
+    const { pool, solution } = await decide(
+      { demands: plan.demands, kept: plan.counted, avoid, seed },
+      narrow,
+      () =>
+        this.access.snapshot(async (tx) => {
+          await openScope(tx, await this.access.entitled(tx, req), dto);
+          return loadPool(tx, plan.scope, plan.demands, plan.taken, {
+            seed,
+            avoid: avoid.size,
+            wide: true,
+          });
+        }),
+    );
     return this.record(req, dto, requestHash, seed, pool.hash, plan, solution);
   }
 
@@ -198,25 +223,24 @@ export class PaperGeneration {
             }
           : { shortages: [] };
       if (solution.state !== "SELECTED")
-        for (const { demands, ...shortage } of solution.shortages) {
-          const short = demands.map((d) => plan.demands[d]);
+        for (const shortage of solution.shortages)
           result.shortages!.push({
-            ...shortage,
-            places: short.map(({ section, rule, difficulty, count }) => ({
-              section,
-              rule,
-              difficulty,
-              count,
-            })),
-            inPaper: await countTaken(tx, plan.scope, short, plan.taken),
+            ...placesOf(shortage, plan.demands),
+            inPaper: await countTaken(
+              tx,
+              plan.scope,
+              shortage.demands.map((d) => plan.demands[d]),
+              plan.taken,
+              plan.counted.map((e) => e.itemId),
+            ),
           });
-        }
       const criteria: Criteria = {
         subjects: plan.scope.subjects,
         sections: plan.scope.sections,
         rules: plan.rules,
         kept: plan.kept,
         replaced: dto.replace?.questions.map((q) => q.revisionId) ?? [],
+        ...(dto.fill ? { counted: plan.counted.map((e) => e.revisionId) } : {}),
       };
       return tx.paperGeneration.create({
         data: {
@@ -289,6 +313,78 @@ export class PaperGeneration {
       };
     });
   }
+}
+
+/** Settles a problem from the first window of candidates, or from the wide one if needed. */
+async function decide(
+  problem: Pick<Problem, "demands" | "kept" | "avoid" | "seed">,
+  narrow: Pool,
+  widen: () => Promise<Pool>,
+): Promise<{ pool: Pool; solution: Settled }> {
+  let pool = narrow;
+  let solution = solve({ ...pool, ...problem });
+  if (solution.state === "PARTIAL") {
+    pool = await widen();
+    solution = solve({ ...pool, ...problem, last: true });
+  }
+  if (solution.state === "PARTIAL") throw new Error("A final selection cannot be partial.");
+  return { pool, solution };
+}
+
+const placesOf = ({ demands, ...shortage }: Shortage, all: readonly PoolDemand[]) => ({
+  ...shortage,
+  places: demands.map((d) => {
+    const { section, rule, difficulty, count } = all[d];
+    return { section, rule, difficulty, count };
+  }),
+});
+
+/**
+ * Whether the published questions can fill every section of a template at once, by the
+ * same engine a selection uses. Nothing is chosen, recorded or reserved. `load` runs
+ * its work in a consistent snapshot after checking the caller's access.
+ */
+export async function checkSupply(
+  load: <T>(work: (tx: Transaction) => Promise<T>) => Promise<T>,
+  scope: Scope,
+  rules: readonly PlacedRule[],
+) {
+  const demands = demandsOf(rules);
+  const seed = randomBytes(16).toString("hex");
+  const taken: Taken = { items: [], passages: [] };
+  const candidates = (wide: boolean) =>
+    load((tx) => loadPool(tx, scope, demands, taken, { seed, avoid: 0, wide }));
+  const { solution } = await decide(
+    { demands, avoid: new Set(), seed },
+    await candidates(false),
+    () => candidates(true),
+  );
+  return {
+    state: solution.state,
+    shortages:
+      solution.state === "SELECTED"
+        ? []
+        : solution.shortages.map((s) => ({ ...placesOf(s, demands), inPaper: 0 })),
+  };
+}
+
+/** The questions of each section that fill a place of its rules, and which place. */
+async function countedIn(
+  tx: Transaction,
+  scope: Scope,
+  demands: readonly PoolDemand[],
+  dto: DrawScopeDto,
+): Promise<Map<Element, number>> {
+  const placedHere = await placedIn(
+    tx,
+    scope,
+    demands,
+    dto.sections.map((s) => s.questions),
+  );
+  return settled(
+    demands.map((d) => d.count),
+    placedHere,
+  );
 }
 
 const recordSelect = {

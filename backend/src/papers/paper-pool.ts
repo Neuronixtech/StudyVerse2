@@ -4,7 +4,7 @@ import type { Transaction } from "../identity/security.js";
 import { browseFilters } from "../questions/question-bank.service.js";
 import { DIFFICULTIES, type Difficulty } from "../questions/question-rules.js";
 import type { RuleDto } from "./paper.dto.js";
-import type { Demand, Passage, Single } from "./paper-selection.js";
+import type { Demand, Element, Passage, Single } from "./paper-selection.js";
 
 /** A rule with every field present, so equal rules are stored and compared alike. */
 export type Rule = {
@@ -178,6 +178,42 @@ export async function loadPool(
   return { singles: [...singles.values()], passages, partial, hash: hash.digest("hex") };
 }
 
+/** SQL for the places, among these demands, that a question of the projection matches. */
+const fitting = (scope: Scope, demands: readonly PoolDemand[]) => {
+  const fits = demands.map(
+    (d, i) => Prisma.sql`CASE WHEN ${matches(scope, d.source, d.difficulty)} THEN ${i}::int END`,
+  );
+  return Prisma.sql`array_remove(ARRAY[${Prisma.join(fits)}]::int[], NULL)`;
+};
+
+/**
+ * Questions already in a section with the demands of that section each one meets. Those
+ * no longer published are left out: nothing says what they would match now.
+ */
+export async function placedIn(
+  tx: Transaction,
+  scope: Scope,
+  demands: readonly PoolDemand[],
+  sections: readonly (readonly string[])[],
+): Promise<(Element & { section: number })[]> {
+  const at = new Map(sections.flatMap((ids, section) => ids.map((id) => [id, section] as const)));
+  if (!demands.length || !at.size) return [];
+  const rows = await tx.$queryRaw<{ item_id: string; revision_id: string; fits: number[] }[]>`
+    SELECT s.item_id, s.revision_id, ${fitting(scope, demands)} AS fits
+      FROM question_search s
+     WHERE s.revision_id = ANY(${[...at.keys()]}::uuid[])
+     ORDER BY s.revision_id`;
+  return rows.map((r) => {
+    const section = at.get(r.revision_id)!;
+    return {
+      itemId: r.item_id,
+      revisionId: r.revision_id,
+      section,
+      demands: r.fits.filter((d) => demands[d].section === section),
+    };
+  });
+}
+
 /** Each passage with all of its published questions in this edition, matching or not. */
 async function loadPassages(
   tx: Transaction,
@@ -186,9 +222,6 @@ async function loadPassages(
   ids: string[],
 ): Promise<Passage[]> {
   if (!ids.length) return [];
-  const fits = demands.map(
-    (d, i) => Prisma.sql`CASE WHEN ${matches(scope, d.source, d.difficulty)} THEN ${i}::int END`,
-  );
   const rows = await tx.$queryRaw<
     {
       item_id: string;
@@ -198,7 +231,7 @@ async function loadPassages(
       fits: number[];
     }[]
   >`SELECT s.item_id, s.revision_id, s.passage_id, p.family_id,
-           array_remove(ARRAY[${Prisma.join(fits)}]::int[], NULL) AS fits
+           ${fitting(scope, demands)} AS fits
       FROM question_search s
       JOIN question_revisions r ON r.id = s.revision_id
       JOIN question_passages p ON p.id = s.passage_id
@@ -237,12 +270,16 @@ export async function countMatches(tx: Transaction, scope: Scope, rule: PlacedRu
   return { available: total((r) => r.n), inPassages: total((r) => r.shared), difficulty, language };
 }
 
-/** Of the questions the demands accept, how many the paper already holds or rules out. */
+/**
+ * Of the questions the demands accept, how many the paper already holds or rules out,
+ * apart from those counted as filling a place.
+ */
 export async function countTaken(
   tx: Transaction,
   scope: Scope,
   demands: readonly PoolDemand[],
   taken: Taken,
+  counted: readonly string[] = [],
 ) {
   const any = Prisma.join(
     demands.map((d) => Prisma.sql`(${matches(scope, d.source, d.difficulty)})`),
@@ -251,6 +288,7 @@ export async function countTaken(
   const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
     SELECT count(*)::int AS n FROM question_search s
      WHERE (s.item_id = ANY(${[...taken.items]}::uuid[]) OR s.passage_id = ANY(${[...taken.passages]}::uuid[]))
+       AND s.item_id <> ALL(${[...counted]}::uuid[])
        AND (${any})`;
   return n;
 }

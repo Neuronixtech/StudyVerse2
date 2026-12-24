@@ -9,7 +9,12 @@ export type Pin = {
   passageId: string | null;
 };
 
-export function scorePaper(draft: PaperDto, revisions: ReadonlyMap<string, Pin>) {
+/** `planned`: how many questions each section should have, for a paper from a template. */
+export function scorePaper(
+  draft: PaperDto,
+  revisions: ReadonlyMap<string, Pin>,
+  planned?: readonly number[],
+) {
   const items = new Set<string>();
   const groups = new Set<string>();
   let total = 0;
@@ -24,7 +29,9 @@ export function scorePaper(draft: PaperDto, revisions: ReadonlyMap<string, Pin>)
       throw new BadRequestException(`${label} has a subject outside the paper.`);
     const count = section.questions.length;
     const answer = section.answerCount ?? count;
-    if (!count || answer > count) issues.push(`Add more questions to ${label}.`);
+    if (planned && count < planned[i])
+      issues.push(`${label} has ${count} of ${planned[i]} questions.`);
+    else if (!count || answer > count) issues.push(`Add more questions to ${label}.`);
     let previous: string | null = null;
     const marks = section.questions.map((q) => {
       const pin = revisions.get(q.revisionId);

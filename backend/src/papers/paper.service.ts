@@ -12,10 +12,28 @@ import type { Transaction } from "../identity/security.js";
 import { audit } from "../questions/question.support.js";
 import { contentOut, safeContent } from "../questions/question.views.js";
 import { Prisma } from "../generated/prisma/client.js";
+import { changesFrom, quantity } from "../blueprints/blueprint-rules.js";
+import { configOf, sectionSelect, templateWithdrawn } from "../blueprints/blueprint.views.js";
 import type { PaperDto } from "./paper.dto.js";
 import { checkRules } from "./paper-generation.service.js";
-import { normalRule } from "./paper-pool.js";
+import { demandsOf, normalRule, placedIn, type Rule } from "./paper-pool.js";
 import { scorePaper } from "./paper-rules.js";
+import { settled } from "./paper-selection.js";
+
+const templateSelect = {
+  id: true,
+  number: true,
+  state: true,
+  blueprint: { select: { name: true } },
+} as const satisfies Prisma.BlueprintVersionSelect;
+type Template = Prisma.BlueprintVersionGetPayload<{ select: typeof templateSelect }>;
+const templateOut = (version: Template | null) =>
+  version && {
+    versionId: version.id,
+    name: version.blueprint.name,
+    number: version.number,
+    offered: version.state === "PUBLISHED",
+  };
 
 type Access = Awaited<ReturnType<InstitutionAccess["entitled"]>>;
 const scope = (access: Access) => ({
@@ -52,6 +70,8 @@ export class Papers {
           total: true,
           updatedAt: true,
           edit: true,
+          changes: true,
+          blueprintVersion: { select: templateSelect },
         },
       });
       const offerings = await tx.offering.findMany({
@@ -60,8 +80,9 @@ export class Papers {
       });
       const labels = new Map(offerings.map((o) => [o.id, o.label]));
       return {
-        items: rows.map((p) => ({
+        items: rows.map(({ blueprintVersion, ...p }) => ({
           ...p,
+          template: templateOut(blueprintVersion),
           category: access.categories.find((c) => c.id === p.categoryId)?.name,
           subjects: p.subjects.map((id) => labels.get(id)),
           status: "DRAFT",
@@ -84,6 +105,7 @@ export class Papers {
       const paper = await tx.examPaper.findFirst({
         where: { id, ...scope(access) },
         include: {
+          blueprintVersion: { select: templateSelect },
           version: {
             select: {
               edition: true,
@@ -137,8 +159,10 @@ export class Papers {
       const passages = new Map(
         rows.flatMap((q) => (q.passage ? [[q.passage.id, q.passage] as const] : [])),
       );
+      const { blueprintVersion, blueprintVersionId: _template, ...details } = paper;
       return {
-        ...paper,
+        ...details,
+        template: templateOut(blueprintVersion),
         institutionName: access.institution.name,
         passages: Object.fromEntries(passages),
         sections: paper.sections.map(({ placements, ...s }) => ({
@@ -166,7 +190,7 @@ export class Papers {
       const previous = id
         ? await tx.examPaper.findFirst({
             where: { id, ...scope(access) },
-            select: { categoryId: true, versionId: true, edit: true },
+            select: { categoryId: true, versionId: true, edit: true, blueprintVersionId: true },
           })
         : null;
       if (id && !previous) throw missing();
@@ -176,6 +200,7 @@ export class Papers {
         (draft.versionId !== previous.versionId || draft.categoryId !== previous.categoryId)
       )
         throw new BadRequestException("A saved paper keeps its category and syllabus.");
+      const template = await this.template(tx, draft, previous);
       const [version] = await tx.$queryRaw<
         { state: string }[]
       >`SELECT state FROM syllabus_versions WHERE id=${draft.versionId}::uuid AND category_id=${draft.categoryId}::uuid FOR SHARE`;
@@ -223,11 +248,29 @@ export class Papers {
         throw new BadRequestException("A selected question is no longer eligible.");
       const byId = new Map(rows.map((r) => [r.id, r]));
       const drawn = await this.drawn(tx, access.institution.id, draft);
-      const { total, presented, issues } = scorePaper(draft, byId);
+      const { total, presented, issues } = scorePaper(
+        draft,
+        byId,
+        template ? rules.map((r) => quantity({ rules: r })) : undefined,
+      );
+      const changes = template ? await this.changes(tx, template, draft, rules) : [];
       if (unavailable.length) issues.push("Review the questions that are no longer eligible.");
-      const { sections, expectedEdit, ...details } = draft;
-      const method = !drawn ? "MANUAL" : drawn === presented ? "RANDOM" : "MIXED";
-      const data = { ...details, title: details.title.trim(), total, presented, method };
+      const { sections, expectedEdit, blueprintVersionId: _template, ...details } = draft;
+      const method = template
+        ? "EXPERT"
+        : !drawn
+          ? "MANUAL"
+          : drawn === presented
+            ? "RANDOM"
+            : "MIXED";
+      const data = {
+        ...details,
+        title: details.title.trim(),
+        total,
+        presented,
+        method,
+        changes,
+      };
       let paperId = id;
       if (paperId) {
         const changed = await tx.examPaper.updateMany({
@@ -238,7 +281,11 @@ export class Papers {
         await tx.paperSection.deleteMany({ where: { paperId } });
       } else {
         const created = await tx.examPaper.create({
-          data: { ...data, institutionId: access.institution.id },
+          data: {
+            ...data,
+            institutionId: access.institution.id,
+            blueprintVersionId: template?.id,
+          },
           select: { id: true },
         });
         paperId = created.id;
@@ -275,10 +322,108 @@ export class Papers {
         id ? "paper.update" : "paper.create",
         "ExamPaper",
         savedId,
-        { edit: expectedEdit + 1, presented, drawn },
+        {
+          edit: expectedEdit + 1,
+          presented,
+          drawn,
+          ...(template ? { blueprintVersionId: template.id, changes } : {}),
+        },
       );
-      return { id: savedId, edit: expectedEdit + 1, presented, total, issues };
+      return { id: savedId, edit: expectedEdit + 1, presented, total, issues, changes };
     });
+  }
+
+  /**
+   * The template version this paper is copied from. A new paper needs one that is
+   * offered now, locked so that it cannot be withdrawn before the paper is saved. A
+   * saved paper keeps its own, whatever became of the template since.
+   */
+  private async template(
+    tx: Transaction,
+    draft: PaperDto,
+    previous: { blueprintVersionId: string | null } | null,
+  ) {
+    const id = previous ? previous.blueprintVersionId : (draft.blueprintVersionId ?? null);
+    if (previous && draft.blueprintVersionId && draft.blueprintVersionId !== id)
+      throw new BadRequestException("A saved paper keeps the template it started from.");
+    if (!id) return null;
+    if (!previous) {
+      // The blueprint before its version, as publishing and withdrawing lock them.
+      await tx.$queryRaw`SELECT b.id FROM exam_blueprints b WHERE b.id=(SELECT v.blueprint_id FROM blueprint_versions v WHERE v.id=${id}::uuid) FOR SHARE`;
+      const [offered] = await tx.$queryRaw<
+        { category_id: string; version_id: string }[]
+      >`SELECT v.category_id, v.version_id FROM blueprint_versions v JOIN exam_blueprints b ON b.id=v.blueprint_id WHERE v.id=${id}::uuid AND v.state='PUBLISHED' AND b.is_active FOR SHARE OF v`;
+      if (!offered) throw templateWithdrawn();
+      if (offered.category_id !== draft.categoryId || offered.version_id !== draft.versionId)
+        throw new BadRequestException("The template belongs to another category or syllabus.");
+    }
+    return tx.blueprintVersion.findUniqueOrThrow({
+      where: { id },
+      select: {
+        id: true,
+        subjects: true,
+        minutes: true,
+        instructions: true,
+        maximum: true,
+        sections: sectionSelect,
+      },
+    });
+  }
+
+  /** What the draft changed from its template, decided here and never by the client. */
+  private async changes(
+    tx: Transaction,
+    template: NonNullable<Awaited<ReturnType<Papers["template"]>>>,
+    draft: PaperDto,
+    rules: Rule[][],
+  ) {
+    const placedRules = rules.flatMap((list, section) =>
+      list.map((r, rule) => ({ ...r, section, rule })),
+    );
+    const demands = demandsOf(placedRules);
+    const scoped = {
+      categoryId: draft.categoryId,
+      versionId: draft.versionId,
+      subjects: draft.subjects,
+      sections: draft.sections.map((s) => ({
+        offeringId: s.offeringId ?? null,
+        format: s.format ?? null,
+      })),
+    };
+    const inPlace = await placedIn(
+      tx,
+      scoped,
+      demands,
+      draft.sections.map((s) => s.questions.map((q) => q.revisionId)),
+    );
+    const counted = settled(
+      demands.map((d) => d.count),
+      inPlace,
+    );
+    return changesFrom(
+      configOf(template),
+      {
+        subjects: draft.subjects,
+        minutes: draft.minutes ?? null,
+        instructions: draft.instructions,
+        maximum: draft.maximum ?? null,
+        sections: draft.sections.map((s, i) => ({
+          title: s.title,
+          instructions: s.instructions,
+          marks: s.marks,
+          negative: s.negative,
+          offeringId: s.offeringId ?? null,
+          format: s.format ?? null,
+          answerCount: s.answerCount ?? null,
+          rules: rules[i],
+        })),
+      },
+      draft.sections.map((s, i) => ({
+        marks: s.questions.flatMap((q) => q.marks ?? []),
+        questions: s.questions.length,
+        extra: inPlace.filter((e) => e.section === i && !counted.has(e)).length,
+      })),
+    );
   }
 
   /**
