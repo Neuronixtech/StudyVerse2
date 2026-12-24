@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { mailLink } from "./mail.js";
-import { OWNER_SESSION, csrf, freshRateWindow, indiaDate, publishedCategory, send } from "./owner.js";
+import { OWNER_SESSION, csrf, freshRateWindow, indiaDate, noteApiUse, publishedCategory, send } from "./owner.js";
 
 // Photon Exam Phase 5: the central question bank across the admin UI, API, PostgreSQL and the
 // institution browser. Independent of every other test: it needs only the owner-setup project,
@@ -420,5 +420,71 @@ test("the Owner authors, reviews and publishes an MCQ; only a licensed, subscrib
       { title: physics, questions: [] },
     ],
   });
+
+  // Random selection: rules beside a question picked by hand, kept with the paper.
+  // The journey so far uses most of one request window, so this part starts with its own.
+  await noteApiUse();
+  await freshRateWindow(page);
+  const random = await send<{ id: string }>(editor.request, "post", "institution/papers", {
+    ...draft,
+    title: "Random selection",
+    sections: [{ ...empty, title: "Mixed" }],
+  });
+  const randomPath = "/api/v1/institution/papers/" + random.id;
+  const status = (text: string) => expect(editor.getByRole("status").filter({ hasText: text })).toBeVisible();
+  const refusal = editor.getByRole("alert").filter({ hasText: /^Nothing was/ });
+  await editor.goto("/institution/papers/" + random.id + "/edit");
+  await boxOf(marker).check();
+  await editor.getByRole("radio", { name: "Draw at random" }).click();
+  await editor.getByRole("button", { name: "Add a rule", exact: true }).click();
+  await expect(editor.getByText("2 questions match, too few for this rule")).toBeVisible();
+  await editor.getByLabel("Number of questions").fill("3");
+  await editor.getByRole("button", { name: "Draw 3 questions", exact: true }).click();
+  await expect(refusal).toContainText("Rule 1 needs 3 questions and 2 match. 1 matching question is already in this paper.");
+  await chosen(1);
+  // One place cannot take half of a shared passage.
+  await editor.getByLabel("Number of questions").fill("1");
+  await editor.getByRole("button", { name: "Draw 1 question", exact: true }).click();
+  await expect(refusal).toContainText("whole passages do not add up to that number");
+  await editor.getByLabel("Number of questions").fill("2");
+  const answered = editor.waitForResponse((r) => r.url().endsWith("/institution/papers/draws") && r.ok());
+  await editor.getByRole("button", { name: "Draw 2 questions", exact: true }).click();
+  expect(await (await answered).text()).not.toMatch(/SECRET-SOLUTION|"answer"|"solution"|"reference"/);
+  await status("2 questions drawn.");
+  await chosen(3);
+  await expect(editor.getByText("drawn at random")).toHaveCount(2);
+  // Nothing else is published here: the same passage returns, and the hand-picked question stays.
+  await editor.getByRole("button", { name: "Draw 2 questions again", exact: true }).click();
+  await confirm("Draw again");
+  await status("2 questions came back because too few others match.");
+  await options(1);
+  await editor.getByRole("button", { name: "Replace question 1 at random", exact: true }).click();
+  await expect(refusal).toContainText("No other question like this one is available.");
+  await saveDraft();
+  await editor.reload();
+  await chosen(3);
+  await expect(editor.getByText("Rule 1 · 2 questions")).toBeVisible();
+  await expect(editor.getByText("drawn at random")).toHaveCount(2);
+  await editor.setViewportSize({ width: 390, height: 844 });
+  await editor.getByRole("button", { name: "Edit rule 1", exact: true }).click();
+  await editor.getByRole("radio", { name: "By difficulty" }).click();
+  await editor.getByRole("button", { name: /^Topics, format/ }).click();
+  expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const drawn = await (await editor.request.get(randomPath)).json();
+  expect(drawn).toMatchObject({
+    sections: [
+      {
+        rules: [{ count: 2 }],
+        questions: [
+          { revisionId: next.head.id, generationId: null },
+          { ...passagePins[0], generationId: expect.any(String) },
+          { ...passagePins[1], generationId: expect.any(String) },
+        ],
+      },
+    ],
+  });
+  await editor.setViewportSize({ width: 1280, height: 900 });
+  await editor.goto("/institution/papers");
+  await expect(editor.getByText(/3 questions, some drawn at random/)).toBeVisible();
   await licensed.context.close();
 });
