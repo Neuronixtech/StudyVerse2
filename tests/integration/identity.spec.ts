@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { mailLink } from "./mail.js";
-import { authenticatorOptions, indiaDate, noteApiUse, ownerLogin, publishedCategory, send } from "./owner.js";
+import { authenticatorOptions, freshRateWindow, indiaDate, noteApiUse, ownerLogin, publishedCategory, send } from "./owner.js";
 
 // The owner-setup project (owner.setup.ts) enrolls the Owner's passkey with the one-time setup
 // code before this file runs; each test here signs the Owner in with that passkey on its own.
@@ -260,6 +260,8 @@ test("the Owner invites an institution; it sees only its licensed category until
   browser,
 }) => {
   test.setTimeout(180_000);
+  // Together with the tests above, this one passes the 240 requests a minute the API allows.
+  await freshRateWindow(page);
   await ownerLogin(page, await context.newCDPSession(page));
   const t = randomUUID().slice(0, 6);
   const neet = "NEET " + t;

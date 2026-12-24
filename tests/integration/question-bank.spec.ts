@@ -160,25 +160,38 @@ test("the Owner authors, reviews and publishes an MCQ; only a licensed, subscrib
     passagePins.push({ revisionId: q.head.id });
   }
   const editor = licensed.page;
+  // The three steps and the per-question options of the paper editor.
+  const step = (name: string) =>
+    editor.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: new RegExp(name) }).click();
+  const options = (n: number) => editor.getByRole("button", { name: `Options for question ${n}`, exact: true }).click();
+  const tabs = editor.getByRole("navigation", { name: "Sections" }).getByRole("button");
+  const confirm = (name: string) => editor.getByRole("dialog").getByRole("button", { name, exact: true }).click();
+  const saveAndPreview = async () => {
+    await step("Review and preview");
+    await editor.getByRole("button", { name: "Save and Preview" }).click();
+    await expect(editor).toHaveURL(/\/preview$/);
+  };
   await editor.goto("/institution/papers/new");
   await editor.getByLabel("Examination title").fill("Biology assessment");
   await editor.getByLabel("Licensed category").selectOption(neetId);
   await editor.getByLabel("Programme and syllabus").selectOption(placement.syllabus.versionId);
+  await step("Questions and sections");
   await expect(editor.getByText("No questions selected in this section.")).toBeVisible();
   await editor.setViewportSize({ width: 390, height: 844 });
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await editor.getByText("Filter questions", { exact: true }).click();
   await editor.getByLabel("Search").fill(marker);
-  const checks = editor.getByRole("checkbox", { name: "Select question", exact: true });
+  const checks = editor.getByRole("checkbox", { name: /^Select question: / });
   await expect(checks).toHaveCount(1);
   await checks.first().check();
   await editor.getByLabel("Search").fill("");
   await expect(checks).toHaveCount(3);
   await editor.setViewportSize({ width: 1280, height: 900 });
-  await editor.getByText("Filter questions", { exact: true }).click();
-  await editor.getByRole("checkbox", { name: "Select question", checked: false }).first().check();
+  await editor.getByRole("button", { name: "Filters", exact: true }).click();
+  await expect(editor.getByLabel("Subject", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Filters", exact: true }).click();
+  await editor.getByRole("checkbox", { name: /^Select question/, checked: false }).first().check();
   // Keep the previously filtered selection and add one numerical question.
-  await expect(editor.getByRole("checkbox", { name: "Select question", checked: true })).toHaveCount(2);
+  await expect(editor.getByRole("checkbox", { name: /^Select question/, checked: true })).toHaveCount(2);
   await editor.getByLabel("Marks per question").fill("2.50");
   await editor.getByRole("button", { name: "Add section", exact: true }).click();
   await editor.getByLabel("Section title").fill("Short answers");
@@ -188,14 +201,20 @@ test("the Owner authors, reviews and publishes an MCQ; only a licensed, subscrib
   await editor.reload();
   await editor.getByRole("link", { name: "My Question Papers" }).click();
   await editor.getByRole("link", { name: "Edit draft" }).click();
-  await expect(editor.getByText("2 presented · 2 to answer · 5 marks")).toBeVisible();
+  await expect(editor.getByText("2 questions · 2 to answer · 5 marks")).toBeVisible();
+  await expect(tabs.first()).toHaveText(/^Short answers/);
+  await expect(tabs.first()).toHaveAttribute("aria-current", "true");
+  await editor.getByRole("button", { name: "Section settings" }).click();
   await expect(editor.getByLabel("Section title")).toHaveValue("Short answers");
-  await editor.getByLabel("Current section").selectOption("1");
-  await editor.getByRole("button", { name: "Move down", exact: true }).first().click();
-  await editor.getByRole("button", { name: "Replace", exact: true }).first().click();
-  await editor.getByRole("checkbox", { name: "Select question", checked: false }).first().check();
-  await editor.getByLabel("Move to section").first().selectOption("0");
-  await editor.getByRole("button", { name: "Save and Preview" }).click();
+  await tabs.nth(1).click();
+  await editor.getByRole("button", { name: "Move question 1 down", exact: true }).click();
+  await options(1);
+  await editor.getByRole("button", { name: "Replace question 1", exact: true }).click();
+  await editor.getByRole("checkbox", { name: /^Select question/, checked: false }).first().check();
+  await expect(editor.getByRole("status").filter({ hasText: "Question replaced." })).toBeVisible();
+  await options(1);
+  await editor.getByLabel("Move to section").selectOption("0");
+  await saveAndPreview();
   await expect(editor.getByRole("heading", { name: "Biology assessment" })).toBeVisible();
   await expect(editor.getByText("Powered by Photon Educare", { exact: true }).first()).toBeVisible();
   await expect(editor.getByRole("heading", { name: "Question 2" })).toBeVisible();
@@ -232,21 +251,25 @@ test("the Owner authors, reviews and publishes an MCQ; only a licensed, subscrib
   await editor.reload();
   await expect(editor.getByRole("heading", { name: "Biology assessment" })).toBeVisible();
   await editor.getByRole("link", { name: "Edit draft" }).click();
+  await step("Examination details");
   await editor.getByLabel("Examination title").fill("Revised biology assessment");
-  const leave = editor.waitForEvent("dialog").then(async (dialog) => {
-    expect(dialog.message()).toContain("unsaved changes");
-    await dialog.dismiss();
-  });
-  await Promise.all([leave, editor.getByRole("link", { name: "My Question Papers" }).click()]);
+  await editor.getByRole("link", { name: "My Question Papers" }).click();
+  await expect(editor.getByRole("dialog")).toContainText("Leave without saving?");
+  await confirm("Cancel");
+  await expect(editor).toHaveURL(/\/edit$/);
   await expect(editor.getByLabel("Examination title")).toHaveValue("Revised biology assessment");
-  editor.once("dialog", (dialog) => dialog.accept());
-  await editor.getByRole("button", { name: "Remove", exact: true }).first().click();
+  await step("Questions and sections");
+  await editor.getByText(/^Selected \(\d+\)$/).click();
+  await options(1);
+  await editor.getByRole("button", { name: "Remove question 1", exact: true }).click();
+  await confirm("Remove question");
   await editor.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(editor.getByRole("status").filter({ hasText: "Draft saved." }).first()).toBeVisible();
   await editor.getByRole("link", { name: "My Question Papers" }).click();
   await expect(editor.getByRole("heading", { name: "Revised biology assessment" })).toBeVisible();
-  editor.once("dialog", (dialog) => dialog.accept());
   await editor.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(editor.getByRole("dialog")).toContainText("Revised biology assessment");
+  await confirm("Discard draft");
   await expect(editor.getByText("Draft discarded.", { exact: true })).toBeVisible();
   expect((await editor.request.get("/api/v1/institution/papers/" + paperId)).status()).toBe(404);
   // Save an unfinished layout, then publish a successor to its pinned question.
@@ -303,10 +326,12 @@ test("the Owner authors, reviews and publishes an MCQ; only a licensed, subscrib
     sections: [reading, { ...reading, title: "Reading", questions: [] }],
   });
   await editor.goto("/institution/papers/" + grouped.id + "/edit");
-  await editor.getByRole("button", { name: "Later in passage" }).first().click();
+  await editor.getByText("Selected (2)", { exact: true }).click();
+  await editor.getByRole("button", { name: "Move question 1 later in its passage" }).click();
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await options(1);
   await editor.getByLabel("Move to section").selectOption("1");
-  await editor.getByRole("button", { name: "Save and Preview" }).click();
+  await saveAndPreview();
   await expect(editor.getByRole("heading", { name: "Question 2" })).toBeVisible();
   await expect(editor.getByText("Observe the cell culture.", { exact: true })).toHaveCount(1);
   const moved = await editor.request.get("/api/v1/institution/papers/" + grouped.id);
@@ -324,8 +349,8 @@ test("the Owner authors, reviews and publishes an MCQ; only a licensed, subscrib
   const sharedPath = "/api/v1/institution/papers/" + shared.id;
   const editUrl = "/institution/papers/" + shared.id + "/edit";
   const rowOf = (text: string) => editor.getByRole("listitem").filter({ has: editor.getByRole("button", { name: new RegExp(text) }) });
-  const boxOf = (text: string) => rowOf(text).getByRole("checkbox", { name: "Select question" });
-  const openSection = (index: number) => editor.getByLabel("Current section").selectOption(String(index));
+  const boxOf = (text: string) => rowOf(text).getByRole("checkbox", { name: /^Select question/ });
+  const openSection = (index: number) => tabs.nth(index).click();
   const chosen = (n: number) => expect(editor.getByRole("heading", { name: `Selected questions (${n})`, exact: true })).toBeVisible();
   const ownedBy = async (text: string, owner: string) => {
     await expect(boxOf(text)).toBeDisabled();
@@ -344,7 +369,9 @@ test("the Owner authors, reviews and publishes an MCQ; only a licensed, subscrib
   await ownedBy(marker, physics);
   // The unfinished section is reported once, in the list and not again in the notification.
   await saveDraft();
+  await step("Review and preview");
   await expect(editor.getByText("Add more questions to Section B.")).toHaveCount(1);
+  await step("Questions and sections");
   await boxOf(cell + 2).check();
   await boxOf(cell + 3).check();
   await chosen(2);
@@ -353,8 +380,9 @@ test("the Owner authors, reviews and publishes an MCQ; only a licensed, subscrib
   await ownedBy(cell + 2, "Section B");
   await ownedBy(cell + 3, "Section B");
   // Ownership follows the section when it moves, and survives saving and reloading.
+  await editor.getByRole("button", { name: "Section settings" }).click();
   await editor.getByRole("button", { name: "Section down", exact: true }).click();
-  await expect(editor.getByLabel("Current section")).toHaveValue("1");
+  await expect(tabs.nth(1)).toHaveAttribute("aria-current", "true");
   await expect(boxOf(marker)).toBeChecked();
   await saveDraft();
   await editor.reload();
@@ -363,15 +391,16 @@ test("the Owner authors, reviews and publishes an MCQ; only a licensed, subscrib
   await ownedBy(marker, physics);
   // The same on a phone: the owner is named, the question stays locked and nothing overflows.
   await editor.setViewportSize({ width: 390, height: 844 });
+  await expect(editor.getByLabel("Current section")).toHaveValue("0");
   await ownedBy(marker, physics);
   await expect(boxOf(cell + 2)).toBeChecked();
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await editor.setViewportSize({ width: 1280, height: 900 });
   // Removing the question where it belongs offers it to the other section.
   await openSection(1);
-  editor.once("dialog", (dialog) => dialog.accept());
   // Not uncheck(): the box changes only after the confirmation.
   await boxOf(marker).click();
+  await confirm("Remove question");
   await chosen(0);
   await openSection(0);
   await expect(boxOf(marker)).toBeEnabled();
@@ -380,7 +409,7 @@ test("the Owner authors, reviews and publishes an MCQ; only a licensed, subscrib
   await openSection(1);
   await ownedBy(marker, "Section B");
   await openSection(0);
-  await editor.getByRole("button", { name: "Save and Preview" }).click();
+  await saveAndPreview();
   await expect(editor.getByRole("heading", { name: "Section ownership" })).toBeVisible();
   await expect(editor.getByRole("heading", { name: "Question 3" })).toBeVisible();
   await expect(editor.getByText(marker, { exact: false })).toHaveCount(1);
