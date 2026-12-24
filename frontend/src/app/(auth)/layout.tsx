@@ -1,6 +1,7 @@
 import { company, learningBenefits } from "@/lib/brand";
 import { BadgeCheck, Quote } from "lucide-react";
 import { Logo } from "@/components/brand";
+import { institutionEdition } from "@/lib/edition";
 import { PrototypeToolbar } from "@/components/layout/prototype-toolbar";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 
@@ -26,7 +27,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/25">
             {company.tagline}
           </span>
-          <h2 className="mt-6 max-w-md text-4xl leading-tight font-extrabold text-white">Our approach to learning</h2>
+          <h2 className="mt-6 max-w-md text-4xl leading-tight font-extrabold text-white">{institutionEdition ? "Examination papers, prepared with confidence" : "Our approach to learning"}</h2>
           <ul className="mt-8 space-y-4 text-brand-50">
             {learningBenefits.map((t) => (
               <li key={t} className="flex items-start gap-3">

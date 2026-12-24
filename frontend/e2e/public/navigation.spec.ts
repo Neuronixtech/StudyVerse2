@@ -19,7 +19,8 @@ test.describe("Public website and navigation", () => {
     await main.getByRole("link", { name: "Contact Photon Educare" }).click();
     await expect(main.getByRole("link", { name: "support@photoneducare.com" })).toHaveAttribute("href", "mailto:support@photoneducare.com");
     await expect(main.getByRole("link", { name: "9731567830" })).toHaveAttribute("href", "tel:+919731567830");
-    await expect(main.getByText("Social links coming soon")).toBeVisible();
+    // Only confirmed details are published: no unfinished address or social links.
+    await expect(page.getByText(/coming soon|address.*(soon|confirm)/i)).toHaveCount(0);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://photoneducare.com/contact");
   });
 

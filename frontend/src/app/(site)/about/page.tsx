@@ -1,11 +1,14 @@
 import { publicMetadata } from '@/lib/public-metadata'
 import Link from 'next/link'
 import { brandName, company } from '@/lib/brand'
+import { institutionEdition } from '@/lib/edition'
 
 export const metadata = publicMetadata(
   '/about',
   'About us',
-  'Meet the founder and director of Photon Educare and learn about their approach to foundation learning.',
+  institutionEdition
+    ? 'Photon Educare prepares schools and coaching institutes to set examination papers from a reviewed question bank. Meet its founder and director.'
+    : 'Meet the founder and director of Photon Educare and learn about their approach to foundation learning.',
 )
 
 const pillars = [
@@ -45,6 +48,18 @@ export default function AboutPage() {
           {brandName} has 10 years of experience in online classes.
         </p>
       </header>
+      {institutionEdition && (
+        <section>
+          <h2 className="text-2xl font-bold">What institutions do here</h2>
+          <p className="mt-3 max-w-2xl leading-relaxed">
+            Faculty choose questions from the exam categories their institution
+            licenses, arrange them in sections with their own marks, and review
+            the finished paper under their institution&apos;s name. Questions
+            are written, reviewed and published by Photon Educare against the
+            syllabus of each examination.
+          </p>
+        </section>
+      )}
       <div className="grid gap-6 sm:grid-cols-2">
         <section className="rounded-2xl border border-line bg-surface p-6">
           <h2 className="text-xl font-bold">Vision</h2>

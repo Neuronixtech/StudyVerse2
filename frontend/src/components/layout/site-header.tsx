@@ -57,6 +57,13 @@ const INSTITUTION_NAV = [
   { href: "/contact", label: "Contact" },
 ];
 
+// Signed in, the header leads to the work; the public pages stay in the menu and the footer.
+const WORK_NAV = [
+  { href: "/institution", label: "My institution" },
+  { href: "/institution/papers", label: "Question papers" },
+  { href: "/institution/question-bank", label: "Question bank" },
+];
+
 function InstitutionHeader() {
   const pathname = usePathname();
   const router = useRouter();
@@ -66,11 +73,9 @@ function InstitutionHeader() {
   const signedIn = !!principal && !principal.administrative && principal.roles.includes("INSTITUTION");
   // Any other signed-in site account (a learner session from before this edition) can still sign out.
   const otherAccount = !!principal && !principal.administrative && !signedIn;
-  const nav = signedIn
-    ? [...INSTITUTION_NAV, { href: "/institution", label: "My institution" }, { href: "/institution/question-bank", label: "Question bank" }]
-    : INSTITUTION_NAV;
+  const nav = signedIn ? WORK_NAV : INSTITUTION_NAV;
   // The most specific matching entry is the current one ("Question bank" inside "My institution").
-  const currentHref: string | undefined = nav.filter((item) => isActive(pathname, item.href)).sort((x, y) => y.href.length - x.href.length)[0]?.href;
+  const currentHref: string | undefined = (signedIn ? [...nav, ...INSTITUTION_NAV] : nav).filter((item) => isActive(pathname, item.href)).sort((x, y) => y.href.length - x.href.length)[0]?.href;
 
   function logout() {
     void signOut()
@@ -113,6 +118,7 @@ function InstitutionHeader() {
               )}
               <button
                 type="button"
+                data-leaves=""
                 onClick={logout}
                 className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:text-fg sm:inline-flex"
               >
@@ -140,7 +146,7 @@ function InstitutionHeader() {
           <ThemeToggle />
         </div>
         <nav aria-label="Mobile" className="flex flex-col p-3">
-          {nav.map((item) => (
+          {(signedIn ? [...nav, ...INSTITUTION_NAV] : nav).map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -156,6 +162,7 @@ function InstitutionHeader() {
           {signedIn || otherAccount ? (
             <button
               type="button"
+              data-leaves=""
               onClick={() => {
                 setMobileOpen(false);
                 logout();

@@ -174,3 +174,6 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
   copy.splice(to, 0, item);
   return copy;
 }
+
+/** "1 question", "3 questions": a count with its noun in the right number. */
+export const counted = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
