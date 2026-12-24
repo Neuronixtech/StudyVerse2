@@ -23,6 +23,20 @@ Apply the same structural checks and parent lock to all modes, including empty d
 5. For example, if the only hard item is also the only PYQ and both quotas apply to one slot, that item satisfies both. If two separate sections each require it, report the shared shortage despite sufficient independent counts. Distinguish proven infeasibility from solver budget exhaustion. Return affected predicates, counts and diagnostic status for an explicit retry or changed request.
 6. Avoid a full random sort. Progressive candidate windows must expand before declaring shortage. Compute outside the write lock using a consistent snapshot. Lock history scope on commit where strict exclusion applies, recheck rights, current pins and competing selections, then persist generation evidence and draft together. Retry changed eligibility with an explicit new selection outcome. Return the same committed draft on command replay.
 
+### Implemented in Phase 6B
+
+Institutions draw questions at random into their editable drafts. The [completion report](RANDOM_GENERATION_PHASE_6B_REPORT.md) has the evidence. The steps above map to it as follows.
+
+- **Rules.** A section keeps up to 20 rules, a paper up to 60. A rule has a count and may limit subject, chapters, topics, formats, structures, language, kinds of source, and previous-year examination and year. Values within one filter are alternatives, except structures, which must all apply. The paper's subjects and the section's subject and format always apply too.
+- **Quotas.** A rule may split its count into exact numbers of easy, medium and hard questions. Each question fills one place, so quotas inside a rule divide it. "At least five previous-year questions among thirty" is written as two rules.
+- **Joint solution.** All rules of a request are solved together. Standalone questions are a bipartite matching, which fails only when no assignment exists. Shared passages are taken whole, in one section, one version of each. Where passages are needed to finish, a search with a fixed budget runs.
+- **Outcomes.** SELECTED, INFEASIBLE (proven) or EXHAUSTED (the budget ended first). A shortage names its rules and difficulties, the numbers requested and available, matches already in the paper, and matches in passages that cannot be used. Nothing is relaxed and no part of a selection is returned.
+- **Consistency.** Candidates come from one snapshot, from a random point along the stored sampling key. Solving holds no lock. Recording locks the chosen questions and rechecks access, edition and publication. Saving the paper repeats the checks.
+- **Evidence.** `paper_generations` keeps the normalized request, seed, algorithm version, candidate digest and actual outcome, and cannot be updated. The same request key returns the same outcome.
+- **Redrawing.** A new draw replaces the section's drawn questions, keeps the ones picked by hand, and returns a replaced question only when nothing else matches. One question, or one whole passage, can be replaced by the rule that chose it.
+
+Exclusion by earlier use, blueprints, finalization and sets are not part of Phase 6B.
+
 Within-paper uniqueness is mandatory. RQ-04 must define whether historical exclusion covers generated, frozen, published or attempted material, which population, lookback, release on abandonment and shortage policy. Use versioned scope and event time. Query the corresponding facts, including presented attempts for learner-specific history. A strict generated-history policy reserves the initial selection on commit. Revalidate edits at the relevant event. Preserve actual IDs, ordering, quota assignment, timestamps and algorithm version for reproduction even when inventory changes. Seed alone is insufficient.
 
 ## Freeze, reuse and output

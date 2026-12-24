@@ -78,6 +78,8 @@ Use the same authorized examples for question, key, solution and classroom PDF t
 
 ## 9. Advanced blueprints and Random
 
+> Random selection for institutional drafts was built in Phase 6B of the approved [delivery brief](CLAUDE_IMPLEMENTATION.md), ahead of this step. See the [Phase 6B report](RANDOM_GENERATION_PHASE_6B_REPORT.md). Blueprints, history exclusion and reservation remain here.
+
 **FR-02, FR-07, FR-08, FR-10, FR-12, FR-15, FR-17–FR-21.** Depends on Phases 4–8 and approved patterns.
 
 - Deliver versioned board and competitive patterns, quotas, no-repeat scopes, atomic history reservation where required, constrained selection and shortage explanations. Verify presented and required totals against approved examples.

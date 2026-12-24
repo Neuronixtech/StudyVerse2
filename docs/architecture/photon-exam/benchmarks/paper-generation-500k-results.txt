@@ -1,0 +1,195 @@
+# Random selection on 500,000 synthetic published questions (35,520 in 10,560 shared passages)
+# PostgreSQL 18.7 (postgres:18.7-trixie, Docker Desktop on macOS, default settings), Node 22.23.5, 2026-12-24.
+# question-bank-bench-load.sql, then paper-generation-bench-load.sql, then paper-generation-bench.mjs.
+# Times are whole HTTP requests in ms, 15 runs each, client and server on one laptop.
+# "loop max" is the longest the server was unable to serve anything else.
+# All three runs of the final code, one after another on battery power. The first came straight
+# after the laptop woke from sleep.
+
+## Run 1
+Draw                                                  p50   max ms   loop max ms   KB   outcome
+10 of a chapter (520 match)                            37    53       3           12   SELECTED 
+30 of a subject, 10/12/8 by difficulty                 77   115       3           29   SELECTED 
+90 in 3 sections: subject, format, difficulty         150   263      12          109   SELECTED 
+300 of the whole category (125,000 match)             153   261       9          283   SELECTED 
+300 in 10 sections, 50 rules, 150 requirements        258   289      38          288   SELECTED 
+10 from a chapter that already gave 290                30    32       2           12   SELECTED 
+Rare: structure, exam and year in the category         37    39       2           11   SELECTED 
+Shortage: chapter, exam, year, hard                    23    30       2            0   INFEASIBLE SUPPLY 14/60
+Shortage shared by two sections                        24    26       2            0   INFEASIBLE SHARED 146/278
+Nearly every hard question of a chapter                29    34       3          148   SELECTED 
+Counts: one chapter rule                                9    15
+Counts: whole category                                 33    52
+Counts: 50 rules                                       35    52
+Replace one question by its rule                       35    45
+10 institutions at once, 90 questions each            295   301   all done in 301 ms
+25 institutions at once, 90 questions each            632   739   all done in 740 ms
+
+## Run 2
+Draw                                                  p50   max ms   loop max ms   KB   outcome
+10 of a chapter (520 match)                            32    39       3           12   SELECTED 
+30 of a subject, 10/12/8 by difficulty                 57    60       2           25   SELECTED 
+90 in 3 sections: subject, format, difficulty         118   136       8          108   SELECTED 
+300 of the whole category (125,000 match)             103   112       7          289   SELECTED 
+300 in 10 sections, 50 rules, 150 requirements        240   274      35          288   SELECTED 
+10 from a chapter that already gave 290                31    43       2           13   SELECTED 
+Rare: structure, exam and year in the category         36    39       2           11   SELECTED 
+Shortage: chapter, exam, year, hard                    23    26       2            0   INFEASIBLE SUPPLY 14/60
+Shortage shared by two sections                        24    26       2            0   INFEASIBLE SHARED 146/278
+Nearly every hard question of a chapter                30    40       4          148   SELECTED 
+Counts: one chapter rule                                8    11
+Counts: whole category                                 34    38
+Counts: 50 rules                                       33    54
+Replace one question by its rule                       34    41
+10 institutions at once, 90 questions each            287   297   all done in 298 ms
+25 institutions at once, 90 questions each            632   693   all done in 694 ms
+
+## Run 3
+Draw                                                  p50   max ms   loop max ms   KB   outcome
+10 of a chapter (520 match)                            28    41       3           12   SELECTED 
+30 of a subject, 10/12/8 by difficulty                 56    69       2           32   SELECTED 
+90 in 3 sections: subject, format, difficulty         115   137       8          108   SELECTED 
+300 of the whole category (125,000 match)             107   129       6          287   SELECTED 
+300 in 10 sections, 50 rules, 150 requirements        234   265      40          288   SELECTED 
+10 from a chapter that already gave 290                30    35       2           13   SELECTED 
+Rare: structure, exam and year in the category         36    40       2            8   SELECTED 
+Shortage: chapter, exam, year, hard                    23    26       2            0   INFEASIBLE SUPPLY 14/60
+Shortage shared by two sections                        22    25       2            0   INFEASIBLE SHARED 146/278
+Nearly every hard question of a chapter                30    44       2          148   SELECTED 
+Counts: one chapter rule                                9    18
+Counts: whole category                                 36    43
+Counts: 50 rules                                       35    44
+Replace one question by its rule                       34    39
+10 institutions at once, 90 questions each            292   300   all done in 301 ms
+25 institutions at once, 90 questions each            738   814   all done in 816 ms
+
+# Query plans (EXPLAIN ANALYZE of the same queries, taken separately on the same data)
+== Candidates that stand alone: hard questions of a subject
+Limit  (cost=4258.18..4258.45 rows=110 width=52) (actual time=5.252..5.260 rows=110.00 loops=1)
+  Buffers: shared hit=97 read=1278
+  ->  Sort  (cost=4258.18..4258.56 rows=155 width=52) (actual time=5.251..5.255 rows=110.00 loops=1)
+        Sort Key: sample_key
+        Sort Method: top-N heapsort  Memory: 38kB
+        Buffers: shared hit=97 read=1278
+        ->  Bitmap Heap Scan on question_search s  (cost=28.24..4252.54 rows=155 width=52) (actual time=0.623..5.038 rows=2621.00 loops=1)
+              Recheck Cond: ((category_id = ANY ('{ae61b80e-2c8b-4633-9902-f8c1aa07e34c}'::uuid[])) AND (syllabus_version_id = 'd67165da-e3fc-4a48-bd14-219b2df1ba21'::uuid) AND (offering_id = '605297c5-addd-4399-9c92-29f66b622daf'::uuid))
+              Filter: ((passage_id IS NULL) AND ((difficulty)::text = ANY ('{HARD}'::text[])) AND (sample_key >= 1000000000))
+              Rows Removed by Filter: 18214
+              Heap Blocks: exact=1330
+              Buffers: shared hit=94 read=1278
+              ->  Bitmap Index Scan on question_search_category_id_syllabus_version_id_offering_id_idx  (cost=0.00..28.20 rows=1262 width=0) (actual time=0.482..0.482 rows=20835.00 loops=1)
+                    Index Cond: ((category_id = ANY ('{ae61b80e-2c8b-4633-9902-f8c1aa07e34c}'::uuid[])) AND (syllabus_version_id = 'd67165da-e3fc-4a48-bd14-219b2df1ba21'::uuid) AND (offering_id = '605297c5-addd-4399-9c92-29f66b622daf'::uuid))
+                    Index Searches: 1
+                    Buffers: shared hit=1 read=41
+Planning:
+  Buffers: shared hit=74 read=4
+Planning Time: 0.127 ms
+Execution Time: 5.276 ms
+== Candidates in shared passages: hard questions of a subject
+Limit  (cost=839.35..839.38 rows=12 width=52) (actual time=1.439..1.446 rows=80.00 loops=1)
+  Buffers: shared hit=381
+  ->  Sort  (cost=839.35..839.38 rows=12 width=52) (actual time=1.439..1.441 rows=80.00 loops=1)
+        Sort Key: sample_key
+        Sort Method: quicksort  Memory: 35kB
+        Buffers: shared hit=381
+        ->  Bitmap Heap Scan on question_search s  (cost=492.03..839.14 rows=12 width=52) (actual time=1.265..1.430 rows=80.00 loops=1)
+              Recheck Cond: ((category_id = ANY ('{ae61b80e-2c8b-4633-9902-f8c1aa07e34c}'::uuid[])) AND (syllabus_version_id = 'd67165da-e3fc-4a48-bd14-219b2df1ba21'::uuid) AND (offering_id = '605297c5-addd-4399-9c92-29f66b622daf'::uuid) AND (passage_id IS NOT NULL))
+              Filter: (((difficulty)::text = ANY ('{HARD}'::text[])) AND (sample_key >= 1000000000))
+              Rows Removed by Filter: 1400
+              Heap Blocks: exact=217
+              Buffers: shared hit=381
+              ->  BitmapAnd  (cost=492.03..492.03 rows=90 width=0) (actual time=1.246..1.246 rows=0.00 loops=1)
+                    Buffers: shared hit=164
+                    ->  Bitmap Index Scan on question_search_category_id_syllabus_version_id_offering_id_idx  (cost=0.00..28.20 rows=1262 width=0) (actual time=0.279..0.279 rows=20835.00 loops=1)
+                          Index Cond: ((category_id = ANY ('{ae61b80e-2c8b-4633-9902-f8c1aa07e34c}'::uuid[])) AND (syllabus_version_id = 'd67165da-e3fc-4a48-bd14-219b2df1ba21'::uuid) AND (offering_id = '605297c5-addd-4399-9c92-29f66b622daf'::uuid))
+                          Index Searches: 1
+                          Buffers: shared hit=42
+                    ->  Bitmap Index Scan on question_search_passage_id_idx  (cost=0.00..463.58 rows=35621 width=0) (actual time=0.907..0.907 rows=35520.00 loops=1)
+                          Index Cond: (passage_id IS NOT NULL)
+                          Index Searches: 1
+                          Buffers: shared hit=122
+Planning Time: 0.077 ms
+Execution Time: 1.456 ms
+== Candidates of one chapter
+Limit  (cost=239.04..239.08 rows=16 width=52) (actual time=0.186..0.191 rows=90.00 loops=1)
+  Buffers: shared hit=66 read=16
+  ->  Sort  (cost=239.04..239.08 rows=16 width=52) (actual time=0.185..0.188 rows=90.00 loops=1)
+        Sort Key: sample_key
+        Sort Method: top-N heapsort  Memory: 35kB
+        Buffers: shared hit=66 read=16
+        ->  Index Scan using question_search_category_id_syllabus_version_id_offering_id_idx on question_search s  (cost=0.42..238.72 rows=16 width=52) (actual time=0.056..0.156 rows=257.00 loops=1)
+              Index Cond: ((category_id = ANY ('{ae61b80e-2c8b-4633-9902-f8c1aa07e34c}'::uuid[])) AND (syllabus_version_id = 'd67165da-e3fc-4a48-bd14-219b2df1ba21'::uuid) AND (chapter_id = '75938508-754a-499f-a635-f1c184a346d7'::uuid))
+              Filter: ((passage_id IS NULL) AND (sample_key >= 1000000000))
+              Rows Removed by Filter: 264
+              Index Searches: 13
+              Buffers: shared hit=66 read=16
+Planning Time: 0.044 ms
+Execution Time: 0.199 ms
+== Availability of a whole category
+HashAggregate  (cost=32859.07..32859.16 rows=9 width=24) (actual time=36.058..36.071 rows=9.00 loops=1)
+  Group Key: difficulty, language
+  Batches: 1  Memory Usage: 32kB
+  Buffers: shared hit=1724 read=6755 written=58
+  ->  Bitmap Heap Scan on question_search s  (cost=567.26..32544.11 rows=31496 width=24) (actual time=3.366..24.203 rows=125001.00 loops=1)
+        Recheck Cond: ((category_id = ANY ('{ae61b80e-2c8b-4633-9902-f8c1aa07e34c}'::uuid[])) AND (syllabus_version_id = 'd67165da-e3fc-4a48-bd14-219b2df1ba21'::uuid))
+        Heap Blocks: exact=8245
+        Buffers: shared hit=1724 read=6755 written=58
+        ->  Bitmap Index Scan on question_search_category_id_syllabus_version_id_offering_id_idx  (cost=0.00..559.38 rows=31496 width=0) (actual time=2.696..2.697 rows=125001.00 loops=1)
+              Index Cond: ((category_id = ANY ('{ae61b80e-2c8b-4633-9902-f8c1aa07e34c}'::uuid[])) AND (syllabus_version_id = 'd67165da-e3fc-4a48-bd14-219b2df1ba21'::uuid))
+              Index Searches: 1
+              Buffers: shared hit=56 read=178
+Planning:
+  Buffers: shared hit=27 read=4
+Planning Time: 0.069 ms
+Execution Time: 36.120 ms
+== Every question of a passage
+Aggregate  (cost=411.55..411.56 rows=1 width=8) (actual time=0.036..0.037 rows=1.00 loops=1)
+  Buffers: shared hit=39
+  ->  Nested Loop  (cost=1.36..411.55 rows=1 width=0) (actual time=0.017..0.035 rows=12.00 loops=1)
+        Buffers: shared hit=39
+        ->  HashAggregate  (cost=0.93..1.13 rows=20 width=16) (actual time=0.013..0.014 rows=6.00 loops=1)
+              Group Key: question_search.passage_id
+              Batches: 1  Memory Usage: 32kB
+              Buffers: shared hit=4
+              ->  Limit  (cost=0.42..0.88 rows=20 width=16) (actual time=0.009..0.010 rows=20.00 loops=1)
+                    Buffers: shared hit=4
+                    ->  Index Only Scan using question_search_passage_id_idx on question_search  (cost=0.42..819.79 rows=35621 width=16) (actual time=0.008..0.009 rows=20.00 loops=1)
+                          Index Cond: (passage_id IS NOT NULL)
+                          Heap Fetches: 0
+                          Index Searches: 1
+                          Buffers: shared hit=4
+        ->  Index Scan using question_search_passage_id_idx on question_search s  (cost=0.42..20.51 rows=1 width=16) (actual time=0.002..0.003 rows=2.00 loops=6)
+              Index Cond: (passage_id = question_search.passage_id)
+              Filter: ((category_id = 'ae61b80e-2c8b-4633-9902-f8c1aa07e34c'::uuid) AND (syllabus_version_id = 'd67165da-e3fc-4a48-bd14-219b2df1ba21'::uuid))
+              Rows Removed by Filter: 1
+              Index Searches: 6
+              Buffers: shared hit=35
+Planning:
+  Buffers: shared hit=27 read=4
+Planning Time: 0.165 ms
+Execution Time: 0.049 ms
+== Candidates in shared passages: a whole category
+Limit  (cost=8032.34..8032.61 rows=110 width=52) (actual time=3.975..3.982 rows=110.00 loops=1)
+  Buffers: shared hit=1407 read=2
+  ->  Sort  (cost=8032.34..8035.30 rows=1187 width=52) (actual time=3.975..3.980 rows=110.00 loops=1)
+        Sort Key: sample_key
+        Sort Method: top-N heapsort  Memory: 49kB
+        Buffers: shared hit=1407 read=2
+        ->  Bitmap Heap Scan on question_search s  (cost=1023.81..7986.15 rows=1187 width=52) (actual time=2.500..3.694 rows=4880.00 loops=1)
+              Recheck Cond: ((passage_id IS NOT NULL) AND (category_id = ANY ('{ae61b80e-2c8b-4633-9902-f8c1aa07e34c}'::uuid[])) AND (syllabus_version_id = 'd67165da-e3fc-4a48-bd14-219b2df1ba21'::uuid))
+              Filter: (sample_key >= 1000000000)
+              Rows Removed by Filter: 4000
+              Heap Blocks: exact=1053
+              Buffers: shared hit=1407 read=2
+              ->  BitmapAnd  (cost=1023.81..1023.81 rows=2244 width=0) (actual time=2.429..2.429 rows=0.00 loops=1)
+                    Buffers: shared hit=354 read=2
+                    ->  Bitmap Index Scan on question_search_passage_id_idx  (cost=0.00..463.58 rows=35621 width=0) (actual time=0.777..0.777 rows=35520.00 loops=1)
+                          Index Cond: (passage_id IS NOT NULL)
+                          Index Searches: 1
+                          Buffers: shared hit=122
+                    ->  Bitmap Index Scan on question_search_category_id_syllabus_version_id_offering_id_idx  (cost=0.00..559.38 rows=31496 width=0) (actual time=1.592..1.592 rows=125001.00 loops=1)
+                          Index Cond: ((category_id = ANY ('{ae61b80e-2c8b-4633-9902-f8c1aa07e34c}'::uuid[])) AND (syllabus_version_id = 'd67165da-e3fc-4a48-bd14-219b2df1ba21'::uuid))
+                          Index Searches: 1
+                          Buffers: shared hit=232 read=2
+Planning Time: 0.030 ms
+Execution Time: 4.015 ms

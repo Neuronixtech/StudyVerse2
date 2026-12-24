@@ -81,3 +81,14 @@ The project owner approved these directions on 14 December 2026, in the Phase 3B
 ## Phase 6A institutional paper drafts
 
 For the institution-focused manual builder, the saved paper is an institution-owned draft with a pinned syllabus edition, ordered sections and pinned bank revisions. Legacy learner tests and attempts retain their existing identities. This updates the printable-draft portion of proposed ADR-06 for the approved institutional MVP. The decision, scoring rules, verification results and future finalization dependencies are recorded in the [Phase 6A implementation report](PAPER_BUILDER_PHASE_6A_REPORT.md).
+
+## Phase 6B random selection
+
+These records implement ADR-09 for institutional drafts. Evidence is in the [Phase 6B report](RANDOM_GENERATION_PHASE_6B_REPORT.md).
+
+| ID and status | Context and options | Decision and rationale | Consequences and rejected alternatives | Verification |
+|---|---|---|---|---|
+| ADR-39 · Implemented, awaiting review | Draw rule by rule, general constraint solver, or matching with a bounded search | Solve all rules together in application code: bipartite matching for standalone questions, bounded search only where whole passages are needed. No new dependency. | Drawing rule by rule reports false shortages when rules overlap. The search can end undecided, which is reported as such. | 3,000 random problems compared with exhaustive search. Worst-case shapes stay under 0.4 s. |
+| ADR-40 · Implemented, awaiting review | Select in SQL with `ORDER BY random()`, load the pool, or read windows | Read candidate windows from a random point along `sample_key`, at least as long as the whole selection, so a shortage in a window is a shortage in the bank. | Neighbours along the key are somewhat likelier to appear together. A full random sort reads the whole pool each time. | 500,000-question benchmark. |
+| ADR-41 · Implemented, awaiting review | Draw into the saved paper, or into the open editor | Return a recorded selection to the editor. The paper changes only on an ordinary save, which verifies that each question belongs to the recorded selection. | Unsaved selections remain as records and are deleted after 30 days, at the next draw. | Integration tests for provenance, replay and expiry. |
+| ADR-42 · Implemented, awaiting review | Store the creation method or derive it | Derive MANUAL, RANDOM or MIXED from the placements on every save. | MIXED is new: the approved three modes had no name for a paper that combines them. | Integration and browser tests. |

@@ -130,6 +130,8 @@ erDiagram
 
 For Photon slots, allow legacy type and answerKeySnapshot to be NULL, require the new format and private pin. Keep legacy columns required for legacy writes. Use existing promptSnapshot, optionsSnapshot and markingSnapshot as validated frozen projections, with revision IDs authoritative. Require a matching immutable secret for scoring. Prevent the old release field from exposing Photon answers. Keep version release fields for legacy readers only. One section tree is enough for reusable patterns. Flatten ordered leaves at freeze.
 
+**Phase 6B as built.** Migration `20261224000000_paper_generation` implements GenerationRequest for institutional drafts as `paper_generations`. It is unique by institution and request key, and refuses updates. `paper_sections.rules` keeps each section's rules, and `paper_placements.generation_id` names the selection that chose a question; a trigger checks that the selection belongs to the same institution, category and edition and contains that revision. `question_search` gains `passage_id` and `source_kinds`, filled from existing revisions. GenerationUse is not created, because exclusion by earlier use depends on finalization.
+
 ## Online delivery and authorization
 
 [Attempt base](../../../database/prisma/schema.prisma#L1404) · [Permission matrix](AUTHORIZATION_SPEC.md) · [Timing and release](DATA_INTEGRITY_AND_CONCURRENCY.md)
