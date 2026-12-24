@@ -8,9 +8,13 @@ import {
 import type { Request } from "express";
 import { InstitutionAccess } from "../institutions/institution-access.service.js";
 import { notLicensed } from "../institutions/institution.support.js";
+import type { Transaction } from "../identity/security.js";
 import { audit } from "../questions/question.support.js";
 import { contentOut, safeContent } from "../questions/question.views.js";
+import { Prisma } from "../generated/prisma/client.js";
 import type { PaperDto } from "./paper.dto.js";
+import { checkRules } from "./paper-generation.service.js";
+import { normalRule } from "./paper-pool.js";
 import { scorePaper } from "./paper-rules.js";
 
 type Access = Awaited<ReturnType<InstitutionAccess["entitled"]>>;
@@ -108,6 +112,7 @@ export class Papers {
                   revisionId: true,
                   itemId: true,
                   marks: true,
+                  generationId: true,
                   revision: {
                     select: { format: true, offeringId: true, difficulty: true, passageId: true },
                   },
@@ -189,6 +194,8 @@ export class Papers {
         }))
       )
         throw new BadRequestException("Choose subjects in the paper syllabus.");
+      const rules = draft.sections.map((s) => (s.rules ?? []).map(normalRule));
+      await checkRules(tx, draft.versionId, rules.flat());
       // Publication and archival lock the same item rows before updating the searchable revision.
       if (refs.length)
         await tx.$queryRaw`SELECT i.id FROM question_bank_items i JOIN question_revisions r ON r.item_id=i.id WHERE r.id=ANY(${refs}::uuid[]) AND r.category_id=${draft.categoryId}::uuid ORDER BY i.id FOR SHARE OF i`;
@@ -215,10 +222,12 @@ export class Papers {
       if (unavailable.some((r) => !pinned.has(r.id)))
         throw new BadRequestException("A selected question is no longer eligible.");
       const byId = new Map(rows.map((r) => [r.id, r]));
+      const drawn = await this.drawn(tx, access.institution.id, draft);
       const { total, presented, issues } = scorePaper(draft, byId);
       if (unavailable.length) issues.push("Review the questions that are no longer eligible.");
       const { sections, expectedEdit, ...details } = draft;
-      const data = { ...details, title: details.title.trim(), total, presented };
+      const method = !drawn ? "MANUAL" : drawn === presented ? "RANDOM" : "MIXED";
+      const data = { ...details, title: details.title.trim(), total, presented, method };
       let paperId = id;
       if (paperId) {
         const changed = await tx.examPaper.updateMany({
@@ -237,8 +246,9 @@ export class Papers {
       const savedId = paperId;
       if (sections.length)
         await tx.paperSection.createMany({
-          data: sections.map(({ questions: _questions, ...s }, position) => ({
+          data: sections.map(({ questions: _questions, rules: _rules, ...s }, position) => ({
             ...s,
+            rules: rules[position].length ? rules[position] : Prisma.DbNull,
             paperId: savedId,
             position,
           })),
@@ -250,6 +260,7 @@ export class Papers {
             s.questions.map((q) => ({
               revisionId: q.revisionId,
               marks: q.marks,
+              generationId: q.generationId,
               itemId: byId.get(q.revisionId)!.itemId,
               paperId: savedId,
               sectionPosition,
@@ -264,10 +275,34 @@ export class Papers {
         id ? "paper.update" : "paper.create",
         "ExamPaper",
         savedId,
-        { edit: expectedEdit + 1, presented },
+        { edit: expectedEdit + 1, presented, drawn },
       );
       return { id: savedId, edit: expectedEdit + 1, presented, total, issues };
     });
+  }
+
+  /**
+   * How many questions were drawn at random. Each must be one that this institution's
+   * named selection really chose; the database checks the same.
+   */
+  private async drawn(tx: Transaction, institutionId: string, draft: PaperDto) {
+    const placements = draft.sections.flatMap((s) => s.questions).filter((q) => q.generationId);
+    if (!placements.length) return 0;
+    const generations = await tx.paperGeneration.findMany({
+      where: {
+        id: { in: placements.map((q) => q.generationId!) },
+        institutionId,
+        categoryId: draft.categoryId,
+        versionId: draft.versionId,
+      },
+      select: { id: true, revisionIds: true },
+    });
+    const chosen = new Map(generations.map((g) => [g.id, new Set(g.revisionIds)]));
+    if (placements.some((q) => !chosen.get(q.generationId!)?.has(q.revisionId)))
+      throw new BadRequestException(
+        "A question does not match the random selection it names. Draw it again.",
+      );
+    return placements.length;
   }
 
   discard(req: Request, id: string, expectedEdit: number) {

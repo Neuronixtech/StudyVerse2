@@ -7137,6 +7137,108 @@
         ]
       }
     },
+    "/api/v1/institution/papers/draws": {
+      "post": {
+        "operationId": "PaperController_draw_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Questions for an unsaved draft, or the shortages that prevent the selection. Never part of a selection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "subscription_inactive or institution_only"
+          },
+          "404": {
+            "description": "Not a licensed category."
+          },
+          "409": {
+            "description": "bank_changed or request_reused"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/draws/availability": {
+      "post": {
+        "operationId": "PaperController_availability_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawScopeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Advisory counts for each rule. Nothing is reserved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleAvailability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
     "/api/v1/institution/papers/{id}": {
       "get": {
         "operationId": "PaperController_detail_v1",
@@ -12106,8 +12208,11 @@
           "method": {
             "type": "string",
             "enum": [
-              "MANUAL"
-            ]
+              "MANUAL",
+              "RANDOM",
+              "MIXED"
+            ],
+            "description": "Whether the questions were picked by hand, drawn at random, or both."
           },
           "status": {
             "type": "string",
@@ -12158,6 +12263,267 @@
           "total",
           "limit",
           "offset"
+        ]
+      },
+      "DifficultyCountsDto": {
+        "type": "object",
+        "properties": {
+          "EASY": {
+            "type": "number"
+          },
+          "MEDIUM": {
+            "type": "number"
+          },
+          "HARD": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "EASY",
+          "MEDIUM",
+          "HARD"
+        ]
+      },
+      "RuleDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 300
+          },
+          "difficulty": {
+            "nullable": true,
+            "description": "Exact numbers that add up to count. Null accepts any difficulty.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DifficultyCountsDto"
+              }
+            ]
+          },
+          "offeringId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "chapterIds": {
+            "description": "Any of these chapters.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "topicIds": {
+            "description": "Any of these topics.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "formats": {
+            "type": "array",
+            "description": "Any of these formats.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SINGLE",
+                "MULTIPLE",
+                "NUMERICAL",
+                "BLANK",
+                "MATCH",
+                "DESCRIPTIVE"
+              ]
+            }
+          },
+          "structures": {
+            "type": "array",
+            "description": "All must apply.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ASSERTION_REASON",
+                "STATEMENT",
+                "DIAGRAM",
+                "PASSAGE",
+                "CASE_STUDY",
+                "GRAPH"
+              ]
+            }
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "hi",
+              "kn"
+            ],
+            "nullable": true
+          },
+          "sources": {
+            "type": "array",
+            "description": "Any of these kinds of source.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "PYQ",
+                "TEXTBOOK",
+                "REFERENCE",
+                "ORIGINAL",
+                "OTHER"
+              ]
+            }
+          },
+          "pyq": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "true: only previous-year questions; false: none."
+          },
+          "pyqExam": {
+            "type": "string",
+            "maxLength": 160,
+            "nullable": true
+          },
+          "pyqYear": {
+            "type": "number",
+            "minimum": 1950,
+            "maximum": 2100,
+            "nullable": true
+          }
+        },
+        "required": [
+          "count"
+        ]
+      },
+      "DrawSectionDto": {
+        "type": "object",
+        "properties": {
+          "offeringId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTIPLE",
+              "NUMERICAL",
+              "BLANK",
+              "MATCH",
+              "DESCRIPTIVE"
+            ],
+            "nullable": true
+          },
+          "questions": {
+            "description": "Revisions that stay in the section.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rules": {
+            "nullable": true,
+            "description": "What to add to the section. Leave out to only keep its questions.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleDto"
+            }
+          }
+        },
+        "required": [
+          "questions"
+        ]
+      },
+      "ReplacedDto": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "generationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "revisionId"
+        ]
+      },
+      "ReplaceDto": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "number"
+          },
+          "questions": {
+            "description": "One question, or every question of one shared passage.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacedDto"
+            }
+          }
+        },
+        "required": [
+          "section",
+          "questions"
+        ]
+      },
+      "DrawDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sections": {
+            "description": "Every section of the paper, in order, so nothing in it is drawn twice.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawSectionDto"
+            }
+          },
+          "requestKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Chosen by the client. The same key and request return the same selection."
+          },
+          "replace": {
+            "nullable": true,
+            "description": "Instead of rules: draw others for these questions, by the rule that chose them or, for a question picked by hand, with the same chapter, format, difficulty and language.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplaceDto"
+              }
+            ]
+          },
+          "avoid": {
+            "description": "Questions (item ids) to choose again only if nothing else matches.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "categoryId",
+          "versionId",
+          "subjects",
+          "sections",
+          "requestKey"
         ]
       },
       "QuestionContent": {
@@ -12259,6 +12625,12 @@
           "marks": {
             "type": "number"
           },
+          "generationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The random selection that chose this question. Null when picked by hand."
+          },
           "itemId": {
             "type": "string",
             "format": "uuid"
@@ -12304,6 +12676,226 @@
           "content"
         ]
       },
+      "DrawnSection": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "number"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedQuestion"
+            }
+          }
+        },
+        "required": [
+          "section",
+          "questions"
+        ]
+      },
+      "ShortPlace": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "number"
+          },
+          "rule": {
+            "type": "number",
+            "description": "Position among the section's rules."
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "EASY",
+              "MEDIUM",
+              "HARD"
+            ],
+            "nullable": true
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "section",
+          "rule",
+          "difficulty",
+          "count"
+        ]
+      },
+      "DrawShortage": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "SUPPLY",
+              "SHARED",
+              "PASSAGES",
+              "LIMIT"
+            ],
+            "description": "SUPPLY: too few questions match. SHARED: the places compete for the same questions. PASSAGES: whole passages cannot make up the number. LIMIT: the search stopped before deciding."
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShortPlace"
+            }
+          },
+          "requested": {
+            "type": "number"
+          },
+          "available": {
+            "type": "number"
+          },
+          "inPassages": {
+            "type": "number",
+            "description": "Of those available, how many share a passage."
+          },
+          "blocked": {
+            "type": "number",
+            "description": "More match, but in passages with questions that do not, or longer than the number asked for."
+          },
+          "inPaper": {
+            "type": "number",
+            "description": "More match, but the paper already uses them."
+          }
+        },
+        "required": [
+          "reason",
+          "places",
+          "requested",
+          "available",
+          "inPassages",
+          "blocked",
+          "inPaper"
+        ]
+      },
+      "DrawOutcome": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "SELECTED",
+              "INFEASIBLE",
+              "EXHAUSTED"
+            ],
+            "description": "INFEASIBLE: proven impossible with the questions published now. EXHAUSTED: not found within the search limit."
+          },
+          "repeated": {
+            "type": "number",
+            "description": "Avoided questions that had to be chosen again."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawnSection"
+            }
+          },
+          "shortages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawShortage"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "repeated",
+          "sections",
+          "shortages"
+        ]
+      },
+      "DrawScopeDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sections": {
+            "description": "Every section of the paper, in order, so nothing in it is drawn twice.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawSectionDto"
+            }
+          }
+        },
+        "required": [
+          "categoryId",
+          "versionId",
+          "subjects",
+          "sections"
+        ]
+      },
+      "RuleCount": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "number"
+          },
+          "rule": {
+            "type": "number"
+          },
+          "available": {
+            "type": "number"
+          },
+          "inPassages": {
+            "type": "number"
+          },
+          "difficulty": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "language": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "section",
+          "rule",
+          "available",
+          "inPassages",
+          "difficulty",
+          "language"
+        ]
+      },
+      "RuleAvailability": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleCount"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "SavedSection": {
         "type": "object",
         "properties": {
@@ -12327,6 +12919,14 @@
           },
           "answerCount": {
             "type": "number"
+          },
+          "rules": {
+            "nullable": true,
+            "description": "Random selection rules, kept with the section so it can be drawn again.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleDto"
+            }
           },
           "position": {
             "type": "number"
@@ -12430,6 +13030,12 @@
           },
           "marks": {
             "type": "number"
+          },
+          "generationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The random selection that chose this question. Null when picked by hand."
           }
         },
         "required": [
@@ -12464,6 +13070,14 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlacementDto"
+            }
+          },
+          "rules": {
+            "nullable": true,
+            "description": "Random selection rules, kept with the section so it can be drawn again.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleDto"
             }
           }
         },

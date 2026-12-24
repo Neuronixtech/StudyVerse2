@@ -74,6 +74,7 @@ export async function boundedTransaction<T>(
   db: PrismaService,
   limits: TransactionLimits,
   work: (tx: Prisma.TransactionClient) => Promise<T>,
+  isolationLevel?: Prisma.TransactionIsolationLevel,
 ): Promise<T> {
   try {
     return await db.$transaction(
@@ -84,7 +85,7 @@ export async function boundedTransaction<T>(
           set_config('idle_in_transaction_session_timeout', ${ms(limits.idleTimeoutMs)}, true)`;
         return work(tx);
       },
-      { maxWait: limits.maxWaitMs, timeout: limits.timeoutMs },
+      { maxWait: limits.maxWaitMs, timeout: limits.timeoutMs, isolationLevel },
     );
   } catch (error) {
     if (isTransientDatabaseError(error)) throw new TransientDatabaseException(error);

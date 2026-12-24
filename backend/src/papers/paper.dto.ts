@@ -3,6 +3,7 @@ import { Type } from "class-transformer";
 import {
   IsArray,
   ArrayMaxSize,
+  ArrayMinSize,
   ArrayUnique,
   IsUUID,
   IsInt,
@@ -16,8 +17,125 @@ import {
   IsDateString,
   ValidateNested,
   IsObject,
+  IsBoolean,
 } from "class-validator";
-import { FORMATS } from "../questions/question-rules.js";
+import { FORMATS, LANGUAGES, SOURCE_KINDS, STRUCTURES } from "../questions/question-rules.js";
+
+export const RULE_LIMITS = { section: 20, paper: 60, places: 100 } as const;
+export const MAX_QUESTIONS = 300;
+
+export class DifficultyCountsDto {
+  @ApiProperty({ type: Number })
+  @IsInt()
+  @Min(0)
+  @Max(MAX_QUESTIONS)
+  EASY!: number;
+
+  @ApiProperty({ type: Number })
+  @IsInt()
+  @Min(0)
+  @Max(MAX_QUESTIONS)
+  MEDIUM!: number;
+
+  @ApiProperty({ type: Number })
+  @IsInt()
+  @Min(0)
+  @Max(MAX_QUESTIONS)
+  HARD!: number;
+}
+
+/** A number of questions to draw at random and what each of them must match. */
+export class RuleDto {
+  @ApiProperty({ type: Number, minimum: 1, maximum: MAX_QUESTIONS })
+  @IsInt()
+  @Min(1)
+  @Max(MAX_QUESTIONS)
+  count!: number;
+
+  @ApiPropertyOptional({
+    type: DifficultyCountsDto,
+    nullable: true,
+    description: "Exact numbers that add up to count. Null accepts any difficulty.",
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => DifficultyCountsDto)
+  difficulty?: DifficultyCountsDto | null;
+
+  @ApiPropertyOptional({ type: String, format: "uuid", nullable: true })
+  @IsOptional()
+  @IsUUID()
+  offeringId?: string | null;
+
+  @ApiPropertyOptional({ type: [String], description: "Any of these chapters." })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(RULE_LIMITS.places)
+  @ArrayUnique()
+  @IsUUID("all", { each: true })
+  chapterIds?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: "Any of these topics." })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(RULE_LIMITS.places)
+  @ArrayUnique()
+  @IsUUID("all", { each: true })
+  topicIds?: string[];
+
+  @ApiPropertyOptional({ enum: FORMATS, isArray: true, description: "Any of these formats." })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(FORMATS, { each: true })
+  formats?: string[];
+
+  @ApiPropertyOptional({ enum: STRUCTURES, isArray: true, description: "All must apply." })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(STRUCTURES, { each: true })
+  structures?: string[];
+
+  @ApiPropertyOptional({ enum: LANGUAGES, nullable: true })
+  @IsOptional()
+  @IsIn(LANGUAGES)
+  language?: string | null;
+
+  @ApiPropertyOptional({
+    enum: SOURCE_KINDS,
+    isArray: true,
+    description: "Any of these kinds of source.",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(SOURCE_KINDS, { each: true })
+  sources?: string[];
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    nullable: true,
+    description: "true: only previous-year questions; false: none.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  pyq?: boolean | null;
+
+  @ApiPropertyOptional({ type: String, maxLength: 160, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  pyqExam?: string | null;
+
+  @ApiPropertyOptional({ type: Number, minimum: 1950, maximum: 2100, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1950)
+  @Max(2100)
+  pyqYear?: number | null;
+}
 
 export class PlacementDto {
   @ApiProperty({ type: String })
@@ -30,6 +148,16 @@ export class PlacementDto {
   @Min(1)
   @Max(1000000)
   marks?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: "uuid",
+    nullable: true,
+    description: "The random selection that chose this question. Null when picked by hand.",
+  })
+  @IsOptional()
+  @IsUUID()
+  generationId?: string | null;
 }
 
 export class SectionDto {
@@ -79,6 +207,19 @@ export class SectionDto {
   @ValidateNested({ each: true })
   @Type(() => PlacementDto)
   questions!: PlacementDto[];
+
+  @ApiPropertyOptional({
+    type: [RuleDto],
+    nullable: true,
+    description: "Random selection rules, kept with the section so it can be drawn again.",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(RULE_LIMITS.section)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => RuleDto)
+  rules?: RuleDto[] | null;
 }
 
 export class PaperDto {
@@ -145,6 +286,132 @@ export class PaperDto {
   @ValidateNested({ each: true })
   @Type(() => SectionDto)
   sections!: SectionDto[];
+}
+
+/** A section as a random selection sees it: its limits, its questions and its rules. */
+export class DrawSectionDto {
+  @ApiPropertyOptional({ type: String, format: "uuid", nullable: true })
+  @IsOptional()
+  @IsUUID()
+  offeringId?: string | null;
+
+  @ApiPropertyOptional({ enum: FORMATS, nullable: true })
+  @IsOptional()
+  @IsIn(FORMATS)
+  format?: string | null;
+
+  @ApiProperty({ type: [String], description: "Revisions that stay in the section." })
+  @IsArray()
+  @ArrayMaxSize(MAX_QUESTIONS)
+  @ArrayUnique()
+  @IsUUID("all", { each: true })
+  questions!: string[];
+
+  @ApiPropertyOptional({
+    type: [RuleDto],
+    nullable: true,
+    description: "What to add to the section. Leave out to only keep its questions.",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(RULE_LIMITS.section)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => RuleDto)
+  rules?: RuleDto[] | null;
+}
+
+export class DrawScopeDto {
+  @ApiProperty({ type: String, format: "uuid" })
+  @IsUUID()
+  categoryId!: string;
+
+  @ApiProperty({ type: String, format: "uuid" })
+  @IsUUID()
+  versionId!: string;
+
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsUUID("all", { each: true })
+  subjects!: string[];
+
+  @ApiProperty({
+    type: [DrawSectionDto],
+    description: "Every section of the paper, in order, so nothing in it is drawn twice.",
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => DrawSectionDto)
+  sections!: DrawSectionDto[];
+}
+
+export class ReplacedDto {
+  @ApiProperty({ type: String, format: "uuid" })
+  @IsUUID()
+  revisionId!: string;
+
+  @ApiPropertyOptional({ type: String, format: "uuid", nullable: true })
+  @IsOptional()
+  @IsUUID()
+  generationId?: string | null;
+}
+
+export class ReplaceDto {
+  @ApiProperty({ type: Number })
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  section!: number;
+
+  @ApiProperty({
+    type: [ReplacedDto],
+    description: "One question, or every question of one shared passage.",
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_QUESTIONS)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => ReplacedDto)
+  questions!: ReplacedDto[];
+}
+
+export class DrawDto extends DrawScopeDto {
+  @ApiProperty({
+    type: String,
+    format: "uuid",
+    description: "Chosen by the client. The same key and request return the same selection.",
+  })
+  @IsUUID()
+  requestKey!: string;
+
+  @ApiPropertyOptional({
+    type: ReplaceDto,
+    nullable: true,
+    description:
+      "Instead of rules: draw others for these questions, by the rule that chose them or, for a question picked by hand, with the same chapter, format, difficulty and language.",
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ReplaceDto)
+  replace?: ReplaceDto | null;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: "Questions (item ids) to choose again only if nothing else matches.",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_QUESTIONS)
+  @ArrayUnique()
+  @IsUUID("all", { each: true })
+  avoid?: string[];
 }
 
 export class PageQuery {

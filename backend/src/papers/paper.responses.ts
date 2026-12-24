@@ -1,5 +1,6 @@
 import { ApiProperty, OmitType } from "@nestjs/swagger";
 import { QuestionContent } from "../questions/question.responses.js";
+import { DIFFICULTIES } from "../questions/question-rules.js";
 import { PaperDto, SectionDto, PlacementDto } from "./paper.dto.js";
 
 const uuid = { type: String, format: "uuid" } as const;
@@ -22,7 +23,11 @@ class LibraryEntry extends OmitType(PaperSaved, ["issues"] as const) {
     description: "Subject labels. Empty means all subjects of the edition.",
   })
   subjects!: string[];
-  @ApiProperty({ enum: ["MANUAL"] }) method!: string;
+  @ApiProperty({
+    enum: ["MANUAL", "RANDOM", "MIXED"],
+    description: "Whether the questions were picked by hand, drawn at random, or both.",
+  })
+  method!: string;
   @ApiProperty({ enum: ["DRAFT"] }) status!: string;
   @ApiProperty({ type: String, format: "date-time" }) updatedAt!: string;
 }
@@ -67,4 +72,61 @@ export class PaperDetail extends OmitType(PaperDto, ["expectedEdit", "sections"]
   })
   passages!: object;
   @ApiProperty({ type: [SavedSection] }) sections!: SavedSection[];
+}
+
+class DrawnSection {
+  @ApiProperty({ type: Number }) section!: number;
+  @ApiProperty({ type: [SelectedQuestion] }) questions!: SelectedQuestion[];
+}
+class ShortPlace {
+  @ApiProperty({ type: Number }) section!: number;
+  @ApiProperty({ type: Number, description: "Position among the section's rules." }) rule!: number;
+  @ApiProperty({ enum: DIFFICULTIES, nullable: true }) difficulty!: string | null;
+  @ApiProperty({ type: Number }) count!: number;
+}
+class DrawShortage {
+  @ApiProperty({
+    enum: ["SUPPLY", "SHARED", "PASSAGES", "LIMIT"],
+    description:
+      "SUPPLY: too few questions match. SHARED: the places compete for the same questions. PASSAGES: whole passages cannot make up the number. LIMIT: the search stopped before deciding.",
+  })
+  reason!: string;
+  @ApiProperty({ type: [ShortPlace] }) places!: ShortPlace[];
+  @ApiProperty({ type: Number }) requested!: number;
+  @ApiProperty({ type: Number }) available!: number;
+  @ApiProperty({ type: Number, description: "Of those available, how many share a passage." })
+  inPassages!: number;
+  @ApiProperty({
+    type: Number,
+    description:
+      "More match, but in passages with questions that do not, or longer than the number asked for.",
+  })
+  blocked!: number;
+  @ApiProperty({ type: Number, description: "More match, but the paper already uses them." })
+  inPaper!: number;
+}
+export class DrawOutcome {
+  @ApiProperty(uuid) id!: string;
+  @ApiProperty({
+    enum: ["SELECTED", "INFEASIBLE", "EXHAUSTED"],
+    description:
+      "INFEASIBLE: proven impossible with the questions published now. EXHAUSTED: not found within the search limit.",
+  })
+  state!: string;
+  @ApiProperty({ type: Number, description: "Avoided questions that had to be chosen again." })
+  repeated!: number;
+  @ApiProperty({ type: [DrawnSection] }) sections!: DrawnSection[];
+  @ApiProperty({ type: [DrawShortage] }) shortages!: DrawShortage[];
+}
+const counts = { type: "object", additionalProperties: { type: "integer" } } as const;
+class RuleCount {
+  @ApiProperty({ type: Number }) section!: number;
+  @ApiProperty({ type: Number }) rule!: number;
+  @ApiProperty({ type: Number }) available!: number;
+  @ApiProperty({ type: Number }) inPassages!: number;
+  @ApiProperty(counts) difficulty!: object;
+  @ApiProperty(counts) language!: object;
+}
+export class RuleAvailability {
+  @ApiProperty({ type: [RuleCount] }) items!: RuleCount[];
 }
