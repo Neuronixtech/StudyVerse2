@@ -26,6 +26,7 @@ function placement(itemId: string, prompt: string): Selection {
     revisionId: itemId + "-r1",
     passageId: "p",
     marks: null,
+    generationId: null,
     excerpt: prompt,
     format: content.format,
     difficulty: content.difficulty,

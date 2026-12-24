@@ -14,12 +14,18 @@ import type { PassageView } from "@/lib/question-bank-client";
 import { problemOf, type Problem } from "@/lib/taxonomy-client";
 import { counted, cn } from "@/lib/utils";
 import { PaperDetails } from "./paper-details";
+import { DrawProblem, PaperDraw, type DrawFailure } from "./paper-draw";
 import { EqualizeMarks } from "./paper-issues";
 import {
   api,
   compatible,
+  drawApi,
+  drawScope,
+  drawnIn,
   equalized,
   findOwnSave,
+  fitRules,
+  groupKey,
   groups,
   marksText,
   newDraft,
@@ -31,7 +37,12 @@ import {
   sectionLabel,
   summary,
   swap,
+  withCount,
+  withDrawn,
+  withReplaced,
   type Draft,
+  type DrawOutcome,
+  type DrawRequest,
   type Issue,
   type Saved,
   type Section,
@@ -59,7 +70,7 @@ const resumeAt = (next: Resume | null) => {
 
 type Action = "save" | "preview" | "copy";
 type Failure = { kind: "conflict" | "unanswered" | "busy" | "missing" | "refused"; problem: Problem; action: Action };
-type Question = { title: string; description: string; label: string; run: () => void };
+type Question = { title: string; description: string; label: string; tone?: "default"; run: () => void };
 
 export function PaperEditor({
   saved: opened,
@@ -85,8 +96,11 @@ export function PaperEditor({
   const [current, setCurrent] = useState(start?.current ?? 0);
   const [settings, setSettings] = useState(!opened);
   const [pane, setPane] = useState<"bank" | "selected">("bank");
+  const [source, setSource] = useState<"bank" | "random">(() => (opened?.sections[start?.current ?? 0]?.rules?.length ? "random" : "bank"));
+  const [rule, setRule] = useState<number | null>(null);
   const [replace, setReplace] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"" | "save" | "draw">("");
+  const [undrawn, setUndrawn] = useState<DrawFailure | null>(null);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState(start?.message ?? "");
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -98,10 +112,13 @@ export function PaperEditor({
   const form = useRef<HTMLFormElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const alert = useRef<HTMLDivElement>(null);
+  const undrawnAlert = useRef<HTMLDivElement>(null);
   const pending = useRef(false);
   const target = useRef<{ id?: string; edit: number }>({ id: opened?.id, edit: opened?.edit ?? 0 });
   /** A save that got no answer: it may have been carried out. */
   const unsure = useRef<{ id?: string; sent: Draft } | null>(null);
+  /** A draw that got no answer: asking again with its key returns the same questions. */
+  const undecided = useRef<{ key: string; request: string } | null>(null);
 
   const guard = useLeaveGuard(dirty, draft.title.trim() || "Untitled paper");
   const bank = useBankFilters();
@@ -163,6 +180,13 @@ export function PaperEditor({
     resumeAt(null);
   }, []);
   useLayoutEffect(() => onHold?.(dirty), [dirty, onHold]);
+  // Controls are disabled during a draw, which drops the keyboard's place.
+  const returnTo = useRef<Element | null>(null);
+  useEffect(() => {
+    if (busy || !returnTo.current) return;
+    if (document.activeElement === document.body && returnTo.current instanceof HTMLElement && returnTo.current.isConnected) returnTo.current.focus({ preventScroll: true });
+    returnTo.current = null;
+  }, [busy]);
   // Whoever moved to a step starts at its heading, with the keyboard and a screen reader too.
   useEffect(() => {
     if (!arrivals) return;
@@ -174,6 +198,11 @@ export function PaperEditor({
     alert.current?.scrollIntoView?.({ block: "center" });
     alert.current?.focus({ preventScroll: true });
   }, [failure]);
+  useEffect(() => {
+    if (!undrawn) return;
+    undrawnAlert.current?.scrollIntoView?.({ block: "center" });
+    undrawnAlert.current?.focus({ preventScroll: true });
+  }, [undrawn]);
 
   // ----- Editing -----
 
@@ -181,6 +210,7 @@ export function PaperEditor({
     setDraft((d) => ({ ...d, ...patch }));
     setDirty(true);
     setMessage("");
+    setUndrawn(null);
     if (patch.versionId !== undefined) {
       bank.clear();
       setCurrent(0);
@@ -189,9 +219,12 @@ export function PaperEditor({
   const active = (patch: Partial<Section>) => change({ sections: draft.sections.map((s, i) => (i === index ? { ...s, ...patch } : s)) });
   /** Fields leave the page with their step or panel, so an entry the browser rejects is corrected first. */
   const valid = () => form.current?.reportValidity() ?? true;
-  function activate(i: number) {
+  function activate(i: number, sections = draft.sections) {
     setCurrent(i);
     setReplace(null);
+    setRule(null);
+    setUndrawn(null);
+    setSource(sections[i]?.rules?.length ? "random" : "bank");
   }
   function choose(i: number) {
     if (i === index || !valid()) return;
@@ -209,8 +242,12 @@ export function PaperEditor({
   function openIssue(issue: Issue) {
     if (!go(issue.section === undefined ? "details" : "questions") || issue.section === undefined) return;
     activate(Math.min(issue.section, draft.sections.length - 1));
-    setSettings(/^(Name|Enter|Choose)/.test(issue.text));
-    setPane(/^Add more/.test(issue.text) ? "bank" : "selected");
+    if (issue.rule !== undefined) {
+      setSource("random");
+      setRule(issue.rule);
+    }
+    setSettings(issue.rule === undefined && /^(Name|Enter|Choose)/.test(issue.text));
+    setPane(issue.rule !== undefined || /^Add more/.test(issue.text) ? "bank" : "selected");
   }
   function equalizeSection(i: number) {
     const plan = score.sections[i].equalize;
@@ -250,6 +287,106 @@ export function PaperEditor({
     setReplace(null);
   }
 
+  // ----- Drawing at random -----
+
+  /** One request at a time. A repeat of an unanswered one keeps its key, so nothing is drawn twice. */
+  async function requestDraw(what: Pick<DrawFailure, "sections" | "itemId">, request: DrawRequest, apply: (outcome: DrawOutcome) => void) {
+    if (pending.current) return;
+    pending.current = true;
+    const trigger = document.activeElement;
+    setBusy("draw");
+    setMessage("");
+    setUndrawn(null);
+    const text = JSON.stringify(request);
+    const key = undecided.current?.request === text ? undecided.current.key : crypto.randomUUID();
+    undecided.current = null;
+    try {
+      const outcome = await drawApi.draw(key, request);
+      if (outcome.state === "SELECTED") {
+        apply(outcome);
+        returnTo.current = trigger;
+      } else setUndrawn({ ...what, shortages: outcome.shortages });
+    } catch (e) {
+      const problem = problemOf(e);
+      if (unanswered(problem)) undecided.current = { key, request: text };
+      const refusal = refusalOf(problem) ?? (problem.status === 404 ? "category" : null);
+      if (refusal) setBlock(refusal);
+      else
+        setUndrawn({
+          ...what,
+          problem,
+          kind: problem.status === 409 ? "changed" : problem.status === 429 ? "busy" : unanswered(problem) ? "unanswered" : "refused",
+        });
+    } finally {
+      pending.current = false;
+      setBusy("");
+    }
+  }
+  /** Says when questions had to come back, because nothing else matched. */
+  const again = ({ repeated }: DrawOutcome) =>
+    repeated ? ` ${counted(repeated, "question")} came back because too few others match.` : "";
+  function draw(targets: number[], confirmed = false) {
+    if (!valid()) return;
+    const wrong = score.problems.find((p) => p.rule !== undefined && targets.includes(p.section!));
+    if (wrong) {
+      openIssue(wrong);
+      setMessage(wrong.text);
+      return;
+    }
+    const old = targets.flatMap((i) => drawnIn(draft.sections[i]));
+    if (old.length && !confirmed)
+      return setAsk({
+        title: targets.length > 1 ? "Draw these sections again?" : `Draw ${label} again?`,
+        description: `The ${counted(old.length, "question")} drawn before, with any marks set for them, will be replaced. Questions you picked yourself stay.`,
+        label: "Draw again",
+        tone: "default",
+        run: () => draw(targets, true),
+      });
+    const request = { ...drawScope(draft, targets), avoid: old.map((q) => q.itemId) };
+    void requestDraw({ sections: targets }, request, (outcome) => {
+      const n = outcome.sections.reduce((sum, s) => sum + s.questions.length, 0);
+      change({ sections: withDrawn(draft, targets, outcome) });
+      setRule(null);
+      setPane("selected");
+      setMessage(`${counted(n, "question")} drawn${targets.length > 1 ? ` for ${targets.length} sections` : ""}.${again(outcome)}`);
+    });
+  }
+  /** Draws another question, or another set for a whole passage, into the same place. */
+  function redraw(itemId: string) {
+    const chosen = section?.questions.find((q) => q.itemId === itemId);
+    if (!section || !chosen || !valid()) return;
+    const old = section.questions.filter((q) => groupKey(q) === groupKey(chosen));
+    const request: DrawRequest = {
+      ...drawScope(draft, []),
+      replace: { section: index, questions: old.map(({ revisionId, generationId }) => ({ revisionId, generationId })) },
+    };
+    void requestDraw({ sections: [index], itemId }, request, (outcome) => {
+      active({ questions: withReplaced(section.questions, old, outcome.sections.flatMap((s) => s.questions)) });
+      setReplace(null);
+      const first = score.sections[index].first + section.questions.indexOf(old[0]);
+      setMessage(
+        old.length > 1 ? `Questions ${first} to ${first + old.length - 1} replaced at random.` : `Question ${first} replaced at random.`,
+      );
+    });
+  }
+  const problem = undrawn && (
+    <div ref={undrawnAlert} role="alert" tabIndex={-1} className="scroll-mt-40 rounded-xl">
+      <DrawProblem
+        failure={undrawn}
+        draft={draft}
+        onRetry={() => (undrawn.itemId ? redraw(undrawn.itemId) : draw(undrawn.sections, true))}
+        onFix={(place) => {
+          change({
+            sections: draft.sections.map((s, i) =>
+              i === place.section ? { ...s, rules: withCount(s.rules ?? [], place.rule, place.difficulty, place.count) } : s,
+            ),
+          });
+          setMessage(`Rule ${place.rule + 1} now asks for ${counted(place.count, place.difficulty ? place.difficulty.toLowerCase() + " question" : "question")}. Draw again to use it.`);
+        }}
+      />
+    </div>
+  );
+
   // ----- Saving -----
 
   /** Saves once, even when the answer to an earlier attempt never arrived. */
@@ -275,7 +412,7 @@ export function PaperEditor({
   async function attempt(action: Action, work: () => Promise<void>) {
     if (pending.current) return;
     pending.current = true;
-    setBusy(true);
+    setBusy("save");
     setMessage("");
     try {
       await work();
@@ -300,7 +437,7 @@ export function PaperEditor({
         });
     } finally {
       pending.current = false;
-      setBusy(false);
+      setBusy("");
     }
   }
   function openPreview(id: string) {
@@ -366,6 +503,9 @@ export function PaperEditor({
           setDraft(latest);
           setCurrent(0);
           setReplace(null);
+          setRule(null);
+          setUndrawn(null);
+          setSource(latest.sections[0]?.rules?.length ? "random" : "bank");
           setDirty(false);
           setMessage("This is the latest saved version.");
         }),
@@ -377,7 +517,7 @@ export function PaperEditor({
     <>
       <ConfirmDialog
         open={!!ask}
-        tone="danger"
+        tone={ask?.tone ?? "danger"}
         title={ask?.title}
         description={ask?.description}
         confirmLabel={ask?.label}
@@ -420,7 +560,7 @@ export function PaperEditor({
           void save();
         }}
       >
-        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-5">
+        <fieldset disabled={!!busy} className="flex min-w-0 flex-col gap-5">
           <nav aria-label="Steps">
             <ol className="grid grid-cols-3 gap-2">
               {STEPS.map((s, i) => (
@@ -455,7 +595,7 @@ export function PaperEditor({
                 )}
               </p>
               <p role="status" className="wrap-anywhere">
-                {message || (busy ? "Saving…" : dirty ? "Unsaved changes" : saved ? "No unsaved changes" : "Not saved yet")}
+                {message || (busy === "draw" ? "Drawing questions…" : busy ? "Saving…" : dirty ? "Unsaved changes" : saved ? "No unsaved changes" : "Not saved yet")}
               </p>
             </div>
             <Button type="submit" className="shrink-0" disabled={stuck}>
@@ -520,20 +660,24 @@ export function PaperEditor({
                     subjects={inPaper}
                     open={settings}
                     onToggle={() => valid() && setSettings((o) => !o)}
-                    change={active}
+                    change={(patch) =>
+                      active("offeringId" in patch || "format" in patch ? { ...patch, rules: fitRules(section.rules, { ...section, ...patch }) } : patch)
+                    }
                     onMove={(delta) => {
-                      change({ sections: swap(draft.sections, index, index + delta) });
-                      activate(index + delta);
+                      const sections = swap(draft.sections, index, index + delta);
+                      change({ sections });
+                      activate(index + delta, sections);
                     }}
                     onRemove={() => {
                       const run = () => {
-                        change({ sections: draft.sections.filter((_, i) => i !== index) });
-                        activate(Math.max(0, index - 1));
+                        const sections = draft.sections.filter((_, i) => i !== index);
+                        change({ sections });
+                        activate(Math.max(0, index - 1), sections);
                       };
-                      if (!section.questions.length) return run();
+                      if (!section.questions.length && !section.rules?.length) return run();
                       setAsk({
                         title: `Remove ${label}?`,
-                        description: `Its settings and ${counted(section.questions.length, "selected question")} leave the paper. The questions stay in the question bank.`,
+                        description: `Its settings${section.rules?.length ? ", selection rules" : ""} and ${counted(section.questions.length, "selected question")} leave the paper. The questions stay in the question bank.`,
                         label: "Remove section",
                         run,
                       });
@@ -552,7 +696,7 @@ export function PaperEditor({
                     value={pane}
                     onChange={setPane}
                     options={[
-                      { value: "bank", label: "Question bank" },
+                      { value: "bank", label: "Add questions" },
                       { value: "selected", label: `Selected (${section.questions.length})` },
                     ]}
                   />
@@ -561,6 +705,36 @@ export function PaperEditor({
                       {retired ? (
                         <Callout>Question selection requires an active syllabus edition.</Callout>
                       ) : draft.versionId ? (
+                        <div className="space-y-4">
+                          <Segmented
+                            className="flex w-full"
+                            label="How to add questions"
+                            value={source}
+                            onChange={(v) => {
+                              if (v === source || !valid()) return;
+                              setSource(v);
+                              setReplace(null);
+                            }}
+                            options={[
+                              { value: "bank", label: "Choose yourself" },
+                              { value: "random", label: "Draw at random" },
+                            ]}
+                          />
+                          {source === "random" ? (
+                            <PaperDraw
+                              key={index}
+                              draft={draft}
+                              index={index}
+                              label={label}
+                              subjects={inPaper}
+                              open={rule}
+                              onOpen={(next) => (next === null || valid()) && setRule(next)}
+                              change={(rules) => active({ rules })}
+                              onDraw={draw}
+                            >
+                              {!undrawn?.itemId && problem}
+                            </PaperDraw>
+                          ) : (
                         <PaperPicker
                           draft={draft}
                           section={section}
@@ -574,6 +748,8 @@ export function PaperEditor({
                             setPane("selected");
                           }}
                         />
+                          )}
+                        </div>
                       ) : (
                         <Callout
                           title="Choose a category and syllabus first"
@@ -596,11 +772,15 @@ export function PaperEditor({
                         passages={passages}
                         replacing={replace}
                         subjects={offerings}
+                        problem={undrawn?.itemId ? problem : null}
                         change={(questions) => active({ questions })}
+                        onRedraw={retired ? undefined : redraw}
                         onReplace={(id) => {
                           setReplace(id);
                           if (id) {
                             setPane("bank");
+                            setSource("bank");
+                            setUndrawn(null);
                             setMessage("Choose the replacement in the question bank.");
                           } else setMessage("");
                         }}

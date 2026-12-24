@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, Plus, Settings2, TriangleAlert } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, Dices, Plus, Settings2, TriangleAlert } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/button";
 import { Callout, Card, CardHeader } from "@/components/ui/feedback";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
@@ -224,8 +224,10 @@ export function SelectedQuestions({
   passages,
   replacing,
   subjects,
+  problem,
   change,
   onReplace,
+  onRedraw,
   onRemove,
   onMoveTo,
 }: {
@@ -235,8 +237,12 @@ export function SelectedQuestions({
   passages: Record<string, PassageView>;
   replacing: string | null;
   subjects: { id: string; label: string }[];
+  /** Why a question could not be replaced at random. */
+  problem?: ReactNode;
   change: (questions: Selection[]) => void;
   onReplace: (itemId: string | null) => void;
+  /** Absent where nothing new can be drawn. */
+  onRedraw?: (itemId: string) => void;
   onRemove: (itemId: string, number: number) => void;
   onMoveTo: (group: Selection[], destination: number) => void;
 }) {
@@ -268,9 +274,10 @@ export function SelectedQuestions({
           Choose the replacement in the question bank. It takes this question&apos;s place and marks.
         </Callout>
       )}
+      {problem && <div className="p-4">{problem}</div>}
       {!grouped.length && (
         <p className="px-5 py-10 text-center text-sm">
-          <span className="font-semibold text-fg">No questions selected in this section.</span> Tick questions in the question bank to add them.
+          <span className="font-semibold text-fg">No questions selected in this section.</span> Tick questions in the question bank or draw them at random.
         </p>
       )}
       <ol className="divide-y divide-line">
@@ -321,6 +328,12 @@ export function SelectedQuestions({
                         <strong className="text-fg">{marksText(q.marks ?? section.marks)}</strong> {own ? "set for this question" : "from the section"}
                         {" · "}
                         {subjects.find((s) => s.id === q.offeringId)?.label ?? ""}
+                        {q.generationId && (
+                          <>
+                            {" · "}
+                            <Dices className="inline size-3.5" aria-hidden /> drawn at random
+                          </>
+                        )}
                       </p>
                       {arrow(true, shared ? `Move question ${n} earlier in its passage` : `Move question ${n} up`, shared ? !index : !g, () =>
                         shared ? within(-1) : moveGroup(-1),
@@ -381,6 +394,16 @@ export function SelectedQuestions({
                           <Button size="sm" variant="secondary" aria-label={"Replace question " + n} onClick={() => onReplace(q.itemId)}>
                             Replace
                           </Button>
+                          {onRedraw && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              aria-label={shared ? `Replace ${span} at random` : `Replace question ${n} at random`}
+                              onClick={() => onRedraw(q.itemId)}
+                            >
+                              <Dices aria-hidden /> {shared ? `Replace all ${group.length} at random` : "Replace at random"}
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="ghost"

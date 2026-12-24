@@ -1,4 +1,14 @@
-import type { QuestionContent, BankRow, PassageView } from "@/lib/question-bank-client";
+import {
+  DIFFICULTIES,
+  type BankRow,
+  type Difficulty,
+  type Format,
+  type Language,
+  type PassageView,
+  type QuestionContent,
+  type SourceKind,
+  type Structure,
+} from "@/lib/question-bank-client";
 import { identityApi } from "@/lib/identity-client";
 import type { Page } from "@/lib/taxonomy-client";
 import { counted } from "@/lib/utils";
@@ -12,7 +22,25 @@ export type Selection = {
   passageId: string | null;
   excerpt: string;
   marks: number | null;
+  /** The random draw that chose it; null for a question picked by hand. */
+  generationId: string | null;
   content?: QuestionContent | null;
+};
+/** How many questions to draw at random, and what each of them must match. */
+export type Rule = {
+  count: number;
+  /** Exact numbers that add up to `count`, or null for any difficulty. */
+  difficulty: Record<Difficulty, number> | null;
+  offeringId: string | null;
+  chapterIds: string[];
+  topicIds: string[];
+  formats: Format[];
+  structures: Structure[];
+  language: Language | null;
+  sources: SourceKind[];
+  pyq: boolean | null;
+  pyqExam: string | null;
+  pyqYear: number | null;
 };
 export type Section = {
   title: string;
@@ -23,6 +51,7 @@ export type Section = {
   negative: number;
   answerCount: number | null;
   questions: Selection[];
+  rules: Rule[] | null;
 };
 export type Draft = {
   title: string;
@@ -70,6 +99,22 @@ export type PaperRow = {
   status: string;
 };
 const base = "institution/papers";
+/** Always in one order: the database returns stored rules with their fields rearranged. */
+const ruleBody = (r: Rule): Rule => ({
+  count: r.count,
+  difficulty: r.difficulty && { EASY: r.difficulty.EASY, MEDIUM: r.difficulty.MEDIUM, HARD: r.difficulty.HARD },
+  offeringId: r.offeringId,
+  chapterIds: [...r.chapterIds].sort(),
+  topicIds: [...r.topicIds].sort(),
+  formats: [...r.formats].sort(),
+  structures: [...r.structures].sort(),
+  language: r.language,
+  sources: [...r.sources].sort(),
+  pyq: r.pyq,
+  pyqExam: r.pyqExam,
+  pyqYear: r.pyqYear,
+});
+const rulesBody = (rules: Rule[] | null) => (rules?.length ? rules.map(ruleBody) : null);
 /** Exactly what a save sends: pinned revisions and settings, never question content. */
 const body = (d: Draft) => ({
   title: d.title,
@@ -89,7 +134,8 @@ const body = (d: Draft) => ({
     marks: s.marks,
     negative: s.negative,
     answerCount: s.answerCount,
-    questions: s.questions.map(({ revisionId, marks }) => ({ revisionId, marks })),
+    questions: s.questions.map(({ revisionId, marks, generationId }) => ({ revisionId, marks, generationId })),
+    rules: rulesBody(s.rules),
   })),
 });
 export const api = {
@@ -105,6 +151,143 @@ export const api = {
       expectedEdit,
     }),
 };
+
+// ----- Random selection -----------------------------------------------------------------
+
+export type DrawRequest = {
+  categoryId: string;
+  versionId: string;
+  subjects: string[];
+  sections: { offeringId: string | null; format: string | null; questions: string[]; rules: Rule[] | null }[];
+  replace?: { section: number; questions: { revisionId: string; generationId: string | null }[] };
+  avoid?: string[];
+};
+export type Shortage = {
+  reason: "SUPPLY" | "SHARED" | "PASSAGES" | "LIMIT";
+  places: { section: number; rule: number; difficulty: Difficulty | null; count: number }[];
+  requested: number;
+  available: number;
+  inPassages: number;
+  blocked: number;
+  inPaper: number;
+};
+export type DrawOutcome = {
+  id: string;
+  state: "SELECTED" | "INFEASIBLE" | "EXHAUSTED";
+  repeated: number;
+  sections: { section: number; questions: Selection[] }[];
+  shortages: Shortage[];
+};
+export type RuleCount = {
+  section: number;
+  rule: number;
+  available: number;
+  inPassages: number;
+  difficulty: Record<Difficulty, number>;
+  language: Partial<Record<Language, number>>;
+};
+export const drawApi = {
+  draw: (requestKey: string, request: DrawRequest) => identityApi<DrawOutcome>(base + "/draws", "POST", { ...request, requestKey }),
+  availability: (request: DrawRequest) => identityApi<{ items: RuleCount[] }>(base + "/draws/availability", "POST", request),
+};
+export const RULE_LIMIT = 20;
+export const newRule = (): Rule => ({
+  count: 10,
+  difficulty: null,
+  offeringId: null,
+  chapterIds: [],
+  topicIds: [],
+  formats: [],
+  structures: [],
+  language: null,
+  sources: [],
+  pyq: null,
+  pyqExam: null,
+  pyqYear: null,
+});
+export const ruleTotal = (rules: Rule[] | null) => (rules ?? []).reduce((n, r) => n + r.count, 0);
+export const ruleValid = (r: Rule) => Number.isInteger(r.count) && r.count >= 1 && r.count <= 300;
+export const drawnIn = (s: Section) => s.questions.filter((q) => q.generationId);
+export const pickedIn = (s: Section) => s.questions.filter((q) => !q.generationId);
+/** Rules that name another subject or format than the section now has would match nothing. */
+export const fitRules = (rules: Rule[] | null, section: Pick<Section, "offeringId" | "format">) =>
+  (rules ?? []).map((r) => ({
+    ...r,
+    ...(section.offeringId && r.offeringId && r.offeringId !== section.offeringId && { offeringId: null, chapterIds: [], topicIds: [] }),
+    ...(section.format && { formats: [] }),
+  }));
+
+/**
+ * The whole paper as a draw sees it, so nothing in it is chosen twice. The sections being
+ * drawn give up the questions drawn for them before and keep the ones picked by hand.
+ */
+export function drawScope(d: Draft, targets: readonly number[]): DrawRequest {
+  return {
+    categoryId: d.categoryId,
+    versionId: d.versionId,
+    subjects: d.subjects,
+    sections: d.sections.map((s, i) => ({
+      offeringId: s.offeringId,
+      format: s.format,
+      questions: (targets.includes(i) ? pickedIn(s) : s.questions).map((q) => q.revisionId),
+      rules: targets.includes(i) ? rulesBody(s.rules) : null,
+    })),
+  };
+}
+export function withDrawn(d: Draft, targets: readonly number[], outcome: DrawOutcome): Section[] {
+  return d.sections.map((s, i) => {
+    if (!targets.includes(i)) return s;
+    const drawn = outcome.sections.find((x) => x.section === i)?.questions ?? [];
+    return { ...s, questions: groups([...pickedIn(s), ...drawn]).flat() };
+  });
+}
+/** New questions in the places, and with the marks, of the ones they replace. */
+export function withReplaced(questions: Selection[], old: Selection[], drawn: Selection[]) {
+  const gone = new Set(old.map((q) => q.itemId));
+  const next = drawn.map((q, i) => ({ ...q, marks: old[i]?.marks ?? null }));
+  return groups(questions.flatMap((q) => (q.itemId === old[0].itemId ? next : gone.has(q.itemId) ? [] : [q]))).flat();
+}
+
+const listed = (parts: string[]) => (parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts.at(-1) : (parts[0] ?? ""));
+/** What was short, why, and the number that would fit where one change is enough. */
+export function shortageText(s: Shortage, d: Draft, replacing = false) {
+  const many = d.sections.length > 1 && new Set(s.places.map((p) => p.section)).size > 1;
+  const name = (p: Shortage["places"][number]) =>
+    `rule ${p.rule + 1}${many ? " of " + sectionLabel(d.sections[p.section], p.section) : ""}${p.difficulty ? ` (${p.difficulty.toLowerCase()})` : ""}`;
+  const who = replacing ? "this place" : listed(s.places.map(name));
+  const Who = who[0].toUpperCase() + who.slice(1);
+  const needs = s.places.length > 1 ? "need" : "needs";
+  const match = s.available === 1 ? "matches" : "match";
+  const none = s.blocked ? "none can be used" : "none match";
+  const more = [
+    s.inPaper && `${counted(s.inPaper, "matching question")} ${s.inPaper === 1 ? "is" : "are"} already in this paper.`,
+    s.blocked &&
+      `${counted(s.blocked, "more question")} ${s.blocked === 1 ? "matches, but its passage" : "match, but their passages"} cannot be used whole here: other questions in the passage do not match, or it is longer than the number asked for.`,
+  ];
+  const text = {
+    SUPPLY: replacing
+      ? s.available
+        ? `${s.requested} other questions like these are needed, and ${s.available} ${s.available === 1 ? "is" : "are"} available.`
+        : "No other question like this one is available."
+      : `${Who} ${needs} ${counted(s.requested, "question")} and ${s.available ? `${s.available} ${match}` : none}.`,
+    SHARED: `${Who} together need ${counted(s.requested, "question")}, but only ${s.available} different ones match them.`,
+    PASSAGES: `${Who} ${needs} ${counted(s.requested, "question")}. Enough match, but they share passages that cannot be split, and whole passages do not add up to that number.`,
+    LIMIT: `No way to fill ${who} was found in the time allowed. Fewer questions or wider rules make it easier.`,
+  }[s.reason];
+  const fix = s.reason === "SUPPLY" && !replacing && s.places.length === 1 && s.available > 0 ? { ...s.places[0], count: s.available } : null;
+  return { text: [text, ...more].filter(Boolean).join(" "), fix };
+}
+/** Asks for the number that exists, for the whole rule or for one difficulty of it. */
+export function withCount(rules: Rule[], at: number, difficulty: Difficulty | null, count: number): Rule[] {
+  return rules.map((r, i) => (i !== at ? r : withDifficulty(r, difficulty && r.difficulty ? { ...r.difficulty, [difficulty]: count } : null, count)));
+}
+/** A rule's total always follows its numbers by difficulty, so the two cannot disagree. */
+export const withDifficulty = (r: Rule, difficulty: Rule["difficulty"], count = r.count): Rule => ({
+  ...r,
+  difficulty,
+  count: difficulty ? DIFFICULTIES.reduce((n, d) => n + difficulty[d], 0) : count,
+});
+
 /** Whether two drafts would be stored alike (the server trims the title). */
 export const sameDraft = (a: Draft, b: Draft) => {
   const stored = (d: Draft) => JSON.stringify(body({ ...d, title: d.title.trim() }));
@@ -142,6 +325,7 @@ export const newSection = (n: number): Section => ({
   negative: 0,
   answerCount: null,
   questions: [],
+  rules: null,
 });
 export const newDraft = (): Draft => ({
   title: "",
@@ -164,6 +348,7 @@ export const fromBank = (q: BankRow): Selection => ({
   passageId: q.passage?.id ?? null,
   excerpt: q.excerpt,
   marks: null,
+  generationId: null,
   // Only what the page renders: no source, year or remark is carried into the paper.
   content: {
     format: q.format,
@@ -233,6 +418,8 @@ export type Issue = {
   /** The server refuses the save until this is resolved. */
   blocking?: boolean;
   equalize?: Equalize;
+  /** The selection rule to correct. */
+  rule?: number;
 };
 export function summary(d: Draft) {
   let presented = 0,
@@ -254,6 +441,15 @@ export function summary(d: Draft) {
         text: "Choose a subject of this paper for " + label + ".",
         hint: "The section's subject is no longer among the paper's subjects.",
         section: i,
+        blocking: true,
+      });
+    const incomplete = (s.rules ?? []).findIndex((r) => !ruleValid(r));
+    if (incomplete >= 0)
+      problems.push({
+        text: `Enter how many questions rule ${incomplete + 1} of ${label} draws.`,
+        hint: "A rule draws from 1 to 300 questions.",
+        section: i,
+        rule: incomplete,
         blocking: true,
       });
     if (!n || (s.answerCount ?? n) > n)

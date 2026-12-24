@@ -120,7 +120,9 @@ function Library() {
                       {p.category} · {p.subjects.join(", ") || "All subjects"}
                     </p>
                     <p>
-                      {counted(p.presented, "question")} · {marksText(p.total)} · Draft, changed {formatInstant(p.updatedAt)}
+                      {counted(p.presented, "question")}
+                      {p.method === "RANDOM" ? " drawn at random" : p.method === "MIXED" ? ", some drawn at random" : ""} · {marksText(p.total)} · Draft,
+                      changed {formatInstant(p.updatedAt)}
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
