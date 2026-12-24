@@ -466,6 +466,7 @@ model User {
   questionRevisionsPublished   QuestionRevision[]         @relation("QuestionRevisionPublisher")
   questionPassagesCreated      QuestionPassage[]          @relation("QuestionPassageCreator")
   questionMediaUploaded        MediaAsset[]               @relation("MediaUploader")
+  paperGenerations             PaperGeneration[]
   questionEvents               QuestionEvent[]            @relation("QuestionEventActor")
 
   @@index([status, createdAt])
@@ -877,7 +878,8 @@ model SyllabusVersion {
 
   questionRevisions QuestionRevision[]
 
-  papers ExamPaper[]
+  papers           ExamPaper[]
+  paperGenerations PaperGeneration[]
 
   @@unique([syllabusId, edition])
   @@unique([id, categoryId])
@@ -1268,7 +1270,8 @@ model Institution {
   periods     InstitutionSubscription[]
   grants      InstitutionCategoryGrant[]
 
-  papers ExamPaper[]
+  papers           ExamPaper[]
+  paperGenerations PaperGeneration[]
 
   @@index([status, name])
   @@index([createdById])
@@ -1979,6 +1982,10 @@ model QuestionSearch {
   language          String   @db.VarChar(8)
   // exam:<name>, year:<yyyy> and pair:<name>|<yyyy> keys of PYQ sources (lower case name).
   pyqKeys           String[] @default([]) @map("pyq_keys")
+  // The kinds of source cited (PYQ, TEXTBOOK, ...). Never the reference itself.
+  sourceKinds       String[] @default([]) @map("source_kinds")
+  // The pinned passage version, so random selection can keep its questions together.
+  passageId         String?  @map("passage_id") @db.Uuid
   searchText        String   @default("") @map("search_text")
   // A random sort key for constrained random selection (Phase 6).
   sampleKey         Int      @map("sample_key")
@@ -1993,6 +2000,7 @@ model QuestionSearch {
   @@index([categoryId, syllabusVersionId, offeringId, chapterId, topicId])
   @@index([categoryId, difficulty, format])
   @@index([categoryId, sampleKey])
+  @@index([passageId])
   @@index([structures], map: "question_search_structures_idx", type: Gin)
   @@index([pyqKeys], map: "question_search_pyq_idx", type: Gin)
   @@map("question_search")
@@ -2641,6 +2649,8 @@ model PaperSection {
   marks        Int
   negative     Int
   answerCount  Int?             @map("answer_count")
+  // The section's random selection rules, kept so it can be drawn again.
+  rules        Json?
   paper        ExamPaper        @relation(fields: [paperId], references: [id], onDelete: Cascade, onUpdate: Restrict)
   placements   PaperPlacement[]
 
@@ -2655,11 +2665,48 @@ model PaperPlacement {
   revisionId      String           @map("revision_id") @db.Uuid
   itemId          String           @map("item_id") @db.Uuid
   marks           Int?
+  // The random selection that chose this question; null for one picked by hand.
+  generationId    String?          @map("generation_id") @db.Uuid
   section         PaperSection     @relation(fields: [paperId, sectionPosition], references: [paperId, position], onDelete: Cascade, onUpdate: Restrict)
+  generation      PaperGeneration? @relation(fields: [generationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   revision        QuestionRevision @relation(fields: [revisionId, itemId], references: [id, itemId], onDelete: Restrict, onUpdate: Restrict)
 
   @@id([paperId, itemId])
   @@unique([paperId, position])
   @@index([revisionId, itemId])
+  @@index([generationId])
   @@map("paper_placements")
+}
+
+// One random selection for one institution: what was asked, how it was drawn and what
+// came out. Immutable. Rows no saved paper refers to are removed after a while.
+model PaperGeneration {
+  id             String           @id @default(uuid()) @db.Uuid
+  institutionId  String           @map("institution_id") @db.Uuid
+  createdById    String           @map("created_by_id") @db.Uuid
+  // Chosen by the client. Repeating a request returns the outcome already recorded.
+  requestKey     String           @map("request_key") @db.Uuid
+  requestHash    String           @map("request_hash") @db.VarChar(64)
+  categoryId     String           @map("category_id") @db.Uuid
+  versionId      String           @map("version_id") @db.Uuid
+  criteria       Json
+  algorithm      String           @db.VarChar(32)
+  seed           String           @db.VarChar(64)
+  candidatesHash String           @map("candidates_hash") @db.VarChar(64)
+  // SELECTED, INFEASIBLE (proven) or EXHAUSTED (the search limit was reached).
+  state          String           @db.VarChar(16)
+  // The chosen revisions, in order. Empty unless SELECTED.
+  revisionIds    String[]         @map("revision_ids") @db.Uuid
+  // The rule and difficulty each question fills, or the shortages found.
+  result         Json
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  institution    Institution      @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy      User             @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  version        SyllabusVersion  @relation(fields: [versionId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  placements     PaperPlacement[]
+
+  @@unique([institutionId, requestKey])
+  @@index([institutionId, createdAt])
+  @@index([createdById])
+  @@map("paper_generations")
 }

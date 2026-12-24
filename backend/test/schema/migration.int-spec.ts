@@ -47,9 +47,24 @@ const PAPER_SQL = readFileSync(
   ),
   "utf8",
 );
+// Phase 6B random selection, likewise.
+const GENERATION_SQL = readFileSync(
+  new URL(
+    "../../../database/prisma/migrations/20261224000000_paper_generation/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 const namesIn = (
   pattern: RegExp,
-  sql = [EXTRA_SQL, TAXONOMY_SQL, INSTITUTION_SQL, QUESTION_BANK_SQL, PAPER_SQL].join("\n"),
+  sql = [
+    EXTRA_SQL,
+    TAXONOMY_SQL,
+    INSTITUTION_SQL,
+    QUESTION_BANK_SQL,
+    PAPER_SQL,
+    GENERATION_SQL,
+  ].join("\n"),
 ) => [...sql.matchAll(pattern)].map((m) => m[1]).toSorted();
 
 describe("initial migration on PostgreSQL", () => {
@@ -89,6 +104,7 @@ describe("initial migration on PostgreSQL", () => {
       { migration_name: "20261219000000_institution_access", finished: true, rolled_back: false },
       { migration_name: "20261220000000_question_bank", finished: true, rolled_back: false },
       { migration_name: "20261221000000_paper_builder", finished: true, rolled_back: false },
+      { migration_name: "20261224000000_paper_generation", finished: true, rolled_back: false },
     ]);
   });
 
@@ -211,7 +227,7 @@ describe("initial migration on PostgreSQL", () => {
     );
     expect(rows.map((r) => r.conname)).toEqual(expected);
     expect(namesIn(/ADD CONSTRAINT "([a-z_]+_check)"/g, EXTRA_SQL)).toHaveLength(42);
-    expect(expected).toHaveLength(74);
+    expect(expected).toHaveLength(77);
   });
 
   it("creates every trigger and function named in extra-constraints.sql", async () => {
@@ -237,7 +253,7 @@ describe("initial migration on PostgreSQL", () => {
                     WHERE has_table_privilege('studyverse_app', format('public.%I', t.tablename), p)) AS privileges
        FROM pg_tables t WHERE t.schemaname = 'public'`,
     );
-    expect(rows.length).toBe(100); // 99 application tables + _prisma_migrations
+    expect(rows.length).toBe(101); // 100 application tables + _prisma_migrations
     expect(rows.filter((r) => r.owner !== "studyverse_migrator")).toEqual([]);
     const ROW_ACCESS = ["SELECT", "INSERT", "UPDATE", "DELETE"];
     const EXPECTED: Record<string, string[]> = {
@@ -265,6 +281,7 @@ describe("initial migration on PostgreSQL", () => {
       question_passage_assets: ["SELECT", "INSERT"],
       media_assets: ["SELECT", "INSERT"],
       question_events: ["SELECT", "INSERT"],
+      paper_generations: ["SELECT", "INSERT", "DELETE"], // immutable; unused ones expire
       _prisma_migrations: [], // migration bookkeeping: migrator only
     };
     const unexpected = rows.filter(
