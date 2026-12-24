@@ -151,6 +151,7 @@ describe("Prisma migration bookkeeping (_prisma_migrations)", () => {
         { migration_name: "20261220000000_question_bank" },
         { migration_name: "20261221000000_paper_builder" },
         { migration_name: "20261224000000_paper_generation" },
+        { migration_name: "20261225000000_exam_blueprints" },
       ]);
     }, true);
     expect(runPrisma(["migrate", "status"], TEST_DATABASE_MIGRATION_URL)).toContain(

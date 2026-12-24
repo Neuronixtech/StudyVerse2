@@ -55,6 +55,14 @@ const GENERATION_SQL = readFileSync(
   ),
   "utf8",
 );
+// Phase 6C examination blueprints, likewise.
+const BLUEPRINT_SQL = readFileSync(
+  new URL(
+    "../../../database/prisma/migrations/20261225000000_exam_blueprints/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 const namesIn = (
   pattern: RegExp,
   sql = [
@@ -64,6 +72,7 @@ const namesIn = (
     QUESTION_BANK_SQL,
     PAPER_SQL,
     GENERATION_SQL,
+    BLUEPRINT_SQL,
   ].join("\n"),
 ) => [...sql.matchAll(pattern)].map((m) => m[1]).toSorted();
 
@@ -105,6 +114,7 @@ describe("initial migration on PostgreSQL", () => {
       { migration_name: "20261220000000_question_bank", finished: true, rolled_back: false },
       { migration_name: "20261221000000_paper_builder", finished: true, rolled_back: false },
       { migration_name: "20261224000000_paper_generation", finished: true, rolled_back: false },
+      { migration_name: "20261225000000_exam_blueprints", finished: true, rolled_back: false },
     ]);
   });
 
@@ -128,6 +138,48 @@ describe("initial migration on PostgreSQL", () => {
       await db.query("ROLLBACK");
       await db.query("RESET search_path");
       await db.query("DROP SCHEMA paper_upgrade_fixture CASCADE");
+    }
+  });
+
+  it("adds blueprints to a database with saved papers, or changes nothing at all", async () => {
+    // The Phase 6B tables in a fresh namespace, with a paper saved before the upgrade.
+    await db.query("CREATE SCHEMA blueprint_upgrade_fixture");
+    try {
+      await db.query("SET search_path TO blueprint_upgrade_fixture, public");
+      await db.query(PAPER_SQL);
+      await db.query("ALTER TABLE exam_papers DROP CONSTRAINT exam_papers_institution_id_fkey");
+      await db.query(
+        "ALTER TABLE exam_papers DROP CONSTRAINT exam_papers_version_id_category_id_fkey",
+      );
+      await db.query(`INSERT INTO exam_papers (id, institution_id, category_id, version_id, title, method, updated_at)
+        SELECT gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'Before', m, now()
+          FROM unnest(ARRAY['MANUAL', 'RANDOM', 'MIXED']) AS m`);
+      // A name already taken fails the last table, after exam_papers was altered.
+      await db.query("CREATE TABLE blueprint_sections (probe integer)");
+      await expect(db.query(BLUEPRINT_SQL)).rejects.toThrow(/already exists/);
+      await db.query("ROLLBACK");
+      const added = `SELECT count(*)::int FROM information_schema.columns
+        WHERE table_schema = 'blueprint_upgrade_fixture' AND column_name IN ('changes', 'blueprint_version_id')`;
+      expect(await scalar(db, added)).toBe(0);
+      expect(
+        await scalar(db, "SELECT to_regclass('blueprint_upgrade_fixture.exam_blueprints')::text"),
+      ).toBeNull();
+      await db.query("DROP TABLE blueprint_upgrade_fixture.blueprint_sections");
+      await db.query(BLUEPRINT_SQL);
+      const { rows } = await db.query(
+        "SELECT method, blueprint_version_id, changes FROM blueprint_upgrade_fixture.exam_papers ORDER BY method",
+      );
+      expect(rows).toEqual(
+        ["MANUAL", "MIXED", "RANDOM"].map((method) => ({
+          method,
+          blueprint_version_id: null,
+          changes: [],
+        })),
+      );
+    } finally {
+      await db.query("ROLLBACK");
+      await db.query("RESET search_path");
+      await db.query("DROP SCHEMA blueprint_upgrade_fixture CASCADE");
     }
   });
 
@@ -216,7 +268,7 @@ describe("initial migration on PostgreSQL", () => {
     );
     expect(rows.map((r) => r.indexname)).toEqual(expected);
     expect(namesIn(/CREATE UNIQUE INDEX "([a-z_]+)"/g, EXTRA_SQL)).toHaveLength(10);
-    expect(expected).toHaveLength(20);
+    expect(expected).toHaveLength(22);
   });
 
   it("creates every CHECK constraint named in extra-constraints.sql", async () => {
@@ -227,7 +279,7 @@ describe("initial migration on PostgreSQL", () => {
     );
     expect(rows.map((r) => r.conname)).toEqual(expected);
     expect(namesIn(/ADD CONSTRAINT "([a-z_]+_check)"/g, EXTRA_SQL)).toHaveLength(42);
-    expect(expected).toHaveLength(77);
+    expect(expected).toHaveLength(82);
   });
 
   it("creates every trigger and function named in extra-constraints.sql", async () => {
@@ -253,7 +305,7 @@ describe("initial migration on PostgreSQL", () => {
                     WHERE has_table_privilege('studyverse_app', format('public.%I', t.tablename), p)) AS privileges
        FROM pg_tables t WHERE t.schemaname = 'public'`,
     );
-    expect(rows.length).toBe(101); // 100 application tables + _prisma_migrations
+    expect(rows.length).toBe(104); // 103 application tables + _prisma_migrations
     expect(rows.filter((r) => r.owner !== "studyverse_migrator")).toEqual([]);
     const ROW_ACCESS = ["SELECT", "INSERT", "UPDATE", "DELETE"];
     const EXPECTED: Record<string, string[]> = {

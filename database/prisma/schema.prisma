@@ -467,6 +467,11 @@ model User {
   questionPassagesCreated      QuestionPassage[]          @relation("QuestionPassageCreator")
   questionMediaUploaded        MediaAsset[]               @relation("MediaUploader")
   paperGenerations             PaperGeneration[]
+  blueprintsCreated            ExamBlueprint[]
+  blueprintVersionsCreated     BlueprintVersion[]         @relation("BlueprintVersionCreator")
+  blueprintVersionsEdited      BlueprintVersion[]         @relation("BlueprintVersionEditor")
+  blueprintVersionsPublished   BlueprintVersion[]         @relation("BlueprintVersionPublisher")
+  blueprintVersionsRetired     BlueprintVersion[]         @relation("BlueprintVersionRetirer")
   questionEvents               QuestionEvent[]            @relation("QuestionEventActor")
 
   @@index([status, createdAt])
@@ -747,6 +752,7 @@ model ExamCategory {
   questionPassages  QuestionPassage[]
   mediaAssets       MediaAsset[]
   questionSearch    QuestionSearch[]
+  blueprints        ExamBlueprint[]
 
   @@map("exam_categories")
 }
@@ -878,8 +884,9 @@ model SyllabusVersion {
 
   questionRevisions QuestionRevision[]
 
-  papers           ExamPaper[]
-  paperGenerations PaperGeneration[]
+  papers            ExamPaper[]
+  paperGenerations  PaperGeneration[]
+  blueprintVersions BlueprintVersion[]
 
   @@unique([syllabusId, edition])
   @@unique([id, categoryId])
@@ -2612,30 +2619,135 @@ model IdempotencyRecord {
   @@map("idempotency_records")
 }
 
+// A Photon Expert examination template: a name that stays the same over its numbered
+// versions. Only Photon staff create one; institutions copy a published version into
+// a paper of their own.
+model ExamBlueprint {
+  id          String             @id @default(uuid()) @db.Uuid
+  categoryId  String             @map("category_id") @db.Uuid
+  name        String             @db.VarChar(160)
+  isActive    Boolean            @default(true) @map("is_active")
+  edit        Int                @default(0)
+  createdById String             @map("created_by_id") @db.Uuid
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  category    ExamCategory       @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User               @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  versions    BlueprintVersion[]
+
+  @@unique([categoryId, name])
+  @@unique([id, categoryId])
+  @@index([createdById])
+  @@map("exam_blueprints")
+}
+
+// DRAFT -> PUBLISHED -> RETIRED. One draft and one published version at a time. A
+// published or retired version, with its sections, never changes; the database refuses.
+model BlueprintVersion {
+  id            String    @id @default(uuid()) @db.Uuid
+  blueprintId   String    @map("blueprint_id") @db.Uuid
+  categoryId    String    @map("category_id") @db.Uuid
+  // The syllabus edition it is written for.
+  versionId     String    @map("version_id") @db.Uuid
+  number        Int
+  state         String    @default("DRAFT") @db.VarChar(16)
+  // Shown to institutions.
+  description   String    @default("")
+  // Where the pattern comes from. For Photon staff only; required to publish.
+  source        String    @default("")
+  subjects      String[]  @db.Uuid
+  minutes       Int?
+  instructions  String    @default("")
+  // The maximum marks the author expects; must equal the computed total to publish.
+  maximum       Int?
+  presented     Int       @default(0)
+  toAnswer      Int       @default(0) @map("to_answer")
+  total         Int       @default(0)
+  edit          Int       @default(1)
+  digest        String?   @db.VarChar(64)
+  /// Choices without a counterpart in the edition this draft was copied to.
+  unresolved    Json      @default("[]")
+  createdById   String    @map("created_by_id") @db.Uuid
+  editedById    String    @map("edited_by_id") @db.Uuid
+  publishedById String?   @map("published_by_id") @db.Uuid
+  retiredById   String?   @map("retired_by_id") @db.Uuid
+  retireReason  String?   @map("retire_reason") @db.VarChar(1000)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
+  retiredAt     DateTime? @map("retired_at") @db.Timestamptz(6)
+
+  blueprint   ExamBlueprint      @relation(fields: [blueprintId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  version     SyllabusVersion    @relation(fields: [versionId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User               @relation("BlueprintVersionCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  editedBy    User               @relation("BlueprintVersionEditor", fields: [editedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  publishedBy User?              @relation("BlueprintVersionPublisher", fields: [publishedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  retiredBy   User?              @relation("BlueprintVersionRetirer", fields: [retiredById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sections    BlueprintSection[]
+  papers      ExamPaper[]
+
+  @@unique([blueprintId, number])
+  @@unique([id, categoryId, versionId])
+  @@index([state, categoryId, publishedAt])
+  @@index([versionId, categoryId])
+  @@index([createdById])
+  @@index([editedById])
+  @@index([publishedById])
+  @@index([retiredById])
+  @@map("blueprint_versions")
+}
+
+// A section as a paper has it, without questions. How many it presents is the sum of
+// its rules, in the same form as paper_sections.rules.
+model BlueprintSection {
+  blueprintVersionId String           @map("blueprint_version_id") @db.Uuid
+  position           Int
+  title              String           @db.VarChar(160)
+  instructions       String
+  offeringId         String?          @map("offering_id") @db.Uuid
+  format             String?          @db.VarChar(16)
+  marks              Int
+  negative           Int
+  answerCount        Int?             @map("answer_count")
+  rules              Json
+  blueprintVersion   BlueprintVersion @relation(fields: [blueprintVersionId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([blueprintVersionId, position])
+  @@map("blueprint_sections")
+}
+
 // Programme, board and academic level are determined by the pinned syllabus edition.
 model ExamPaper {
-  id            String          @id @default(uuid()) @db.Uuid
-  institutionId String          @map("institution_id") @db.Uuid
-  categoryId    String          @map("category_id") @db.Uuid
-  versionId     String          @map("version_id") @db.Uuid
-  title         String          @db.VarChar(200)
-  subtitle      String          @default("") @db.VarChar(240)
-  instructions  String          @default("")
-  examDate      String?         @map("exam_date") @db.VarChar(10)
-  minutes       Int?
-  maximum       Int?
-  subjects      String[]        @db.Uuid
-  method        String          @default("MANUAL")
-  edit          Int             @default(1)
-  presented     Int             @default(0)
-  total         Int             @default(0)
-  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
-  institution   Institution     @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  version       SyllabusVersion @relation(fields: [versionId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
-  sections      PaperSection[]
+  id                 String            @id @default(uuid()) @db.Uuid
+  institutionId      String            @map("institution_id") @db.Uuid
+  categoryId         String            @map("category_id") @db.Uuid
+  versionId          String            @map("version_id") @db.Uuid
+  title              String            @db.VarChar(200)
+  subtitle           String            @default("") @db.VarChar(240)
+  instructions       String            @default("")
+  examDate           String?           @map("exam_date") @db.VarChar(10)
+  minutes            Int?
+  maximum            Int?
+  subjects           String[]          @db.Uuid
+  // MANUAL, RANDOM or MIXED by how the questions were chosen; EXPERT when it started
+  // from a Photon Expert template.
+  method             String            @default("MANUAL")
+  // The published template version this paper was copied from. Never changes.
+  blueprintVersionId String?           @map("blueprint_version_id") @db.Uuid
+  // What now differs from that template, derived on every save. Not empty: Customized.
+  changes            String[]          @default([])
+  edit               Int               @default(1)
+  presented          Int               @default(0)
+  total              Int               @default(0)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  institution        Institution       @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  version            SyllabusVersion   @relation(fields: [versionId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  blueprintVersion   BlueprintVersion? @relation(fields: [blueprintVersionId, categoryId, versionId], references: [id, categoryId, versionId], onDelete: Restrict, onUpdate: Restrict)
+  sections           PaperSection[]
 
   @@index([institutionId, updatedAt, id])
+  @@index([blueprintVersionId])
   @@map("exam_papers")
 }
 
