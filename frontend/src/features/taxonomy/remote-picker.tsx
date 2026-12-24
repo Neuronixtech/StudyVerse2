@@ -28,6 +28,7 @@ export function RemotePicker<T extends { id: string }>({
   scope = "",
   exclude,
   emptyContent,
+  exhaustedContent,
   required,
   disabled,
   error,
@@ -47,6 +48,8 @@ export function RemotePicker<T extends { id: string }>({
   exclude?: ReadonlySet<string>;
   /** Offered only when an unfiltered list loads successfully with zero entries. */
   emptyContent?: ReactNode;
+  /** Shown when there are entries and `exclude` leaves out all of them. */
+  exhaustedContent?: ReactNode;
   required?: boolean;
   disabled?: boolean;
   error?: string;
@@ -162,6 +165,7 @@ export function RemotePicker<T extends { id: string }>({
         </div>
       )}
       {current && !current.problem && !current.total && !text && !search && emptyContent}
+      {current && !current.problem && !!current.total && !partial && !visible.length && !text && !search && exhaustedContent}
       <LoadProblem problem={current?.problem} onRetry={() => setRound((r) => r + 1)} what={label} />
     </div>
   );

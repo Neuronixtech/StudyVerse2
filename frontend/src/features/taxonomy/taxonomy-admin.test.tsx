@@ -258,6 +258,33 @@ describe("TAXONOMY syllabi", () => {
     expect(within(add).getByLabelText("New chapter name")).toHaveValue("Again");
   });
 
+  it("lets the Owner create a missing subject in place, and tells Staff whom to ask", async () => {
+    on("GET admin/taxonomy/subjects", json(page([])));
+    const { unmount } = render(<TaxonomyAdmin />);
+    const user = userEvent.setup();
+    const openEdition = async () => {
+      await user.click(await screen.findByRole("button", { name: new RegExp(SYLLABUS.name) }));
+      return screen.findByRole("form", { name: "Add subject to edition" });
+    };
+    let form = await openEdition();
+    expect(await within(form).findByText(/No subjects exist yet\. Create the first one below\./)).toBeInTheDocument();
+    on("POST admin/taxonomy/subjects", json({ id: "sub-9", name: "Earth Science", slug: "earth-science", isActive: true, ...stamp }, 201));
+    on("POST admin/taxonomy/versions/ver-1/offerings", json({ ...OFFERING, id: "off-9", label: "Earth Science", subject: ref("sub-9", "Earth Science") }, 201));
+    await user.click(within(form).getByRole("button", { name: "Create a new subject" }));
+    await user.type(within(form).getByLabelText(/New subject name/), "Earth Science");
+    await user.click(within(form).getByRole("button", { name: "Create and add" }));
+    await waitFor(() => expect(sent("POST", "admin/taxonomy/versions/ver-1/offerings")).toHaveLength(1));
+    expect(sent("POST", "admin/taxonomy/subjects")[0].body).toEqual({ name: "Earth Science", slug: "earth-science" });
+    expect(sent("POST", "admin/taxonomy/versions/ver-1/offerings")[0].body).toEqual({ subjectId: "sub-9" });
+    unmount();
+
+    identity.principal = STAFF(["taxonomy.manage"]);
+    render(<TaxonomyAdmin />);
+    form = await openEdition();
+    expect(await within(form).findByText(/Ask the Owner to add the subject/)).toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "Create a new subject" })).toBeNull();
+  });
+
   it("TAXONOMY reorders chapters by sending the complete sibling list", async () => {
     const second = { ...OUTLINE.chapters[0], id: "ch-2", code: "CH-2", name: "Laws of motion", position: 1, topics: [] };
     on("GET admin/taxonomy/offerings/off-1/outline", json({ ...OUTLINE, chapters: [...OUTLINE.chapters, second] }));

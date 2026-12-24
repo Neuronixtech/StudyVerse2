@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useContext, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/button";
 import { Callout, EmptyState, Skeleton } from "@/components/ui/feedback";
@@ -8,6 +8,7 @@ import { Field, Input, Segmented, Select } from "@/components/ui/form";
 import {
   moved,
   programmeLabel,
+  slugify,
   taxonomyApi,
   type Chapter,
   type Offering,
@@ -19,6 +20,7 @@ import {
   type Topic,
   type Version,
 } from "@/lib/taxonomy-client";
+import { counted } from "@/lib/utils";
 import { activeBoards, activeCategories, activeLevels, nameOf } from "./programmes-panel";
 import { SyllabusCategoryField } from "./syllabus-category-field";
 import { RemotePicker } from "./remote-picker";
@@ -26,6 +28,7 @@ import {
   ActiveBadge,
   ConfirmButton,
   LoadProblem,
+  OwnerContext,
   Pager,
   ProblemCallout,
   StateBadge,
@@ -610,21 +613,40 @@ function EditionSearch({ versionId, onPick }: { versionId: string; onPick: (offe
 
 function AddSubject({ version, onAdded }: { version: Version; onAdded: (o: Offering) => void }) {
   const [subjectId, setSubjectId] = useState("");
+  const [name, setName] = useState<string | null>(null);
+  const [created, setCreated] = useState(0);
+  const owner = useContext(OwnerContext);
   const action = useAction();
   const used = new Set(version.offerings.map((o) => o.subject.id));
+  const slug = slugify(name?.trim() ?? "");
+  async function add(id: string) {
+    const o = await action.run(() => taxonomyApi.addOffering(version.id, id), "Subject added");
+    if (!o) return;
+    setSubjectId("");
+    setName(null);
+    onAdded(o);
+  }
+  /** Subjects are a shared catalogue only the Owner changes; the server enforces it too. */
+  async function create() {
+    const subject = await action.run(() => taxonomyApi.create<Subject>("subjects", { name: name!.trim(), slug }));
+    if (!subject) return;
+    // Listed from now on, even if adding it to this edition fails.
+    setCreated((n) => n + 1);
+    setSubjectId(subject.id);
+    setName(null);
+    await add(subject.id);
+  }
+  const guidance = (text: string) => <p className="mt-1 text-xs">{text}</p>;
+  const askOwner = "Ask the Owner to add the subject in Catalogue, under Subjects.";
   return (
     <form
       aria-label="Add subject to edition"
       className="space-y-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!subjectId) return;
-        void action.run(() => taxonomyApi.addOffering(version.id, subjectId), "Subject added").then((o) => {
-          if (o) {
-            setSubjectId("");
-            onAdded(o);
-          }
-        });
+        if (name !== null) {
+          if (slug && !action.pending) void create();
+        } else if (subjectId) void add(subjectId);
       }}
     >
       <RemotePicker<Subject>
@@ -635,11 +657,54 @@ function AddSubject({ version, onAdded }: { version: Version; onAdded: (o: Offer
         name={nameOf}
         exclude={used}
         none="Choose…"
+        scope={String(created)}
+        disabled={name !== null}
+        emptyContent={guidance(owner ? "No subjects exist yet. Create the first one below." : "No subjects exist yet. " + askOwner)}
+        exhaustedContent={guidance("Every existing subject is already in this edition. " + (owner ? "Create another below if you need one." : askOwner))}
       />
       <ProblemCallout problem={action.problem} />
-      <Button type="submit" size="sm" disabled={action.pending || !subjectId}>
-        Add subject
-      </Button>
+      {name === null ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="sm" disabled={action.pending || !subjectId}>
+            Add subject
+          </Button>
+          {owner && (
+            <Button size="sm" variant="secondary" disabled={action.pending} onClick={() => setName("")}>
+              Create a new subject
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-2 rounded-lg border border-line p-3">
+          <Field
+            label="New subject name"
+            required
+            hint={
+              name.trim() && !slug
+                ? "Add this subject in Catalogue, where you can choose its web address."
+                : "For example Physics. It joins the shared catalogue and this edition."
+            }
+          >
+            {(p) => <Input {...p} autoFocus maxLength={120} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />}
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={action.pending || name.trim().length < 2 || !slug}>
+              Create and add
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={action.pending}
+              onClick={() => {
+                setName(null);
+                action.clear();
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
     </form>
   );
 }
@@ -691,7 +756,7 @@ function OfferingOutline({
             <ConfirmButton
               label="Remove"
               title={`Remove ${o.label} from this draft?`}
-              description={`Its ${o.chapters.length} chapters and their topics are removed from this draft edition too.`}
+              description={o.chapters.length ? `Its ${counted(o.chapters.length, "chapter")} and their topics are removed from this draft edition too.` : "It has no chapters yet."}
               confirmLabel="Remove"
               danger
               disabled={action.pending}
@@ -775,7 +840,7 @@ function ChapterItem({
         onRemove={() =>
           action.run(() => taxonomyApi.removeChapter(chapter.id, chapter.edit).then(() => true), "Chapter removed")
         }
-        removeNote={`Its ${chapter.topics.length} topics are removed too.`}
+        removeNote={chapter.topics.length ? `Its ${counted(chapter.topics.length, "topic")} ${chapter.topics.length === 1 ? "is" : "are"} removed too.` : undefined}
         onChanged={onChanged}
         heading
       />
