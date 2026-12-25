@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
 import {
   ArrayMaxSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsIn,
@@ -26,6 +27,7 @@ import {
   STRUCTURES,
 } from "./question-rules.js";
 import { LIST_LIMITS } from "./question.support.js";
+import { MAX_REUSE_PAPERS, REUSE_POLICIES } from "./question-usage.js";
 
 const optionalText = ({ value }: { value: unknown }) =>
   typeof value === "string" && value.trim() === ""
@@ -41,7 +43,29 @@ const list = ({ value }: { value: unknown }) => {
     .filter(Boolean);
   return parts.length ? [...new Set(parts)] : undefined;
 };
+const flag = ({ value }: { value: unknown }) =>
+  value === "true" ? true : value === "false" ? false : value;
 const NONBLANK = /\S/;
+const POLICY =
+  "Which of the institution's own earlier uses rule a question out. Only finalized and archived papers count. ALL: none does. DAYS_30, DAYS_90: the days before today, in India. YEAR: the current academic year. PAPERS: the papers named. USED: any use.";
+
+/** Which questions a paper leaves out because the institution has used them. */
+export class ReuseDto {
+  @ApiProperty({ enum: REUSE_POLICIES, description: POLICY })
+  @IsIn(REUSE_POLICIES)
+  policy!: (typeof REUSE_POLICIES)[number];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: "The institution's finalized or archived papers, with PAPERS and only then.",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_REUSE_PAPERS)
+  @ArrayUnique()
+  @IsUUID("all", { each: true })
+  paperIds?: string[];
+}
 const content = { type: "object", description: "A version 1 content document." } as const;
 
 // ----- Content ---------------------------------------------------------------------
@@ -389,9 +413,7 @@ export class QuestionFilterQuery extends PageQuery {
     description: "true: only previous-year questions; false: none.",
   })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) =>
-    value === "true" ? true : value === "false" ? false : value,
-  )
+  @Transform(flag)
   @IsBoolean()
   pyq?: boolean;
 
@@ -442,6 +464,34 @@ export class BankFilterQuery extends QuestionFilterQuery {
   @ArrayMaxSize(100)
   @IsUUID("all", { each: true })
   offeringIds?: string[];
+
+  @ApiPropertyOptional({
+    enum: REUSE_POLICIES,
+    default: "ALL",
+    description: `${POLICY} YEAR needs versionId.`,
+  })
+  @IsOptional()
+  @IsIn(REUSE_POLICIES)
+  reusePolicy?: (typeof REUSE_POLICIES)[number];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: "With PAPERS: those papers (comma-separated UUIDs).",
+  })
+  @IsOptional()
+  @Transform(list)
+  @ArrayMaxSize(MAX_REUSE_PAPERS)
+  @IsUUID("all", { each: true })
+  reusePaperIds?: string[];
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: "true: also list the questions the policy leaves out, each marked as such.",
+  })
+  @IsOptional()
+  @Transform(flag)
+  @IsBoolean()
+  showUsed?: boolean;
 }
 
 export class AdminQuestionQuery extends QuestionFilterQuery {

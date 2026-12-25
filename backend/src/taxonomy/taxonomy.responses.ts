@@ -62,6 +62,15 @@ export class TaxonomyVersionSummary {
 export class TaxonomySyllabus extends Record {
   @ApiProperty({ type: String }) name!: string;
   @ApiProperty({ type: String }) academicYear!: string;
+  @ApiProperty({
+    type: String,
+    format: "date",
+    nullable: true,
+    description: "First day of the academic year, when entered.",
+  })
+  startsOn!: string | null;
+  @ApiProperty({ type: String, format: "date", nullable: true, description: "Its last day." })
+  endsOn!: string | null;
   @ApiProperty({ type: Boolean }) isActive!: boolean;
   @ApiProperty({ type: TaxonomyProgramme }) programme!: TaxonomyProgramme;
   @ApiProperty({ type: [TaxonomyVersionSummary], description: "Newest edition first." })

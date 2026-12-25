@@ -17,6 +17,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { SectionDto } from "../papers/paper.dto.js";
+import { ReuseDto } from "../questions/question.dto.js";
 
 const NONBLANK = /\S/;
 export const PAGE = 20;
@@ -46,6 +47,17 @@ class ListQuery {
   categoryId?: string;
 }
 export class TemplateQuery extends ListQuery {}
+export class SupplyDto {
+  @ApiPropertyOptional({
+    type: ReuseDto,
+    description: "Count only questions this leaves available. Left out: every question.",
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ReuseDto)
+  reuse?: ReuseDto;
+}
 export class BlueprintQuery extends ListQuery {
   @ApiPropertyOptional({
     enum: BLUEPRINT_STATUSES,

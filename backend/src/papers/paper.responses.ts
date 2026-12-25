@@ -2,12 +2,17 @@ import { ApiProperty, OmitType } from "@nestjs/swagger";
 import { QuestionContent } from "../questions/question.responses.js";
 import { CHANGES } from "../blueprints/blueprint-rules.js";
 import { DIFFICULTIES } from "../questions/question-rules.js";
+import { ReuseDto } from "../questions/question.dto.js";
+import { QuestionUsage } from "../questions/question.responses.js";
 import { METHODS, PaperDto, SectionDto, PlacementDto, STATUSES } from "./paper.dto.js";
 
 const uuid = { type: String, format: "uuid" } as const;
 const instant = { type: String, format: "date-time" } as const;
 export class PaperId {
   @ApiProperty(uuid) id!: string;
+}
+export class PaperEdit extends PaperId {
+  @ApiProperty({ type: Number }) edit!: number;
 }
 export class PaperSaved extends PaperId {
   @ApiProperty({ type: Number }) edit!: number;
@@ -50,6 +55,41 @@ export class PaperCopy extends PaperId {
     description: "The source named a template that is not offered now, so the copy names none.",
   })
   templateDropped!: boolean;
+  @ApiProperty({
+    type: Number,
+    description: "Questions that the copied choice of used questions rules out now.",
+  })
+  usedBefore!: number;
+}
+class UsedQuestion extends QuestionUsage {
+  @ApiProperty(uuid) revisionId!: string;
+  @ApiProperty(uuid) itemId!: string;
+}
+export class PaperUsage {
+  @ApiProperty({
+    type: String,
+    format: "date",
+    nullable: true,
+    description: "The first day (Asia/Kolkata) whose uses count, for a policy with a period.",
+  })
+  since!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "Why the policy cannot be applied now. No question is then marked excluded.",
+  })
+  problem!: string | null;
+  @ApiProperty({ type: [UsedQuestion], description: "Only questions used at least once." })
+  items!: UsedQuestion[];
+}
+class PaperSetOrder {
+  @ApiProperty({ type: String, enum: ["A", "B", "C", "D"] }) label!: string;
+  @ApiProperty({
+    type: [Number],
+    description:
+      "At place n - 1: the number, in set A, of the question this set prints as number n.",
+  })
+  order!: number[];
 }
 class PaperTemplate {
   @ApiProperty(uuid) versionId!: string;
@@ -75,6 +115,8 @@ class LibraryEntry extends OmitType(PaperSaved, ["issues"] as const) {
   method!: string;
   @ApiProperty({ type: PaperTemplate, nullable: true }) template!: PaperTemplate | null;
   @ApiProperty({ enum: STATUSES }) status!: string;
+  @ApiProperty({ type: Number, description: "Sets A to D that the paper is printed in." })
+  setCount!: number;
   @ApiProperty({ type: String, nullable: true }) examDate!: string | null;
   @ApiProperty(instant) updatedAt!: string;
   @ApiProperty({ ...instant, nullable: true }) finalizedAt!: string | null;
@@ -108,6 +150,8 @@ export class PaperDetail extends OmitType(PaperDto, [
   "expectedEdit",
   "sections",
   "blueprintVersionId",
+  "setCount",
+  "reuse",
 ] as const) {
   @ApiProperty(uuid) id!: string;
   @ApiProperty({ type: Number }) edit!: number;
@@ -142,7 +186,16 @@ export class PaperDetail extends OmitType(PaperDto, [
     description: "Passage versions keyed by UUID, shared by selected questions.",
   })
   passages!: object;
-  @ApiProperty({ type: [SavedSection] }) sections!: SavedSection[];
+  @ApiProperty({ type: [SavedSection], description: "In the order of set A." })
+  sections!: SavedSection[];
+  @ApiProperty({ type: Number }) setCount!: number;
+  @ApiProperty({
+    type: [PaperSetOrder],
+    description:
+      "The numbering of every set, for the paper, its answer key and its solutions alike. Finalizing keeps exactly these. A draft that asks for more sets than it has different orders lists only the possible ones.",
+  })
+  sets!: PaperSetOrder[];
+  @ApiProperty({ type: ReuseDto }) reuse!: ReuseDto;
 }
 
 class DrawnSection {
@@ -175,6 +228,11 @@ export class DrawShortage {
   blocked!: number;
   @ApiProperty({ type: Number, description: "More match, but the paper already uses them." })
   inPaper!: number;
+  @ApiProperty({
+    type: Number,
+    description: "More match, but the policy leaves them out because they were used before.",
+  })
+  usedBefore!: number;
 }
 export class DrawOutcome {
   @ApiProperty(uuid) id!: string;
@@ -200,6 +258,11 @@ class RuleCount {
   placed!: number;
   @ApiProperty({ type: Number }) available!: number;
   @ApiProperty({ type: Number }) inPassages!: number;
+  @ApiProperty({
+    type: Number,
+    description: "More match, but the policy leaves them out because they were used before.",
+  })
+  usedBefore!: number;
   @ApiProperty(counts) difficulty!: object;
   @ApiProperty(counts) language!: object;
 }

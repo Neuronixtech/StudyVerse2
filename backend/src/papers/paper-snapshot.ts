@@ -1,5 +1,6 @@
 import { canonicalJson, sha256 } from "../questions/question-content.js";
 import { contentOut, safeContent } from "../questions/question.views.js";
+import { planSets, type PaperSet } from "./paper-sets.js";
 import type { Transaction } from "../identity/security.js";
 import type { Prisma } from "../generated/prisma/client.js";
 
@@ -26,6 +27,10 @@ const paperSelect = {
   instructions: true,
   examDate: true,
   minutes: true,
+  setCount: true,
+  setSeed: true,
+  reusePolicy: true,
+  reusePaperIds: true,
   categoryId: true,
   versionId: true,
   subjects: true,
@@ -120,7 +125,7 @@ export function snapshotOf({ paper, eligible }: Draft, institutionName: string) 
     [...eligible.values()].flatMap((q) => (q.passage ? [[q.passage.id, q.passage] as const] : [])),
   );
   return {
-    v: 1,
+    v: 2,
     institutionName,
     footer: FOOTER,
     categoryId: paper.categoryId,
@@ -162,7 +167,20 @@ export function snapshotOf({ paper, eligible }: Draft, institutionName: string) 
       }),
     })),
     passages: Object.fromEntries(passages),
+    // The numbers under which every set prints the questions above. Whatever is made of
+    // this paper later, its answer key and solutions included, takes them from here.
+    sets: planSets(
+      sections.map((s) => s.placements.map((q) => q.revision.passageId)),
+      paper.setCount,
+      paper.setSeed,
+    ),
+    reuse: { policy: paper.reusePolicy, paperIds: paper.reusePaperIds },
   };
 }
 export type Snapshot = ReturnType<typeof snapshotOf>;
+/** What the database holds: papers finalized in Phase 6D name neither sets nor a policy. */
+export type StoredSnapshot = Omit<Snapshot, "sets" | "reuse"> & {
+  sets?: PaperSet[];
+  reuse?: Snapshot["reuse"];
+};
 export const digestOf = (snapshot: Snapshot) => sha256(canonicalJson(snapshot));

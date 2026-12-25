@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "../generated/prisma/client.js";
 import type { Transaction } from "../identity/security.js";
 import { browseFilters } from "../questions/question-bank.service.js";
+import { usedBefore, type History } from "../questions/question-usage.js";
 import { DIFFICULTIES, type Difficulty } from "../questions/question-rules.js";
 import type { RuleDto } from "./paper.dto.js";
 import type { Demand, Element, Passage, Single } from "./paper-selection.js";
@@ -45,6 +46,8 @@ export type Scope = {
   versionId: string;
   subjects: readonly string[];
   sections: readonly { offeringId: string | null; format: string | null }[];
+  /** Earlier uses that keep a question from being drawn. Null: none do. */
+  history?: History | null;
 };
 /** Questions that may not be drawn: those in the paper, and all of their passages. */
 export type Taken = { items: readonly string[]; passages: readonly string[] };
@@ -95,6 +98,9 @@ export function matches(
 const free = (taken: Taken) =>
   Prisma.sql`s.item_id <> ALL(${[...taken.items]}::uuid[])
     AND (s.passage_id IS NULL OR s.passage_id <> ALL(${[...taken.passages]}::uuid[]))`;
+/** Questions the institution's history leaves available. */
+const unused = ({ history }: Scope) =>
+  history ? Prisma.sql`NOT ${usedBefore(history)}` : Prisma.sql`true`;
 
 const KEYS = 2 ** 31;
 /** Rows of passage questions read when the first window does not settle the answer. */
@@ -122,7 +128,7 @@ export async function loadPool(
   for (const [d, demand] of demands.entries()) {
     const start =
       createHash("sha256").update(`${options.seed}:start:${d}`).digest().readUInt32BE() % KEYS;
-    const where = Prisma.sql`${matches(scope, demand.source, demand.difficulty)} AND ${free(taken)}`;
+    const where = Prisma.sql`${matches(scope, demand.source, demand.difficulty)} AND ${free(taken)} AND ${unused(scope)}`;
     const size = wanted + options.avoid + 4 * demand.count + 40;
     const groups = options.wide ? Math.max(size, Math.floor(WIDE_ROWS / demands.length)) : size;
     const part = (kind: Prisma.Sql, side: Prisma.Sql, limit: number) => Prisma.sql`
@@ -214,7 +220,10 @@ export async function placedIn(
   });
 }
 
-/** Each passage with all of its published questions in this edition, matching or not. */
+/**
+ * Each passage with all of its published questions in this edition, matching or not. One
+ * that was used before fits nowhere, and so keeps its whole passage from being drawn.
+ */
 async function loadPassages(
   tx: Transaction,
   scope: Scope,
@@ -231,7 +240,7 @@ async function loadPassages(
       fits: number[];
     }[]
   >`SELECT s.item_id, s.revision_id, s.passage_id, p.family_id,
-           ${fitting(scope, demands)} AS fits
+           CASE WHEN ${unused(scope)} THEN ${fitting(scope, demands)} ELSE '{}' END AS fits
       FROM question_search s
       JOIN question_revisions r ON r.id = s.revision_id
       JOIN question_passages p ON p.id = s.passage_id
@@ -252,12 +261,19 @@ async function loadPassages(
   return [...passages.values()];
 }
 
-/** How many questions a rule could choose from now, by difficulty and language. */
+/**
+ * How many questions a rule could choose from now, by difficulty and language, and how
+ * many more match but were used before.
+ */
 export async function countMatches(tx: Transaction, scope: Scope, rule: PlacedRule, taken: Taken) {
   const rows = await tx.$queryRaw<
-    { difficulty: Difficulty; language: string; n: number; shared: number }[]
-  >`SELECT s.difficulty, s.language, count(*)::int AS n, count(s.passage_id)::int AS shared
+    { difficulty: Difficulty; language: string; n: number; shared: number; used: number }[]
+  >`SELECT s.difficulty, s.language,
+           count(*) FILTER (WHERE h.item_id IS NULL)::int AS n,
+           count(s.passage_id) FILTER (WHERE h.item_id IS NULL)::int AS shared,
+           count(h.item_id)::int AS used
       FROM question_search s
+      LEFT JOIN (${usedItems(scope)}) h ON h.item_id = s.item_id
      WHERE ${matches(scope, rule)} AND ${free(taken)}
      GROUP BY s.difficulty, s.language`;
   const difficulty: Record<Difficulty, number> = { EASY: 0, MEDIUM: 0, HARD: 0 };
@@ -267,7 +283,38 @@ export async function countMatches(tx: Transaction, scope: Scope, rule: PlacedRu
     language[r.language] = (language[r.language] ?? 0) + r.n;
   }
   const total = (of: (r: (typeof rows)[number]) => number) => rows.reduce((n, r) => n + of(r), 0);
-  return { available: total((r) => r.n), inPassages: total((r) => r.shared), difficulty, language };
+  return {
+    available: total((r) => r.n),
+    inPassages: total((r) => r.shared),
+    usedBefore: total((r) => r.used),
+    difficulty,
+    language,
+  };
+}
+const usedItems = ({ history }: Scope) =>
+  history
+    ? Prisma.sql`SELECT DISTINCT u.item_id FROM question_usages u WHERE ${history.counts}`
+    : Prisma.sql`SELECT NULL::uuid AS item_id WHERE false`;
+
+const anyOf = (scope: Scope, demands: readonly PoolDemand[]) =>
+  Prisma.join(
+    demands.map((d) => Prisma.sql`(${matches(scope, d.source, d.difficulty)})`),
+    " OR ",
+  );
+
+/** Of the questions the demands accept and the paper leaves free, how many were used before. */
+export async function countUsed(
+  tx: Transaction,
+  scope: Scope,
+  demands: readonly PoolDemand[],
+  taken: Taken,
+) {
+  if (!scope.history) return 0;
+  const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM (${usedItems(scope)}) h
+      JOIN question_search s ON s.item_id = h.item_id
+     WHERE ${free(taken)} AND (${anyOf(scope, demands)})`;
+  return n;
 }
 
 /**
@@ -281,14 +328,10 @@ export async function countTaken(
   taken: Taken,
   counted: readonly string[] = [],
 ) {
-  const any = Prisma.join(
-    demands.map((d) => Prisma.sql`(${matches(scope, d.source, d.difficulty)})`),
-    " OR ",
-  );
   const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
     SELECT count(*)::int AS n FROM question_search s
      WHERE (s.item_id = ANY(${[...taken.items]}::uuid[]) OR s.passage_id = ANY(${[...taken.passages]}::uuid[]))
        AND s.item_id <> ALL(${[...counted]}::uuid[])
-       AND (${any})`;
+       AND (${anyOf(scope, demands)})`;
   return n;
 }

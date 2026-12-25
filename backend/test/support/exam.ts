@@ -43,7 +43,12 @@ export function examFixture() {
   let owner: string;
   const staffIds: string[] = [];
 
-  function api(method: "get" | "post" | "put", path: string, cookie?: string, payload?: Json) {
+  function api(
+    method: "get" | "post" | "put" | "patch",
+    path: string,
+    cookie?: string,
+    payload?: Json,
+  ) {
     let call = request(app.getHttpServer())[method]("/api/v1/" + path);
     if (cookie) call = call.set("Cookie", cookie);
     if (method === "get") return call;

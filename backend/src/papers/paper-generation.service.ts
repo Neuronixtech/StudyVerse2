@@ -1,18 +1,25 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
 import type { Request } from "express";
-import type { Prisma } from "../generated/prisma/client.js";
+import { Prisma } from "../generated/prisma/client.js";
 import type { Transaction } from "../identity/security.js";
 import { InstitutionAccess } from "../institutions/institution-access.service.js";
 import { notLicensed } from "../institutions/institution.support.js";
 import { canonicalJson, sha256 } from "../questions/question-content.js";
 import { DIFFICULTIES, type Difficulty } from "../questions/question-rules.js";
+import {
+  normalReuse,
+  requireHistory,
+  usedBefore,
+  type Reuse,
+} from "../questions/question-usage.js";
 import { jsonInput } from "../questions/question.support.js";
 import { contentOut, excerpt, safeContent } from "../questions/question.views.js";
 import { MAX_QUESTIONS, RULE_LIMITS, type DrawDto, type DrawScopeDto } from "./paper.dto.js";
 import {
   countMatches,
   countTaken,
+  countUsed,
   demandsOf,
   loadPool,
   normalRule,
@@ -55,7 +62,11 @@ type StoredPick = {
   difficulty: Difficulty | null;
 };
 type Place = { section: number; rule: number; difficulty: Difficulty | null; count: number };
-type StoredShortage = Omit<Shortage, "demands"> & { places: Place[]; inPaper: number };
+type StoredShortage = Omit<Shortage, "demands"> & {
+  places: Place[];
+  inPaper: number;
+  usedBefore: number;
+};
 type Stored = { picks?: StoredPick[]; repeated?: number; shortages?: StoredShortage[] };
 type Criteria = {
   subjects: readonly string[];
@@ -65,6 +76,8 @@ type Criteria = {
   replaced: string[];
   /** Kept questions that fill places of the rules, when the request asked for that. */
   counted?: string[];
+  /** Which earlier uses ruled a question out, and from which day, when any did. */
+  reuse?: Reuse & { since: string | null };
 };
 
 const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
@@ -120,7 +133,8 @@ export class PaperGeneration {
       if (attempt === ATTEMPTS)
         throw new ConflictException({
           code: "bank_changed",
-          message: "Questions were published or withdrawn during the draw. Try again.",
+          message:
+            "Questions were published, withdrawn or used in another paper during the draw. Try again.",
         });
     }
   }
@@ -187,7 +201,10 @@ export class PaperGeneration {
     return this.record(req, dto, requestHash, seed, pool.hash, plan, solution);
   }
 
-  /** Records the outcome, or returns null when a chosen question is no longer eligible. */
+  /**
+   * Records the outcome, or returns null when a chosen question is no longer eligible or
+   * has been used since. The account row is locked, so no paper is finalized meanwhile.
+   */
   private record(
     req: Request,
     dto: DrawDto,
@@ -202,9 +219,9 @@ export class PaperGeneration {
       // The account row is locked, so a repeated request waits here and finds the first.
       const recorded = await earlier(tx, institutionId, dto.requestKey, requestHash);
       if (recorded) return recorded;
-      await openScope(tx, access, dto, true);
+      const scope = await openScope(tx, access, dto, true);
       const picks = solution.state === "SELECTED" ? solution.picks : [];
-      if (picks.length && !(await stillEligible(tx, plan.scope, picks))) return null;
+      if (picks.length && !(await stillEligible(tx, scope, picks))) return null;
       await tx.$executeRaw`
         DELETE FROM paper_generations g
          WHERE g.institution_id = ${institutionId}::uuid
@@ -233,6 +250,12 @@ export class PaperGeneration {
               plan.taken,
               plan.counted.map((e) => e.itemId),
             ),
+            usedBefore: await countUsed(
+              tx,
+              scope,
+              shortage.demands.map((d) => plan.demands[d]),
+              plan.taken,
+            ),
           });
       const criteria: Criteria = {
         subjects: plan.scope.subjects,
@@ -241,6 +264,9 @@ export class PaperGeneration {
         kept: plan.kept,
         replaced: dto.replace?.questions.map((q) => q.revisionId) ?? [],
         ...(dto.fill ? { counted: plan.counted.map((e) => e.revisionId) } : {}),
+        ...(scope.history
+          ? { reuse: { ...normalReuse(dto.reuse), since: scope.history.since } }
+          : {}),
       };
       return tx.paperGeneration.create({
         data: {
@@ -309,7 +335,8 @@ export class PaperGeneration {
         state: row.state,
         repeated,
         sections: [...sections].map(([section, questions]) => ({ section, questions })),
-        shortages,
+        // Selections recorded before uses were considered name none.
+        shortages: shortages.map((s) => ({ ...s, usedBefore: s.usedBefore ?? 0 })),
       };
     });
   }
@@ -359,12 +386,25 @@ export async function checkSupply(
     await candidates(false),
     () => candidates(true),
   );
+  if (solution.state === "SELECTED") return { state: solution.state, shortages: [] };
+  const { shortages } = solution;
   return {
     state: solution.state,
-    shortages:
-      solution.state === "SELECTED"
-        ? []
-        : solution.shortages.map((s) => ({ ...placesOf(s, demands), inPaper: 0 })),
+    shortages: await load(async (tx) => {
+      const out: StoredShortage[] = [];
+      for (const s of shortages)
+        out.push({
+          ...placesOf(s, demands),
+          inPaper: 0,
+          usedBefore: await countUsed(
+            tx,
+            scope,
+            s.demands.map((d) => demands[d]),
+            taken,
+          ),
+        });
+      return out;
+    }),
   };
 }
 
@@ -457,6 +497,13 @@ async function openScope(
       offeringId: s.offeringId ?? null,
       format: s.format ?? null,
     })),
+    history: await requireHistory(
+      tx,
+      access.institution.id,
+      dto,
+      normalReuse(dto.reuse),
+      access.now,
+    ),
   };
 }
 
@@ -585,7 +632,8 @@ const one = (difficulty: Difficulty | null): Pick<Rule, "count" | "difficulty"> 
 
 /**
  * Locks the chosen questions, in the order saving and publication lock them, and checks
- * that each is still the published one and that no passage has gained a question.
+ * that each is still the published one, that no passage has gained a question and that
+ * none of them has been used in a way the request rules out.
  */
 async function stillEligible(
   tx: Transaction,
@@ -601,6 +649,12 @@ async function stillEligible(
     select: { passageId: true },
   });
   if (current.length !== picks.length) return false;
+  if (scope.history) {
+    const [{ used }] = await tx.$queryRaw<{ used: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM question_search s
+                      WHERE s.item_id = ANY(${items}::uuid[]) AND ${usedBefore(scope.history)}) AS used`;
+    if (used) return false;
+  }
   const passages = current.flatMap((q) => q.passageId ?? []);
   if (!passages.length) return true;
   const members = await tx.questionSearch.count({

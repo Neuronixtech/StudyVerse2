@@ -3151,7 +3151,7 @@
         ]
       },
       "patch": {
-        "operationId": "TaxonomyController_renameSyllabus_v1",
+        "operationId": "TaxonomyController_updateSyllabus_v1",
         "parameters": [
           {
             "name": "id",
@@ -3167,7 +3167,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TaxonomyRenameDto"
+                "$ref": "#/components/schemas/UpdateSyllabusDto"
               }
             }
           }
@@ -6777,6 +6777,45 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "name": "reusePolicy",
+            "required": false,
+            "in": "query",
+            "description": "Which of the institution's own earlier uses rule a question out. Only finalized and archived papers count. ALL: none does. DAYS_30, DAYS_90: the days before today, in India. YEAR: the current academic year. PAPERS: the papers named. USED: any use. YEAR needs versionId.",
+            "schema": {
+              "default": "ALL",
+              "type": "string",
+              "enum": [
+                "ALL",
+                "DAYS_30",
+                "DAYS_90",
+                "YEAR",
+                "PAPERS",
+                "USED"
+              ]
+            }
+          },
+          {
+            "name": "reusePaperIds",
+            "required": false,
+            "in": "query",
+            "description": "With PAPERS: those papers (comma-separated UUIDs).",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "showUsed",
+            "required": false,
+            "in": "query",
+            "description": "true: also list the questions the policy leaves out, each marked as such.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -7060,13 +7099,14 @@
             "name": "status",
             "required": false,
             "in": "query",
-            "description": "Without it, drafts and finalized papers. Archived papers only when asked for.",
+            "description": "Without it, drafts and finalized papers. Archived papers only when asked for. USED: finalized and archived papers.",
             "schema": {
               "type": "string",
               "enum": [
                 "DRAFT",
                 "FINAL",
-                "ARCHIVED"
+                "ARCHIVED",
+                "USED"
               ]
             }
           },
@@ -7301,6 +7341,54 @@
         ]
       }
     },
+    "/api/v1/institution/papers/usage": {
+      "post": {
+        "operationId": "PaperController_usage_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The institution's own earlier uses of these questions. Nothing is changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperUsage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
     "/api/v1/institution/papers/{id}": {
       "get": {
         "operationId": "PaperController_detail_v1",
@@ -7448,6 +7536,66 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/shuffle": {
+      "post": {
+        "operationId": "PaperController_shuffle_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New orders for sets B to D. Every earlier preview is out of date.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperEdit"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict or paper_finalized"
           },
           "429": {
             "description": "Rate limit exceeded"
@@ -8712,6 +8860,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplyDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Whether the questions published now can fill every section. Nothing is reserved.",
@@ -10120,6 +10278,18 @@
           "academicYear": {
             "type": "string"
           },
+          "startsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "First day of the academic year, when entered."
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Its last day."
+          },
           "isActive": {
             "type": "boolean"
           },
@@ -10141,6 +10311,8 @@
           "updatedAt",
           "name",
           "academicYear",
+          "startsOn",
+          "endsOn",
           "isActive",
           "programme",
           "versions"
@@ -10175,6 +10347,18 @@
       "CreateSyllabusDto": {
         "type": "object",
         "properties": {
+          "startsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "First day of the academic year (Asia/Kolkata). Institutions can leave out questions used in the current one. Left out: unchanged. Null: not entered."
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Its last day, inclusive."
+          },
           "programmeId": {
             "type": "string",
             "format": "uuid"
@@ -10193,6 +10377,36 @@
         "required": [
           "programmeId",
           "academicYear",
+          "name"
+        ]
+      },
+      "UpdateSyllabusDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "First day of the academic year (Asia/Kolkata). Institutions can leave out questions used in the current one. Left out: unchanged. Null: not entered."
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Its last day, inclusive."
+          }
+        },
+        "required": [
+          "expectedEdit",
           "name"
         ]
       },
@@ -11435,6 +11649,12 @@
             "type": "string",
             "nullable": true
           },
+          "yearStartsOn": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "First day of the academic year that runs now. Null while its dates are not entered."
+          },
           "subjects": {
             "type": "array",
             "items": {
@@ -11449,6 +11669,7 @@
           "edition",
           "board",
           "level",
+          "yearStartsOn",
           "subjects"
         ]
       },
@@ -13067,6 +13288,65 @@
           "examSession"
         ]
       },
+      "UsedIn": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "FINAL",
+              "ARCHIVED"
+            ]
+          },
+          "usedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "usedAt"
+        ]
+      },
+      "QuestionUsage": {
+        "type": "object",
+        "properties": {
+          "uses": {
+            "type": "number",
+            "description": "Finalized and archived papers that hold it."
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "excluded": {
+            "type": "boolean",
+            "description": "The policy asked about leaves it out."
+          },
+          "papers": {
+            "description": "At most the latest five.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsedIn"
+            }
+          }
+        },
+        "required": [
+          "uses",
+          "lastUsedAt",
+          "excluded",
+          "papers"
+        ]
+      },
       "BankQuestionRow": {
         "type": "object",
         "properties": {
@@ -13166,6 +13446,16 @@
           },
           "excerpt": {
             "type": "string"
+          },
+          "usage": {
+            "nullable": true,
+            "description": "Null when never used.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuestionUsage"
+              }
+            ]
           }
         },
         "required": [
@@ -13184,7 +13474,8 @@
           "publishedAt",
           "placement",
           "pyq",
-          "excerpt"
+          "excerpt",
+          "usage"
         ]
       },
       "BankCounts": {
@@ -13228,6 +13519,16 @@
           },
           "counts": {
             "$ref": "#/components/schemas/BankCounts"
+          },
+          "excluded": {
+            "type": "number",
+            "description": "Matching questions that the policy leaves out, listed or not."
+          },
+          "since": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "The first day (Asia/Kolkata) whose uses count, for a policy with a period."
           }
         },
         "required": [
@@ -13235,7 +13536,9 @@
           "limit",
           "offset",
           "items",
-          "counts"
+          "counts",
+          "excluded",
+          "since"
         ]
       },
       "BankQuestion": {
@@ -13621,6 +13924,10 @@
               "ARCHIVED"
             ]
           },
+          "setCount": {
+            "type": "number",
+            "description": "Sets A to D that the paper is printed in."
+          },
           "examDate": {
             "type": "string",
             "nullable": true
@@ -13653,6 +13960,7 @@
           "method",
           "template",
           "status",
+          "setCount",
           "examDate",
           "updatedAt",
           "finalizedAt",
@@ -13855,6 +14163,33 @@
           "questions"
         ]
       },
+      "ReuseDto": {
+        "type": "object",
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "DAYS_30",
+              "DAYS_90",
+              "YEAR",
+              "PAPERS",
+              "USED"
+            ],
+            "description": "Which of the institution's own earlier uses rule a question out. Only finalized and archived papers count. ALL: none does. DAYS_30, DAYS_90: the days before today, in India. YEAR: the current academic year. PAPERS: the papers named. USED: any use."
+          },
+          "paperIds": {
+            "description": "The institution's finalized or archived papers, with PAPERS and only then.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "policy"
+        ]
+      },
       "ReplacedDto": {
         "type": "object",
         "properties": {
@@ -13918,6 +14253,14 @@
           "fill": {
             "type": "boolean",
             "description": "Count the questions already in a section towards its rules, and only add what is missing. Otherwise the rules' full numbers are added."
+          },
+          "reuse": {
+            "description": "Never draw a question this rules out. Left out, earlier uses do not matter.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReuseDto"
+              }
+            ]
           },
           "requestKey": {
             "type": "string",
@@ -14185,6 +14528,10 @@
           "inPaper": {
             "type": "number",
             "description": "More match, but the paper already uses them."
+          },
+          "usedBefore": {
+            "type": "number",
+            "description": "More match, but the policy leaves them out because they were used before."
           }
         },
         "required": [
@@ -14194,7 +14541,8 @@
           "available",
           "inPassages",
           "blocked",
-          "inPaper"
+          "inPaper",
+          "usedBefore"
         ]
       },
       "DrawOutcome": {
@@ -14265,6 +14613,14 @@
           "fill": {
             "type": "boolean",
             "description": "Count the questions already in a section towards its rules, and only add what is missing. Otherwise the rules' full numbers are added."
+          },
+          "reuse": {
+            "description": "Never draw a question this rules out. Left out, earlier uses do not matter.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReuseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -14293,6 +14649,10 @@
           "inPassages": {
             "type": "number"
           },
+          "usedBefore": {
+            "type": "number",
+            "description": "More match, but the policy leaves them out because they were used before."
+          },
           "difficulty": {
             "type": "object",
             "additionalProperties": {
@@ -14312,6 +14672,7 @@
           "placed",
           "available",
           "inPassages",
+          "usedBefore",
           "difficulty",
           "language"
         ]
@@ -14327,6 +14688,103 @@
           }
         },
         "required": [
+          "items"
+        ]
+      },
+      "UsageDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reuse": {
+            "$ref": "#/components/schemas/ReuseDto"
+          },
+          "questions": {
+            "description": "Revisions of the draft.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "categoryId",
+          "versionId",
+          "reuse",
+          "questions"
+        ]
+      },
+      "UsedQuestion": {
+        "type": "object",
+        "properties": {
+          "uses": {
+            "type": "number",
+            "description": "Finalized and archived papers that hold it."
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "excluded": {
+            "type": "boolean",
+            "description": "The policy asked about leaves it out."
+          },
+          "papers": {
+            "description": "At most the latest five.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsedIn"
+            }
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "uses",
+          "lastUsedAt",
+          "excluded",
+          "papers",
+          "revisionId",
+          "itemId"
+        ]
+      },
+      "PaperUsage": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "The first day (Asia/Kolkata) whose uses count, for a policy with a period."
+          },
+          "problem": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why the policy cannot be applied now. No question is then marked excluded."
+          },
+          "items": {
+            "description": "Only questions used at least once.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsedQuestion"
+            }
+          }
+        },
+        "required": [
+          "since",
+          "problem",
           "items"
         ]
       },
@@ -14379,6 +14837,31 @@
           "negative",
           "position",
           "questions"
+        ]
+      },
+      "PaperSetOrder": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ]
+          },
+          "order": {
+            "description": "At place n - 1: the number, in set A, of the question this set prints as number n.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "order"
         ]
       },
       "PaperDetail": {
@@ -14512,10 +14995,24 @@
             "description": "Passage versions keyed by UUID, shared by selected questions."
           },
           "sections": {
+            "description": "In the order of set A.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SavedSection"
             }
+          },
+          "setCount": {
+            "type": "number"
+          },
+          "sets": {
+            "description": "The numbering of every set, for the paper, its answer key and its solutions alike. Finalizing keeps exactly these. A draft that asks for more sets than it has different orders lists only the possible ones.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaperSetOrder"
+            }
+          },
+          "reuse": {
+            "$ref": "#/components/schemas/ReuseDto"
           }
         },
         "required": [
@@ -14542,7 +15039,10 @@
           "footer",
           "version",
           "passages",
-          "sections"
+          "sections",
+          "setCount",
+          "sets",
+          "reuse"
         ]
       },
       "PlacementDto": {
@@ -14660,6 +15160,20 @@
             "format": "uuid",
             "nullable": true,
             "description": "The published template version a new paper is copied from. A saved paper keeps it: leave it out, or send the same one."
+          },
+          "setCount": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 4,
+            "description": "How many sets, A to D, to print: the same questions in different orders. Left out, a saved paper keeps its number and a new one has one set."
+          },
+          "reuse": {
+            "description": "Which used questions the paper leaves out. Left out, a saved paper keeps its choice and a new one leaves none out.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReuseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -14746,6 +15260,22 @@
         },
         "required": [
           "id"
+        ]
+      },
+      "PaperEdit": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "edit"
         ]
       },
       "FinalizeDto": {
@@ -14876,13 +15406,18 @@
           "templateDropped": {
             "type": "boolean",
             "description": "The source named a template that is not offered now, so the copy names none."
+          },
+          "usedBefore": {
+            "type": "number",
+            "description": "Questions that the copied choice of used questions rules out now."
           }
         },
         "required": [
           "id",
           "edit",
           "unavailable",
-          "templateDropped"
+          "templateDropped",
+          "usedBefore"
         ]
       },
       "BlueprintCategory": {
@@ -15908,6 +16443,12 @@
               "type": "string"
             },
             "description": "Names of the subjects, chapters and topics mentioned, by id."
+          },
+          "yearStartsOn": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "First day of the academic year that runs now. Null while its dates are not entered."
           }
         },
         "required": [
@@ -15926,8 +16467,22 @@
           "instructions",
           "maximum",
           "sections",
-          "labels"
+          "labels",
+          "yearStartsOn"
         ]
+      },
+      "SupplyDto": {
+        "type": "object",
+        "properties": {
+          "reuse": {
+            "description": "Count only questions this leaves available. Left out: every question.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReuseDto"
+              }
+            ]
+          }
+        }
       },
       "FieldErrorSchema": {
         "type": "object",

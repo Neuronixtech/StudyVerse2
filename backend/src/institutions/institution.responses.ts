@@ -169,6 +169,14 @@ export class InstitutionSyllabusView {
   @ApiProperty({ type: Number }) edition!: number;
   @ApiProperty({ type: String, nullable: true }) board!: string | null;
   @ApiProperty({ type: String, nullable: true }) level!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    format: "date",
+    description:
+      "First day of the academic year that runs now. Null while its dates are not entered.",
+  })
+  yearStartsOn!: string | null;
   @ApiProperty({ type: [InstitutionSubjectView] }) subjects!: InstitutionSubjectView[];
 }
 

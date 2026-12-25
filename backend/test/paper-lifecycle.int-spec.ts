@@ -673,6 +673,7 @@ describe("Finalizing and managing papers", () => {
         edit: 1,
         unavailable: 0,
         templateDropped: false,
+        usedBefore: 0,
       });
       copies.push(copy);
       const original = await read(a.cookie, id);

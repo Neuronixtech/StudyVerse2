@@ -1,7 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { Request } from "express";
 import { InstitutionAccess } from "./institution-access.service.js";
-import { licensed, notLicensed, subscriptionView } from "./institution.support.js";
+import { yearStarts } from "../questions/question-usage.js";
+import { licensed, localDate, notLicensed, subscriptionView } from "./institution.support.js";
 
 /** The most published syllabus editions listed for one category. */
 const SYLLABI_SHOWN = 50;
@@ -45,7 +46,7 @@ export class InstitutionPortal {
    */
   category(req: Request, categoryId: string) {
     return this.access.read(async (tx) => {
-      const { categories } = await this.access.entitled(tx, req);
+      const { categories, now } = await this.access.entitled(tx, req);
       const category = categories.find((c) => c.id === categoryId);
       if (!category) throw notLicensed();
       const versions = await tx.syllabusVersion.findMany({
@@ -79,6 +80,11 @@ export class InstitutionPortal {
           },
         },
       });
+      const years = await yearStarts(
+        tx,
+        versions.map((v) => v.id),
+        localDate(now),
+      );
       return {
         category,
         syllabi: versions.map((v) => ({
@@ -88,6 +94,7 @@ export class InstitutionPortal {
           edition: v.edition,
           board: v.syllabus.programme.board?.name ?? null,
           level: v.syllabus.programme.level?.name ?? null,
+          yearStartsOn: years.get(v.id) ?? null,
           subjects: v.offerings.map((o) => ({
             id: o.id,
             label: o.label,

@@ -49,6 +49,8 @@ export const invalidTransition = (message: string) =>
   new ConflictException({ message, code: "invalid_transition" });
 export const limitReached = (message: string) =>
   new ConflictException({ message, code: "limit_reached" });
+export const invalidPeriod = (message: string) =>
+  new BadRequestException({ message, code: "invalid_period" });
 export const invalidOrder = () =>
   new ConflictException({
     message: "The list changed since you loaded it. Reload and arrange it again.",

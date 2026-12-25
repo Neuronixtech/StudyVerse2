@@ -5,20 +5,37 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import type { Request } from "express";
 import { InstitutionAccess } from "../institutions/institution-access.service.js";
 import { notLicensed } from "../institutions/institution.support.js";
 import type { Transaction } from "../identity/security.js";
 import { audit } from "../questions/question.support.js";
+import {
+  conflictText,
+  historyFor,
+  NO_LIMIT,
+  normalReuse,
+  ruledOut,
+  usageOf,
+  type Reuse,
+} from "../questions/question-usage.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { changesFrom, marksText, quantity } from "../blueprints/blueprint-rules.js";
 import { configOf, sectionSelect, templateWithdrawn } from "../blueprints/blueprint.views.js";
-import type { FinalizeDto, LibraryQuery, PaperDto } from "./paper.dto.js";
+import type { FinalizeDto, LibraryQuery, PaperDto, UsageDto } from "./paper.dto.js";
 import { checkRules } from "./paper-generation.service.js";
 import { demandsOf, normalRule, placedIn, type Rule } from "./paper-pool.js";
 import { scorePaper } from "./paper-rules.js";
 import { settled } from "./paper-selection.js";
-import { digestOf, readDraft, snapshotOf, type Draft, type Snapshot } from "./paper-snapshot.js";
+import { planSets, setsOf, setsProblem } from "./paper-sets.js";
+import {
+  digestOf,
+  readDraft,
+  snapshotOf,
+  type Draft,
+  type StoredSnapshot,
+} from "./paper-snapshot.js";
 
 const templateSelect = {
   id: true,
@@ -94,7 +111,31 @@ async function lockPaper(
 }
 // Written by finalize below and immutable since, so its shape is known.
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-const stored = (content: unknown) => content as Snapshot;
+const stored = (content: unknown) => content as StoredSnapshot;
+/** What a paper leaves out, as its row says it. The database allows nothing else there. */
+const reuseOf = (paper: { reusePolicy: string; reusePaperIds: string[] }) =>
+  normalReuse({ policy: paper.reusePolicy, paperIds: paper.reusePaperIds });
+/** The history a paper leaves out now, or why that cannot be decided. */
+const historyOf = (
+  tx: Transaction,
+  access: Access,
+  paper: { categoryId: string; versionId: string },
+  reuse: Reuse,
+) => historyFor(tx, access.institution.id, paper, reuse, access.now);
+/** What to correct about questions, in the order of set A, that this history rules out. */
+async function conflicts(
+  tx: Transaction,
+  { history, problem }: Awaited<ReturnType<typeof historyFor>>,
+  items: readonly string[],
+): Promise<string[]> {
+  if (problem) return [problem];
+  if (!history) return [];
+  const out = await ruledOut(tx, items, history);
+  return conflictText(
+    items.flatMap((item, i) => (out.has(item) ? [i + 1] : [])),
+    history.policy,
+  );
+}
 const methodOf = (drawn: number, presented: number) =>
   !drawn ? "MANUAL" : drawn === presented ? "RANDOM" : "MIXED";
 /** "Unit test (copy)", also for a copy of a copy, within the 200 characters allowed. */
@@ -112,7 +153,10 @@ export class Papers {
       const access = await this.access.entitled(tx, req);
       const filters: Prisma.ExamPaperWhereInput[] = [
         scope(access),
-        { status: query.status ?? { not: "ARCHIVED" } },
+        {
+          status:
+            query.status === "USED" ? { not: "DRAFT" } : (query.status ?? { not: "ARCHIVED" }),
+        },
       ];
       if (query.categoryId) filters.push({ categoryId: query.categoryId });
       if (query.method) filters.push({ method: query.method });
@@ -135,6 +179,7 @@ export class Papers {
           method: true,
           presented: true,
           total: true,
+          setCount: true,
           updatedAt: true,
           edit: true,
           changes: true,
@@ -191,10 +236,14 @@ export class Papers {
           where: { paperId: id },
         });
         const { v: _v, ...frozen } = stored(content);
+        const sets = setsOf(frozen);
         return {
           ...frozen,
           ...live,
           digest,
+          sets,
+          setCount: sets.length,
+          reuse: frozen.reuse ?? NO_LIMIT,
           template: frozen.template && { ...frozen.template, offered },
           version: { ...frozen.version, state },
           sections: frozen.sections.map((s) => ({
@@ -209,6 +258,7 @@ export class Papers {
         ...content,
         ...live,
         digest: digestOf(snapshot),
+        setCount: paper.setCount,
         template: content.template && { ...content.template, offered },
         // The editor offers every subject of the edition, not only those in use.
         version: { ...content.version, state, offerings: paper.version.offerings },
@@ -239,6 +289,10 @@ export class Papers {
               edit: true,
               blueprintVersionId: true,
               status: true,
+              setCount: true,
+              setSeed: true,
+              reusePolicy: true,
+              reusePaperIds: true,
             },
           })
         : null;
@@ -310,7 +364,29 @@ export class Papers {
         });
       const changes = template ? await this.changes(tx, template, draft, rules) : [];
       if (unavailable.length) issues.push("Review the questions that are no longer eligible.");
-      const { sections, expectedEdit, blueprintVersionId: _template, ...details } = draft;
+      const setCount = draft.setCount ?? previous?.setCount ?? 1;
+      const setSeed = previous?.setSeed ?? randomUUID();
+      const sets = planSets(
+        draft.sections.map((s) => s.questions.map((q) => byId.get(q.revisionId)!.passageId)),
+        setCount,
+        setSeed,
+      );
+      if (presented) issues.push(...setsProblem(sets.length, setCount));
+      const reuse = normalReuse(draft.reuse ?? (previous && reuseOf(previous)));
+      issues.push(
+        ...(await conflicts(
+          tx,
+          await historyOf(tx, access, draft, reuse),
+          refs.map((r) => byId.get(r)!.itemId),
+        )),
+      );
+      const {
+        sections,
+        expectedEdit,
+        blueprintVersionId: _template,
+        reuse: _reuse,
+        ...details
+      } = draft;
       const method = template ? "EXPERT" : methodOf(drawn, presented);
       const data = {
         ...details,
@@ -321,6 +397,10 @@ export class Papers {
         presented,
         method,
         changes,
+        setCount,
+        setSeed,
+        reusePolicy: reuse.policy,
+        reusePaperIds: reuse.paperIds,
       };
       let paperId = id;
       if (paperId) {
@@ -377,6 +457,8 @@ export class Papers {
           edit: expectedEdit + 1,
           presented,
           drawn,
+          sets: setCount,
+          ...(reuse.policy === "ALL" ? {} : { reuse }),
           ...(template ? { blueprintVersionId: template.id, changes } : {}),
         },
       );
@@ -496,6 +578,58 @@ export class Papers {
     return placements.length;
   }
 
+  /**
+   * How the questions of a draft, saved or not, have been used, and which of them its
+   * policy rules out. `problem` says why the policy cannot be applied now.
+   */
+  usage(req: Request, dto: UsageDto) {
+    return this.access.read(async (tx) => {
+      const access = await this.access.entitled(tx, req);
+      if (!access.categories.some((c) => c.id === dto.categoryId)) throw notLicensed();
+      const { history, problem } = await historyOf(tx, access, dto, normalReuse(dto.reuse));
+      const rows = await tx.questionRevision.findMany({
+        where: {
+          id: { in: dto.questions },
+          categoryId: dto.categoryId,
+          syllabusVersionId: dto.versionId,
+        },
+        select: { id: true, itemId: true },
+      });
+      const usage = await usageOf(
+        tx,
+        access.institution.id,
+        access.categories.map((c) => c.id),
+        rows.map((r) => r.itemId),
+        history,
+      );
+      return {
+        since: history?.since ?? null,
+        problem,
+        items: rows.flatMap(({ id: revisionId, itemId }) => {
+          const known = usage.get(itemId);
+          return known ? [{ revisionId, itemId, ...known }] : [];
+        }),
+      };
+    });
+  }
+
+  /** New orders for sets B to D, because somebody asked. Set A never changes. */
+  shuffle(req: Request, id: string, expectedEdit: number) {
+    return this.access.write(req, async (tx, access) => {
+      const paper = await lockPaper(tx, access, id);
+      if (!paper) throw missing();
+      if (paper.status !== "DRAFT") throw finalized();
+      if (paper.edit !== expectedEdit) throw stale();
+      const { edit } = await tx.examPaper.update({
+        where: { id },
+        data: { setSeed: randomUUID(), edit: { increment: 1 } },
+        select: { edit: true },
+      });
+      await audit(tx, req, access.user.id, "paper.shuffle", "ExamPaper", id, { edit });
+      return { id, edit };
+    });
+  }
+
   discard(req: Request, id: string, expectedEdit: number) {
     return this.access.write(req, async (tx, access) => {
       const paper = await lockPaper(tx, access, id);
@@ -536,7 +670,13 @@ export class Papers {
       await tx.$queryRaw`SELECT i.id FROM question_bank_items i JOIN paper_placements p ON p.item_id=i.id WHERE p.paper_id=${id}::uuid ORDER BY i.id FOR SHARE OF i`;
       const draft = await readDraft(tx, id);
       if (!draft) throw missing();
-      const issues = await this.obstacles(tx, draft);
+      const reuse = reuseOf(draft.paper);
+      const past = await historyOf(tx, access, draft.paper, reuse);
+      const issues = this.obstacles(draft);
+      // Read under the lock that every other finalization of this institution waits for,
+      // so a question that another paper used a moment ago is found here.
+      const items = draft.paper.sections.flatMap((s) => s.placements.map((q) => q.itemId));
+      issues.push(...(await conflicts(tx, past, items)));
       if (issues.length)
         throw new ConflictException({
           code: "incomplete",
@@ -571,6 +711,8 @@ export class Papers {
         edit: expectedEdit,
         digest,
         presented: draft.paper.presented,
+        sets: snapshot.sets.length,
+        ...(past.history && { reuse: { ...reuse, since: past.history.since } }),
         ...(draft.paper.blueprintVersion && {
           blueprintVersionId: draft.paper.blueprintVersion.id,
           changes: draft.paper.changes,
@@ -581,7 +723,7 @@ export class Papers {
   }
 
   /** What still prevents finalizing, judged from the stored paper alone. */
-  private async obstacles(tx: Transaction, { paper, eligible }: Draft) {
+  private obstacles({ paper, eligible }: Draft) {
     const placements = paper.sections.flatMap((s) => s.placements);
     const pins = new Map(
       placements.map((q) => [q.revisionId, { id: q.revisionId, itemId: q.itemId, ...q.revision }]),
@@ -621,6 +763,12 @@ export class Papers {
     const known = new Set(paper.version.offerings.map((o) => o.id));
     if (paper.subjects.some((s) => !known.has(s)))
       issues.push("Choose subjects in the paper syllabus.");
+    const { length } = planSets(
+      paper.sections.map((s) => s.placements.map((q) => q.revision.passageId)),
+      paper.setCount,
+      paper.setSeed,
+    );
+    if (placements.length) issues.push(...setsProblem(length, paper.setCount));
     return issues;
   }
 
@@ -688,7 +836,7 @@ export class Papers {
             message: "The copy made by this request has been discarded. Duplicate the paper again.",
           });
         if (!access.categories.some((c) => c.id === copy.categoryId)) throw missing();
-        return this.copied(tx, copy, earlier.templateDropped);
+        return this.copied(tx, access, copy, earlier.templateDropped);
       }
       const locked = await lockPaper(tx, access, id);
       if (!locked) throw missing();
@@ -723,6 +871,8 @@ export class Papers {
         createdAt: _createdAt,
         updatedAt: _updatedAt,
         maximum: _maximum,
+        // A copy gets its own orders for sets B to D.
+        setSeed: _setSeed,
         ...details
       } = source;
       const drawn = placements.filter((p) => p.generationId).length;
@@ -757,24 +907,34 @@ export class Papers {
         from: id,
         presented: placements.length,
       });
-      return this.copied(tx, copy, templateDropped);
+      return this.copied(tx, access, copy, templateDropped);
     });
   }
 
   /** What the institution is told about a copy: what to replace in it, and what it lost. */
   private async copied(
     tx: Transaction,
+    access: Access,
     { id, edit }: { id: string; edit: number },
     templateDropped: boolean,
   ) {
+    const paper = await tx.examPaper.findUniqueOrThrow({ where: { id } });
     const placements = await tx.paperPlacement.findMany({
       where: { paperId: id },
-      select: { revisionId: true },
+      select: { revisionId: true, itemId: true },
     });
     const eligible = await tx.questionSearch.count({
       where: { revisionId: { in: placements.map((p) => p.revisionId) } },
     });
-    return { id, edit, unavailable: placements.length - eligible, templateDropped };
+    const { history } = await historyOf(tx, access, paper, reuseOf(paper));
+    const items = placements.map((p) => p.itemId);
+    return {
+      id,
+      edit,
+      unavailable: placements.length - eligible,
+      templateDropped,
+      usedBefore: history ? (await ruledOut(tx, items, history)).size : 0,
+    };
   }
 
   /** Whether new papers may still start from a template version, which is then locked. */

@@ -3,8 +3,10 @@ import type { Request } from "express";
 import type { Prisma } from "../generated/prisma/client.js";
 import type { Transaction } from "../identity/security.js";
 import { InstitutionAccess } from "../institutions/institution-access.service.js";
-import { notLicensed } from "../institutions/institution.support.js";
+import { localDate, notLicensed } from "../institutions/institution.support.js";
 import { checkSupply } from "../papers/paper-generation.service.js";
+import { normalReuse, requireHistory, yearStarts } from "../questions/question-usage.js";
+import type { ReuseDto } from "../questions/question.dto.js";
 import { PAGE, type TemplateQuery } from "./blueprint.dto.js";
 import {
   editionOut,
@@ -99,20 +101,43 @@ export class ExpertTemplates {
       const row = await this.template(tx, req, id);
       const { labels } = await placesOf(tx, row);
       const { sections, instructions, maximum, ...rest } = row;
-      return { ...rowOut(rest), instructions, maximum, sections, labels };
+      const { id: edition } = row.version;
+      const years = await yearStarts(tx, [edition], localDate(new Date()));
+      return {
+        ...rowOut(rest),
+        instructions,
+        maximum,
+        sections,
+        labels,
+        yearStartsOn: years.get(edition) ?? null,
+      };
     });
   }
 
   /** Whether the published questions can fill every section now. Nothing is reserved. */
-  async supply(req: Request, id: string) {
-    const template = await this.access.read((tx) => this.template(tx, req, id));
+  async supply(req: Request, id: string, reuse?: ReuseDto) {
+    const { template, history } = await this.access.read(async (tx) => {
+      const access = await this.access.entitled(tx, req);
+      const found = await this.template(tx, req, id);
+      const place = { categoryId: found.categoryId, versionId: found.version.id };
+      return {
+        template: found,
+        history: await requireHistory(
+          tx,
+          access.institution.id,
+          place,
+          normalReuse(reuse),
+          access.now,
+        ),
+      };
+    });
     return checkSupply(
       (work) =>
         this.access.snapshot(async (tx) => {
           await this.template(tx, req, id);
           return work(tx);
         }),
-      scopeOf({ ...template, versionId: template.version.id }),
+      { ...scopeOf({ ...template, versionId: template.version.id }), history },
       placedRules(template.sections),
     );
   }

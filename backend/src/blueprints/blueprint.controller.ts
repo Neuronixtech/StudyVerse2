@@ -32,6 +32,7 @@ import {
   FacetQuery,
   NewVersionDto,
   RenameDto,
+  SupplyDto,
   TemplateQuery,
   WithdrawDto,
 } from "./blueprint.dto.js";
@@ -259,12 +260,17 @@ export class ExpertTemplateController {
 
   @Post(":versionId/availability")
   @HttpCode(200)
+  @ApiBody({ type: SupplyDto, required: false })
   @ApiResponse({
     status: 200,
     type: SupplyCheck,
     description: "Whether the questions published now can fill every section. Nothing is reserved.",
   })
-  availability(@Req() req: Request, @Param("versionId", id) versionId: string) {
-    return this.templates.supply(req, versionId);
+  availability(
+    @Req() req: Request,
+    @Param("versionId", id) versionId: string,
+    @Body(valid(SupplyDto)) dto?: SupplyDto,
+  ) {
+    return this.templates.supply(req, versionId, dto?.reuse);
   }
 }

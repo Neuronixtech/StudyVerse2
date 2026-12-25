@@ -23,6 +23,7 @@ import {
   FinalizeDto,
   LibraryQuery,
   PaperDto,
+  UsageDto,
 } from "./paper.dto.js";
 import { PaperGeneration } from "./paper-generation.service.js";
 import {
@@ -32,8 +33,10 @@ import {
   PaperSaved,
   PaperStatus,
   PaperDetail,
+  PaperEdit,
   PaperLibraryPage,
   PaperId,
+  PaperUsage,
   RuleAvailability,
 } from "./paper.responses.js";
 import { Papers } from "./paper.service.js";
@@ -78,6 +81,17 @@ export class PaperController {
   availability(@Req() req: Request, @Body(valid(DrawScopeDto)) dto: DrawScopeDto) {
     return this.generation.availability(req, dto);
   }
+  @Post("usage")
+  @HttpCode(200)
+  @ApiBody({ type: UsageDto })
+  @ApiResponse({
+    status: 200,
+    type: PaperUsage,
+    description: "The institution's own earlier uses of these questions. Nothing is changed.",
+  })
+  usage(@Req() req: Request, @Body(valid(UsageDto)) dto: UsageDto) {
+    return this.papers.usage(req, dto);
+  }
   @Get(":id")
   @ApiResponse({ status: 200, type: PaperDetail })
   detail(@Req() req: Request, @Param("id", ParseUUIDPipe) id: string) {
@@ -110,6 +124,22 @@ export class PaperController {
     @Body(valid(DiscardDto)) dto: DiscardDto,
   ) {
     return this.papers.discard(req, id, dto.expectedEdit);
+  }
+  @Post(":id/shuffle")
+  @HttpCode(200)
+  @ApiBody({ type: DiscardDto })
+  @ApiResponse({
+    status: 200,
+    type: PaperEdit,
+    description: "New orders for sets B to D. Every earlier preview is out of date.",
+  })
+  @ApiResponse({ status: 409, description: "edit_conflict or paper_finalized" })
+  shuffle(
+    @Req() req: Request,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(valid(DiscardDto)) dto: DiscardDto,
+  ) {
+    return this.papers.shuffle(req, id, dto.expectedEdit);
   }
   @Post(":id/finalize")
   @HttpCode(200)

@@ -8,6 +8,7 @@ import { searchQuery } from "./question-admin.service.js";
 import { QuestionLibrary } from "./question-library.service.js";
 import type { BankFilterQuery } from "./question.dto.js";
 import { LIST_LIMITS } from "./question.support.js";
+import { normalReuse, requireHistory, usageOf, usedBefore } from "./question-usage.js";
 import {
   contentOut,
   excerpt,
@@ -57,31 +58,46 @@ export class InstitutionQuestionBank {
     @Inject(QuestionLibrary) private readonly library: QuestionLibrary,
   ) {}
 
-  /** The licensed category ids, narrowed to one requested category if given. */
+  /** The institution and its licensed category ids, narrowed to one if it is given. */
   private async scope(tx: Transaction, req: Request, categoryId?: string) {
-    const { categories } = await this.access.entitled(tx, req);
+    const { institution, now, categories } = await this.access.entitled(tx, req);
     const ids = categories.map((c) => c.id);
-    if (categoryId) {
-      if (!ids.includes(categoryId)) throw notLicensed();
-      return [categoryId];
-    }
-    return ids;
+    if (categoryId && !ids.includes(categoryId)) throw notLicensed();
+    return { institution, now, categories: categoryId ? [categoryId] : ids };
   }
 
   list(req: Request, query: BankFilterQuery) {
     const limit = query.limit ?? LIST_LIMITS.pageSize;
     const offset = query.offset ?? 0;
     return this.access.read(async (tx) => {
-      const categories = await this.scope(tx, req, query.categoryId);
+      const { institution, now, categories } = await this.scope(tx, req, query.categoryId);
+      const history = await requireHistory(
+        tx,
+        institution.id,
+        query,
+        normalReuse({ policy: query.reusePolicy ?? "ALL", paperIds: query.reusePaperIds }),
+        now,
+      );
       const empty = {
         items: [],
         total: 0,
         limit,
         offset,
         counts: { difficulty: {}, format: {} },
+        excluded: 0,
+        since: history?.since ?? null,
       };
       if (!categories.length) return empty;
-      const where = browseFilters(categories, query);
+      const matching = browseFilters(categories, query);
+      const [{ excluded }] = history
+        ? await tx.$queryRaw<{ excluded: number }[]>`
+            SELECT count(*)::int AS excluded FROM question_search s
+             WHERE ${matching} AND ${usedBefore(history)}`
+        : [empty];
+      const where =
+        history && !query.showUsed
+          ? Prisma.sql`${matching} AND NOT ${usedBefore(history)}`
+          : matching;
       const [{ total }] = await tx.$queryRaw<{ total: number }[]>`
         SELECT count(*)::int AS total FROM question_search s WHERE ${where}`;
       const groups = await tx.$queryRaw<{ difficulty: string; format: string; n: number }[]>`
@@ -95,7 +111,7 @@ export class InstitutionQuestionBank {
         counts.difficulty[g.difficulty] = (counts.difficulty[g.difficulty] ?? 0) + g.n;
         counts.format[g.format] = (counts.format[g.format] ?? 0) + g.n;
       }
-      if (total <= offset) return { ...empty, total, counts };
+      if (total <= offset) return { ...empty, total, counts, excluded };
       const order =
         query.sort === "oldest"
           ? Prisma.sql`s.published_at ASC, s.item_id ASC`
@@ -108,18 +124,33 @@ export class InstitutionQuestionBank {
         select: browseSelect,
       });
       const byId = new Map(rows.map((r) => [r.id, r]));
+      const usage = await usageOf(
+        tx,
+        institution.id,
+        categories,
+        rows.map((r) => r.itemId),
+        history,
+      );
       const items = page.flatMap((p) => {
         const row = byId.get(p.revision_id);
-        return row ? [{ ...browseOut(row), excerpt: excerpt(p.search_text) }] : [];
+        return row
+          ? [
+              {
+                ...browseOut(row),
+                excerpt: excerpt(p.search_text),
+                usage: usage.get(row.itemId) ?? null,
+              },
+            ]
+          : [];
       });
-      return { items, total, limit, offset, counts };
+      return { ...empty, items, total, counts, excluded };
     });
   }
 
   /** One published question of a licensed category; anything else is "not found". */
   question(req: Request, itemId: string) {
     return this.access.read(async (tx) => {
-      const categories = await this.scope(tx, req);
+      const { categories } = await this.scope(tx, req);
       const entry = await tx.questionSearch.findFirst({
         where: { itemId, categoryId: { in: categories } },
         select: { revisionId: true },
@@ -224,7 +255,7 @@ export class InstitutionQuestionBank {
   /** Subjects, chapters and topics of an edition in a licensed category. */
   outline(req: Request, versionId: string) {
     return this.access.read(async (tx) => {
-      const categories = await this.scope(tx, req);
+      const { categories } = await this.scope(tx, req);
       return editionOutline(tx, versionId, categories);
     });
   }
@@ -232,7 +263,7 @@ export class InstitutionQuestionBank {
   /** Previous-year examinations and years present in the licensed categories. */
   pyqFacets(req: Request, categoryId?: string) {
     return this.access.read(async (tx) => {
-      const categories = await this.scope(tx, req, categoryId);
+      const { categories } = await this.scope(tx, req, categoryId);
       if (!categories.length) return { exams: [], years: [] };
       return pyqFacetsOf(tx, categories);
     });

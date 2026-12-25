@@ -178,4 +178,12 @@ export class TemplateDetail extends OmitType(TemplateRow, ["sections", "subjects
   @ApiProperty({ type: Number }) maximum!: number;
   @ApiProperty({ type: [SavedBlueprintSection] }) sections!: SavedBlueprintSection[];
   @ApiProperty(labels) labels!: object;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    format: "date",
+    description:
+      "First day of the academic year that runs now. Null while its dates are not entered.",
+  })
+  yearStartsOn!: string | null;
 }

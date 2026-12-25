@@ -1520,6 +1520,158 @@ describe("Central question bank", () => {
       for (const asset of kept) await bank(`media/${asset}`, a.cookie).expect(404);
     });
 
+    it("keeps the answers and solutions of a finalized paper's own revisions, for authorized staff only", async () => {
+      // What Phase 7 will need for answer keys and solutions of papers already printed.
+      type Order = { label: string; order: number[] };
+      type Frozen = {
+        edit: number;
+        digest: string;
+        sets: Order[];
+        passages: Record<string, { body: Body }>;
+        sections: { questions: { revisionId: string; itemId: string; passageId: string }[] }[];
+      };
+      const at = await place("KEYS");
+      const a = await institution([at.categoryId]);
+      const passageOf = async (label: string, familyId?: string) =>
+        body<{ id: string; familyId: string }>(
+          await qb("post", "passages", {
+            categoryId: at.categoryId,
+            title: "Case study",
+            body: doc(label),
+            ...(familyId && { familyId }),
+          }).expect(201),
+        );
+      const v1 = await passageOf("Original passage");
+      const question = (n: number, passageId?: string) =>
+        mcq(at, {
+          body: doc(`Original question ${n}`),
+          solution: doc(`Original solution ${n}`),
+          ...(passageId && { structures: ["CASE_STUDY"], passageId, passageOrder: n }),
+        });
+      const list = [
+        await published(question(1, v1.id)),
+        await published(question(2, v1.id)),
+        await published(question(3)),
+        await published(question(4)),
+      ];
+      const papers = "institution/papers";
+      const { id } = body<{ id: string }>(
+        await api("post", papers, a.cookie, {
+          categoryId: at.categoryId,
+          versionId: at.versionId,
+          title: "Printed in two sets",
+          subtitle: "",
+          instructions: "",
+          subjects: [],
+          setCount: 2,
+          expectedEdit: 0,
+          sections: [
+            {
+              title: "A",
+              instructions: "",
+              marks: 100,
+              negative: 0,
+              questions: list.map((q) => ({ revisionId: q.head.id })),
+            },
+          ],
+        }).expect(201),
+      );
+      const read = async () =>
+        body<Frozen>(await api("get", `${papers}/${id}`, a.cookie).expect(200));
+      const { edit, digest: confirmed } = await read();
+      await api("post", `${papers}/${id}/finalize`, a.cookie, {
+        expectedEdit: edit,
+        digest: confirmed,
+      }).expect(200);
+      const before = await read();
+      type Secret = { answer: { optionId: string }; solution: unknown };
+      const secret = async (revisionId: string, cookie = owner) =>
+        body<Secret>(
+          await qb("get", `revisions/${revisionId}/secret`, undefined, cookie).expect(200),
+        );
+      const keys = new Map<string, Secret>();
+      for (const q of list) keys.set(q.head.id, await secret(q.head.id));
+
+      // The first question gets another answer, solution and passage; then two are archived.
+      const v2 = await passageOf("Corrected passage", v1.familyId);
+      const editing = body<Detail>(
+        await qb("post", `questions/${list[0].id}/revisions`, {
+          expectedEdit: list[0].edit,
+        }).expect(201),
+      );
+      const { categoryId: _category, ...corrected } = question(1, v2.id);
+      const [, second] = corrected.options;
+      const changed = body<Detail>(
+        await qb("put", `revisions/${editing.head.id}`, {
+          ...corrected,
+          body: doc("Corrected question"),
+          answer: { v: 1, kind: "single", optionId: second.id },
+          solution: doc("Corrected solution"),
+          expectedEdit: editing.head.edit,
+        }).expect(200),
+      );
+      const live = await publish(await approve(await submit(changed)));
+      for (const q of [live, list[2]])
+        await qb("post", `questions/${q.id}/archive`, { expectedEdit: q.edit }).expect(200);
+
+      // The paper still names and shows exactly what was printed.
+      const after = await read();
+      expect(after).toEqual(before);
+      const printed = after.sections.flatMap((s) => s.questions);
+      expect(printed.map((q) => q.revisionId)).toEqual(list.map((q) => q.head.id));
+      expect(printed.map((q) => q.passageId)).toEqual([v1.id, v1.id, null, null]);
+      expect(JSON.stringify(after.passages[v1.id])).toContain("Original passage");
+      expect(JSON.stringify(after)).not.toMatch(/Corrected|[Ss]olution|"answer"/);
+      expect(JSON.stringify([after.sections, after.passages])).not.toContain("digest");
+      expect(
+        await db.questionUsage.findMany({
+          where: { paperId: id },
+          select: { revisionId: true },
+        }),
+      ).toHaveLength(4);
+
+      // Staff who may read answers get the original key, by the numbers of every set.
+      const reader = await staff(["question.read", "question.answers.read"]);
+      expect(after.sets).toHaveLength(2);
+      for (const { order } of after.sets)
+        for (const number of order) {
+          const { revisionId } = printed[number - 1];
+          const found = await secret(revisionId, reader.cookie);
+          expect(found).toEqual(keys.get(revisionId));
+          expect(found.answer.optionId).toBe(list[number - 1].head.options[0]?.id);
+          expect(JSON.stringify(found.solution)).toContain(`Original solution ${number}`);
+        }
+      expect((await secret(live.head.id)).answer.optionId).toBe(second.id);
+      expect(
+        await db.auditLog.count({
+          where: { action: "question.answers.read", actorUserId: reader.id },
+        }),
+      ).toBe(8);
+      const plain = await staff(["question.read"]);
+      const first = `revisions/${list[0].head.id}`;
+      for (const cookie of [plain.cookie, a.cookie])
+        await qb("get", `${first}/secret`, undefined, cookie).expect(403);
+      await api("get", `admin/question-bank/${first}/secret`).expect(401);
+
+      // Nor can the database lose the key of a replaced or an archived question.
+      await inRollback(async (sql) => {
+        for (const q of [list[0], list[2]]) {
+          await expectRefused(
+            sql,
+            "UPDATE question_secrets SET answer = NULL, solution = NULL WHERE revision_id = $1",
+            /cannot change|permission denied/i,
+            [q.head.id],
+          );
+          await expectRefused(
+            sql,
+            "DELETE FROM question_secrets WHERE revision_id = $1",
+            /cannot change|permission denied/i,
+            [q.head.id],
+          );
+        }
+      });
+    });
+
     it("keeps no record when the image cannot be stored", async () => {
       const category = await place("STORAGE");
       chmodSync(mediaDir, 0o500);

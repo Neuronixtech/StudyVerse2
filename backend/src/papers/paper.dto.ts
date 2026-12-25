@@ -20,6 +20,8 @@ import {
   IsBoolean,
 } from "class-validator";
 import { FORMATS, LANGUAGES, SOURCE_KINDS, STRUCTURES } from "../questions/question-rules.js";
+import { ReuseDto } from "../questions/question.dto.js";
+import { SET_LABELS } from "./paper-sets.js";
 
 export const RULE_LIMITS = { section: 20, paper: 60, places: 100 } as const;
 export const MAX_QUESTIONS = 300;
@@ -301,6 +303,30 @@ export class PaperDto {
   @IsOptional()
   @IsUUID()
   blueprintVersionId?: string | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    minimum: 1,
+    maximum: SET_LABELS.length,
+    description:
+      "How many sets, A to D, to print: the same questions in different orders. Left out, a saved paper keeps its number and a new one has one set.",
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(SET_LABELS.length)
+  setCount?: number;
+
+  @ApiPropertyOptional({
+    type: ReuseDto,
+    description:
+      "Which used questions the paper leaves out. Left out, a saved paper keeps its choice and a new one leaves none out.",
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ReuseDto)
+  reuse?: ReuseDto;
 }
 
 /** A section as a random selection sees it: its limits, its questions and its rules. */
@@ -372,6 +398,40 @@ export class DrawScopeDto {
   @IsOptional()
   @IsBoolean()
   fill?: boolean;
+
+  @ApiPropertyOptional({
+    type: ReuseDto,
+    description: "Never draw a question this rules out. Left out, earlier uses do not matter.",
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ReuseDto)
+  reuse?: ReuseDto;
+}
+
+/** Asks how the questions of a draft, saved or not, have been used before. */
+export class UsageDto {
+  @ApiProperty({ type: String, format: "uuid" })
+  @IsUUID()
+  categoryId!: string;
+
+  @ApiProperty({ type: String, format: "uuid" })
+  @IsUUID()
+  versionId!: string;
+
+  @ApiProperty({ type: ReuseDto })
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ReuseDto)
+  reuse!: ReuseDto;
+
+  @ApiProperty({ type: [String], description: "Revisions of the draft." })
+  @IsArray()
+  @ArrayMaxSize(MAX_QUESTIONS)
+  @ArrayUnique()
+  @IsUUID("all", { each: true })
+  questions!: string[];
 }
 
 export class ReplacedDto {
@@ -440,6 +500,8 @@ export class DrawDto extends DrawScopeDto {
 
 export const STATUSES = ["DRAFT", "FINAL", "ARCHIVED"] as const;
 export const METHODS = ["MANUAL", "RANDOM", "MIXED", "EXPERT"] as const;
+/** Any paper whose questions count as used. */
+const USED = "USED";
 const SORTS = ["recent", "oldest", "title"] as const;
 
 export class LibraryQuery {
@@ -452,12 +514,13 @@ export class LibraryQuery {
   offset?: number | null;
 
   @ApiPropertyOptional({
-    enum: STATUSES,
-    description: "Without it, drafts and finalized papers. Archived papers only when asked for.",
+    enum: [...STATUSES, USED],
+    description:
+      "Without it, drafts and finalized papers. Archived papers only when asked for. USED: finalized and archived papers.",
   })
   @IsOptional()
-  @IsIn(STATUSES)
-  status?: (typeof STATUSES)[number];
+  @IsIn([...STATUSES, USED])
+  status?: (typeof STATUSES)[number] | typeof USED;
 
   @ApiPropertyOptional({ type: String, maxLength: 200, description: "Words in the title." })
   @IsOptional()

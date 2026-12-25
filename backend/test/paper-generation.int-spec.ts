@@ -320,6 +320,7 @@ describe("Random question selection", () => {
           inPassages: 0,
           blocked: 1,
           inPaper: 1,
+          usedBefore: 0,
         },
       ],
     });
