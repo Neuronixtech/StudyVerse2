@@ -62,10 +62,10 @@ describe("paper composition", () => {
     pins.get("0-1")!.passageId = "a";
     expect(scorePaper(draft, pins).presented).toBe(3);
   });
-  it("flags incomplete sections and mismatched declared marks", () => {
+  it("flags incomplete sections, and ignores a declared maximum", () => {
     const { draft, pins } = example([1]);
     draft.sections[0].answerCount = 2;
     draft.maximum = 300;
-    expect(scorePaper(draft, pins).issues).toHaveLength(2);
+    expect(scorePaper(draft, pins).issues).toEqual(["Add more questions to Section 0."]);
   });
 });

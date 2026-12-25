@@ -94,7 +94,7 @@ const copyOf = (
   questions: Picked[][] = [[], []],
   more: Json = {},
 ) => {
-  const { sections, subjects, minutes, instructions, maximum } = pattern();
+  const { sections, subjects, minutes, instructions } = pattern();
   return {
     categoryId: at.categoryId,
     versionId: at.versionId,
@@ -104,7 +104,6 @@ const copyOf = (
     subjects,
     minutes,
     instructions,
-    maximum,
     expectedEdit: 0,
     sections: sections.map((s, i) => ({
       ...s,
@@ -857,7 +856,6 @@ describe("Photon Expert blueprints", () => {
     expect(unfinished.issues).toEqual([
       "Part A has 3 of 4 questions.",
       "Part B has 0 of 3 questions.",
-      "Maximum marks differ from the section total.",
     ]);
 
     let edit = paper.edit;
@@ -880,9 +878,9 @@ describe("Photon Expert blueprints", () => {
     });
     expect(await put({ minutes: 60 })).toEqual(["DURATION"]);
     expect(await put({ instructions: "Changed" })).toEqual(["INSTRUCTIONS"]);
-    expect(
-      await put({ sections: [asSent(partA, 0, { marks: 200 }), asSent(partB, 1)], maximum: 1400 }),
-    ).toEqual(["MARKS"]);
+    expect(await put({ sections: [asSent(partA, 0, { marks: 200 }), asSent(partB, 1)] })).toEqual([
+      "MARKS",
+    ]);
     expect(
       await put({ sections: [asSent(partA, 0), asSent(partB, 1, { answerCount: 1 })] }),
     ).toEqual(["OPTIONAL"]);

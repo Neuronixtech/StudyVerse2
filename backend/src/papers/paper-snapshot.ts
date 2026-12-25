@@ -1,0 +1,168 @@
+import { canonicalJson, sha256 } from "../questions/question-content.js";
+import { contentOut, safeContent } from "../questions/question.views.js";
+import type { Transaction } from "../identity/security.js";
+import type { Prisma } from "../generated/prisma/client.js";
+
+/** Printed under every paper. */
+export const FOOTER = "Powered by Photon Educare";
+
+const templateSelect = {
+  id: true,
+  number: true,
+  state: true,
+  digest: true,
+  blueprint: { select: { name: true } },
+} as const satisfies Prisma.BlueprintVersionSelect;
+
+const paperSelect = {
+  id: true,
+  status: true,
+  finalizedAt: true,
+  archivedAt: true,
+  updatedAt: true,
+  edit: true,
+  title: true,
+  subtitle: true,
+  instructions: true,
+  examDate: true,
+  minutes: true,
+  categoryId: true,
+  versionId: true,
+  subjects: true,
+  method: true,
+  changes: true,
+  presented: true,
+  total: true,
+  blueprintVersion: { select: templateSelect },
+  version: {
+    select: {
+      edition: true,
+      state: true,
+      category: { select: { name: true } },
+      syllabus: {
+        select: {
+          name: true,
+          academicYear: true,
+          programme: {
+            select: { board: { select: { name: true } }, level: { select: { name: true } } },
+          },
+        },
+      },
+      offerings: {
+        orderBy: [{ position: "asc" }, { id: "asc" }],
+        select: { id: true, label: true },
+      },
+    },
+  },
+  sections: {
+    orderBy: { position: "asc" },
+    select: {
+      position: true,
+      title: true,
+      instructions: true,
+      offeringId: true,
+      format: true,
+      marks: true,
+      negative: true,
+      answerCount: true,
+      rules: true,
+      placements: {
+        orderBy: { position: "asc" },
+        select: {
+          revisionId: true,
+          itemId: true,
+          marks: true,
+          generationId: true,
+          revision: {
+            select: { format: true, offeringId: true, difficulty: true, passageId: true },
+          },
+        },
+      },
+    },
+  },
+} as const satisfies Prisma.ExamPaperSelect;
+
+export type Draft = NonNullable<Awaited<ReturnType<typeof readDraft>>>;
+
+/** A draft as it stands now, with the content of every question still eligible. */
+export async function readDraft(tx: Transaction, id: string) {
+  const paper = await tx.examPaper.findUnique({ where: { id }, select: paperSelect });
+  if (!paper) return null;
+  const rows = await tx.questionRevision.findMany({
+    where: {
+      id: { in: paper.sections.flatMap((s) => s.placements.map((q) => q.revisionId)) },
+      categoryId: paper.categoryId,
+      syllabusVersionId: paper.versionId,
+      state: "PUBLISHED",
+      searchEntry: { isNot: null },
+    },
+    select: { id: true, itemId: true, offeringId: true, searchText: true, ...safeContent },
+  });
+  return { paper, eligible: new Map(rows.map((r) => [r.id, r])) };
+}
+
+/**
+ * Everything the paper prints and how it was composed, and nothing that can change
+ * without the paper changing. Finalizing stores exactly this, so whatever is added here
+ * must never reveal an answer: a question revision's own digest covers its answer, and
+ * is left out for that reason.
+ */
+export function snapshotOf({ paper, eligible }: Draft, institutionName: string) {
+  const { blueprintVersion: template, version, sections } = paper;
+  const used = new Set([
+    ...paper.subjects,
+    ...sections.flatMap((s) => [
+      ...(s.offeringId ? [s.offeringId] : []),
+      ...s.placements.map((q) => q.revision.offeringId),
+    ]),
+  ]);
+  const passages = new Map(
+    [...eligible.values()].flatMap((q) => (q.passage ? [[q.passage.id, q.passage] as const] : [])),
+  );
+  return {
+    v: 1,
+    institutionName,
+    footer: FOOTER,
+    categoryId: paper.categoryId,
+    category: version.category.name,
+    versionId: paper.versionId,
+    version: {
+      edition: version.edition,
+      syllabus: version.syllabus,
+      // Only the paper's subjects, or all of them while nothing names one.
+      offerings: version.offerings.filter((o) => !used.size || used.has(o.id)),
+    },
+    title: paper.title,
+    subtitle: paper.subtitle,
+    examDate: paper.examDate,
+    minutes: paper.minutes,
+    // Always what the sections add up to, never a number typed in beside them.
+    maximum: paper.total,
+    instructions: paper.instructions,
+    subjects: paper.subjects,
+    method: paper.method,
+    template: template && {
+      versionId: template.id,
+      name: template.blueprint.name,
+      number: template.number,
+      digest: template.digest,
+    },
+    changes: paper.changes,
+    presented: paper.presented,
+    total: paper.total,
+    sections: sections.map(({ placements, ...s }) => ({
+      ...s,
+      questions: placements.map(({ revision, ...q }) => {
+        const row = eligible.get(q.revisionId);
+        return {
+          ...q,
+          ...revision,
+          content: row ? { ...contentOut(row), passage: null } : null,
+        };
+      }),
+    })),
+    passages: Object.fromEntries(passages),
+  };
+}
+export type Snapshot = ReturnType<typeof snapshotOf>;
+export const digestOf = (snapshot: Snapshot) => sha256(canonicalJson(snapshot));

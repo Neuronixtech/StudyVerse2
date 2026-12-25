@@ -256,6 +256,64 @@ export function examFixture() {
     });
     return rows.map((r) => ({ revisionId: r.id, itemId: r.itemId }));
   }
+  type Pinned = { revisionId: string; itemId: string };
+  /** Publishes a successor of a question, as the publication workflow does. */
+  async function supersede(q: Pinned) {
+    const id = randomUUID();
+    const now = new Date();
+    await db.$transaction(async (tx) => {
+      const { id: _id, ...row } = await tx.questionRevision.findUniqueOrThrow({
+        where: { id: q.revisionId },
+      });
+      await tx.questionRevision.create({
+        data: {
+          ...row,
+          body: { v: 1, blocks: [] },
+          id,
+          number: row.number + 1,
+          state: "DRAFT",
+          digest: null,
+          submittedAt: null,
+          approvedAt: null,
+          approvedById: null,
+          publishedAt: null,
+          publishedById: null,
+          basedOnId: q.revisionId,
+        },
+      });
+      await tx.questionRevision.update({
+        where: { id },
+        data: { state: "IN_REVIEW", digest: "b".repeat(64), submittedAt: now },
+      });
+      await tx.questionRevision.update({
+        where: { id },
+        data: { state: "APPROVED", approvedById: ownerId, approvedAt: now },
+      });
+      await tx.questionRevision.update({
+        where: { id: q.revisionId },
+        data: { state: "SUPERSEDED" },
+      });
+      await tx.questionRevision.update({
+        where: { id },
+        data: { state: "PUBLISHED", publishedById: ownerId, publishedAt: now },
+      });
+      await tx.questionBankItem.update({
+        where: { id: q.itemId },
+        data: { currentRevisionId: id, headRevisionId: id },
+      });
+      await tx.questionSearch.update({ where: { itemId: q.itemId }, data: { revisionId: id } });
+    });
+    return id;
+  }
+  /** Archives a question, as the workflow does. */
+  const withdraw = (q: Pinned) =>
+    db.$transaction([
+      db.questionBankItem.update({
+        where: { id: q.itemId },
+        data: { isArchived: true, archivedAt: new Date() },
+      }),
+      db.questionSearch.delete({ where: { itemId: q.itemId } }),
+    ]);
   const passage = async (at: Place, familyId = randomUUID(), number = 1) =>
     (
       await db.questionPassage.create({
@@ -318,5 +376,7 @@ export function examFixture() {
     questions,
     passage,
     shared,
+    supersede,
+    withdraw,
   };
 }

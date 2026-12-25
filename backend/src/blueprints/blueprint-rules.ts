@@ -201,7 +201,11 @@ export type Filled = {
  * first, then questions that its own rules do not account for. A paper that is only
  * unfinished has changed nothing.
  */
-export function changesFrom(template: Config, paper: Config, filled: readonly Filled[]): Change[] {
+export function changesFrom(
+  template: Omit<Config, "maximum">,
+  paper: Omit<Config, "maximum">,
+  filled: readonly Filled[],
+): Change[] {
   const changes = new Set<Change>();
   const differ = (change: Change, a: unknown, b: unknown) => {
     if (canonicalJson(a) !== canonicalJson(b)) changes.add(change);
@@ -209,7 +213,6 @@ export function changesFrom(template: Config, paper: Config, filled: readonly Fi
   differ("SUBJECTS", template.subjects.toSorted(), paper.subjects.toSorted());
   differ("DURATION", template.minutes, paper.minutes);
   differ("INSTRUCTIONS", text(template.instructions), text(paper.instructions));
-  differ("MARKS", template.maximum, paper.maximum);
   if (template.sections.length !== paper.sections.length) changes.add("SECTIONS");
   else
     template.sections.forEach((was, i) => {

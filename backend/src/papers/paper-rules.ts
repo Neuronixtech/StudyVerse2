@@ -11,7 +11,7 @@ export type Pin = {
 
 /** `planned`: how many questions each section should have, for a paper from a template. */
 export function scorePaper(
-  draft: PaperDto,
+  draft: Pick<PaperDto, "title" | "subjects" | "sections">,
   revisions: ReadonlyMap<string, Pin>,
   planned?: readonly number[],
 ) {
@@ -58,7 +58,5 @@ export function scorePaper(
     toAnswer += Math.min(answer, count);
   }
   if (items.size > 300) throw new BadRequestException("A paper can present at most 300 questions.");
-  if (draft.maximum != null && draft.maximum !== total)
-    issues.push("Maximum marks differ from the section total.");
   return { total, presented: items.size, toAnswer, issues };
 }

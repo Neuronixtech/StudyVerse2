@@ -135,25 +135,37 @@ export class InstitutionQuestionBank {
   }
 
   /**
-   * An image shown by a published, licensed question (prompt, option or passage).
-   * Images used only in answers or solutions are never served to institutions.
+   * An image shown by a published, licensed question (prompt, option or passage), or by
+   * a question in one of the institution's own finalized papers, whatever became of that
+   * question since. Images used only in answers or solutions are never served to
+   * institutions.
    */
   async image(req: Request, assetId: string) {
     const asset = await this.access.read(async (tx) => {
-      const categories = await this.scope(tx, req);
+      const { institution, categories: licensed } = await this.access.entitled(tx, req);
+      const categories = licensed.map((c) => c.id);
       if (!categories.length) throw imageNotFound();
       const [found] = await tx.$queryRaw<{ storage_key: string; mime_type: string }[]>`
         SELECT a.storage_key, a.mime_type FROM media_assets a
          WHERE a.id = ${assetId}::uuid
            AND a.category_id = ANY(${categories}::uuid[])
-           AND EXISTS (
+           AND (EXISTS (
              SELECT 1 FROM question_search s
               WHERE s.category_id = a.category_id
                 AND (EXISTS (SELECT 1 FROM question_revision_assets u
                               WHERE u.revision_id = s.revision_id AND u.asset_id = a.id AND u.usage = 'PROMPT')
                      OR EXISTS (SELECT 1 FROM question_revisions r
                                   JOIN question_passage_assets p ON p.passage_id = r.passage_id
-                                 WHERE r.id = s.revision_id AND p.asset_id = a.id)))`;
+                                 WHERE r.id = s.revision_id AND p.asset_id = a.id)))
+             OR EXISTS (
+             SELECT 1 FROM question_revision_assets u
+               JOIN question_usages x ON x.revision_id = u.revision_id
+              WHERE u.asset_id = a.id AND u.usage = 'PROMPT' AND x.institution_id = ${institution.id}::uuid)
+             OR EXISTS (
+             SELECT 1 FROM question_passage_assets p
+               JOIN question_revisions r ON r.passage_id = p.passage_id
+               JOIN question_usages x ON x.revision_id = r.id
+              WHERE p.asset_id = a.id AND x.institution_id = ${institution.id}::uuid))`;
       if (!found) throw imageNotFound();
       return { storageKey: found.storage_key, mimeType: found.mime_type };
     });

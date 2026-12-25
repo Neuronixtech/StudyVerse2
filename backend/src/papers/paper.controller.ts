@@ -15,11 +15,22 @@ import { ApiBody, ApiResponse, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { createValidationPipe as valid } from "../common/errors/validation.js";
 import { BrowserRoute, EditingRoute } from "../identity/auth.guard.js";
-import { DiscardDto, DrawDto, DrawScopeDto, PageQuery, PaperDto } from "./paper.dto.js";
+import {
+  DiscardDto,
+  DrawDto,
+  DrawScopeDto,
+  DuplicateDto,
+  FinalizeDto,
+  LibraryQuery,
+  PaperDto,
+} from "./paper.dto.js";
 import { PaperGeneration } from "./paper-generation.service.js";
 import {
   DrawOutcome,
+  PaperCopy,
+  PaperFinalized,
   PaperSaved,
+  PaperStatus,
   PaperDetail,
   PaperLibraryPage,
   PaperId,
@@ -38,8 +49,8 @@ export class PaperController {
   ) {}
   @Get()
   @ApiResponse({ status: 200, type: PaperLibraryPage })
-  list(@Req() req: Request, @Query(valid(PageQuery)) query: PageQuery) {
-    return this.papers.list(req, query.offset ?? 0);
+  list(@Req() req: Request, @Query(valid(LibraryQuery)) query: LibraryQuery) {
+    return this.papers.list(req, query);
   }
   @Post("draws")
   @HttpCode(200)
@@ -81,7 +92,7 @@ export class PaperController {
   @Put(":id")
   @ApiBody({ type: PaperDto })
   @ApiResponse({ status: 200, type: PaperSaved })
-  @ApiResponse({ status: 409, description: "Draft edit conflict" })
+  @ApiResponse({ status: 409, description: "edit_conflict or paper_finalized" })
   save(
     @Req() req: Request,
     @Param("id", ParseUUIDPipe) id: string,
@@ -99,5 +110,59 @@ export class PaperController {
     @Body(valid(DiscardDto)) dto: DiscardDto,
   ) {
     return this.papers.discard(req, id, dto.expectedEdit);
+  }
+  @Post(":id/finalize")
+  @HttpCode(200)
+  @ApiBody({ type: FinalizeDto })
+  @ApiResponse({
+    status: 200,
+    type: PaperFinalized,
+    description:
+      "The paper is frozen and its questions are recorded as used. Repeating the same request returns the same result.",
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      "incomplete (errors lists the points), stale_preview, edit_conflict or paper_finalized. Nothing was changed.",
+  })
+  finalize(
+    @Req() req: Request,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(valid(FinalizeDto)) dto: FinalizeDto,
+  ) {
+    return this.papers.finalize(req, id, dto);
+  }
+  @Post(":id/archive")
+  @HttpCode(200)
+  @ApiResponse({ status: 200, type: PaperStatus })
+  @ApiResponse({ status: 409, description: "invalid_transition: the paper is a draft" })
+  archive(@Req() req: Request, @Param("id", ParseUUIDPipe) id: string) {
+    return this.papers.archive(req, id);
+  }
+  @Post(":id/restore")
+  @HttpCode(200)
+  @ApiResponse({ status: 200, type: PaperStatus })
+  @ApiResponse({ status: 409, description: "invalid_transition: the paper is a draft" })
+  restore(@Req() req: Request, @Param("id", ParseUUIDPipe) id: string) {
+    return this.papers.restore(req, id);
+  }
+  @Post(":id/duplicate")
+  @ApiBody({ type: DuplicateDto })
+  @ApiResponse({
+    status: 201,
+    type: PaperCopy,
+    description: "A new draft, or the one this key already made. No use of a question is recorded.",
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      "syllabus_inactive, request_reused (the key copied another paper) or copy_discarded (the copy it made is gone)",
+  })
+  duplicate(
+    @Req() req: Request,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(valid(DuplicateDto)) dto: DuplicateDto,
+  ) {
+    return this.papers.duplicate(req, id, dto.requestKey);
   }
 }

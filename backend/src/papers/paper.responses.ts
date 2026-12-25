@@ -2,9 +2,10 @@ import { ApiProperty, OmitType } from "@nestjs/swagger";
 import { QuestionContent } from "../questions/question.responses.js";
 import { CHANGES } from "../blueprints/blueprint-rules.js";
 import { DIFFICULTIES } from "../questions/question-rules.js";
-import { PaperDto, SectionDto, PlacementDto } from "./paper.dto.js";
+import { METHODS, PaperDto, SectionDto, PlacementDto, STATUSES } from "./paper.dto.js";
 
 const uuid = { type: String, format: "uuid" } as const;
+const instant = { type: String, format: "date-time" } as const;
 export class PaperId {
   @ApiProperty(uuid) id!: string;
 }
@@ -21,6 +22,34 @@ export class PaperSaved extends PaperId {
       "What differs from the template this paper was copied from. Not empty: the paper is Customized. Always empty without a template.",
   })
   changes!: string[];
+}
+const DIGEST = "SHA-256 of everything the paper prints and how it was composed.";
+class Lifecycle extends PaperId {
+  @ApiProperty({ type: Number }) edit!: number;
+  @ApiProperty({
+    enum: STATUSES,
+    description: "Only a DRAFT can be edited. A FINAL paper can be ARCHIVED and restored.",
+  })
+  status!: string;
+  @ApiProperty({ ...instant, nullable: true }) finalizedAt!: string | null;
+  @ApiProperty({ ...instant, nullable: true }) archivedAt!: string | null;
+}
+export class PaperStatus extends Lifecycle {}
+export class PaperFinalized extends Lifecycle {
+  @ApiProperty({ type: String, description: DIGEST }) digest!: string;
+}
+export class PaperCopy extends PaperId {
+  @ApiProperty({ type: Number }) edit!: number;
+  @ApiProperty({
+    type: Number,
+    description: "Questions that must be replaced: no longer eligible.",
+  })
+  unavailable!: number;
+  @ApiProperty({
+    type: Boolean,
+    description: "The source named a template that is not offered now, so the copy names none.",
+  })
+  templateDropped!: boolean;
 }
 class PaperTemplate {
   @ApiProperty(uuid) versionId!: string;
@@ -39,14 +68,17 @@ class LibraryEntry extends OmitType(PaperSaved, ["issues"] as const) {
   })
   subjects!: string[];
   @ApiProperty({
-    enum: ["MANUAL", "RANDOM", "MIXED", "EXPERT"],
+    enum: METHODS,
     description:
       "Whether the questions were picked by hand, drawn at random, or both. EXPERT: copied from a Photon Expert template.",
   })
   method!: string;
   @ApiProperty({ type: PaperTemplate, nullable: true }) template!: PaperTemplate | null;
-  @ApiProperty({ enum: ["DRAFT"] }) status!: string;
-  @ApiProperty({ type: String, format: "date-time" }) updatedAt!: string;
+  @ApiProperty({ enum: STATUSES }) status!: string;
+  @ApiProperty({ type: String, nullable: true }) examDate!: string | null;
+  @ApiProperty(instant) updatedAt!: string;
+  @ApiProperty({ ...instant, nullable: true }) finalizedAt!: string | null;
+  @ApiProperty({ ...instant, nullable: true }) archivedAt!: string | null;
 }
 export class PaperLibraryPage {
   @ApiProperty({ type: [LibraryEntry] }) items!: LibraryEntry[];
@@ -60,7 +92,7 @@ class SelectedQuestion extends PlacementDto {
   @ApiProperty({ type: String }) format!: string;
   @ApiProperty({ type: String, nullable: true }) difficulty!: string | null;
   @ApiProperty({ ...uuid, nullable: true }) passageId!: string | null;
-  @ApiProperty({ type: String }) excerpt!: string;
+  @ApiProperty({ type: String, description: "Empty for a finalized paper." }) excerpt!: string;
   @ApiProperty({
     type: QuestionContent,
     nullable: true,
@@ -79,9 +111,25 @@ export class PaperDetail extends OmitType(PaperDto, [
 ] as const) {
   @ApiProperty(uuid) id!: string;
   @ApiProperty({ type: Number }) edit!: number;
+  @ApiProperty({
+    enum: STATUSES,
+    description:
+      "A DRAFT is returned as it stands now; any other paper exactly as it was finalized, apart from its status and whether its template and edition are still current.",
+  })
+  status!: string;
+  @ApiProperty({ ...instant, nullable: true }) finalizedAt!: string | null;
+  @ApiProperty({ ...instant, nullable: true }) archivedAt!: string | null;
+  @ApiProperty(instant) updatedAt!: string;
+  @ApiProperty({ type: String, description: DIGEST + " Finalizing a draft must quote it." })
+  digest!: string;
+  @ApiProperty({ enum: METHODS }) method!: string;
+  @ApiProperty({ type: Number }) presented!: number;
+  @ApiProperty({ type: Number }) total!: number;
+  @ApiProperty({ type: String }) category!: string;
   @ApiProperty({ type: PaperTemplate, nullable: true }) template!: PaperTemplate | null;
   @ApiProperty({ enum: CHANGES, isArray: true }) changes!: string[];
   @ApiProperty({ type: String }) institutionName!: string;
+  @ApiProperty({ type: String, description: "Printed at the end of the paper." }) footer!: string;
   @ApiProperty({
     type: "object",
     additionalProperties: true,

@@ -1448,6 +1448,78 @@ describe("Central question bank", () => {
       await bank(`media/${prompt.id}`, licensed.cookie).expect(404);
     });
 
+    it("keeps serving the images of an institution's finalized papers, to that institution only", async () => {
+      const prompt = await uploadVariant(neet.categoryId, "kept prompt " + tag());
+      const passageImage = await uploadVariant(neet.categoryId, "kept passage " + tag());
+      const solution = await uploadVariant(neet.categoryId, "kept solution " + tag());
+      const passage = body<{ id: string }>(
+        await qb("post", "passages", {
+          categoryId: neet.categoryId,
+          title: "Figure",
+          language: "en",
+          body: { v: 1, blocks: [image(passageImage)] },
+        }).expect(201),
+      );
+      const q = await published(
+        mcq(neet, {
+          passageId: passage.id,
+          passageOrder: 1,
+          structures: ["PASSAGE"],
+          body: { v: 1, blocks: [{ kind: "paragraph", children: [text("Label")] }, image(prompt)] },
+          solution: { v: 1, blocks: [image(solution)] },
+        }),
+      );
+      const a = await institution([neet.categoryId]);
+      const b = await institution([neet.categoryId]);
+      const papers = "institution/papers";
+      const saved = async (cookie: string) => {
+        const { id } = body<{ id: string }>(
+          await api("post", papers, cookie, {
+            categoryId: neet.categoryId,
+            versionId: neet.versionId,
+            title: "With figures",
+            subtitle: "",
+            instructions: "",
+            subjects: [],
+            expectedEdit: 0,
+            sections: [
+              {
+                title: "A",
+                instructions: "",
+                marks: 100,
+                negative: 0,
+                questions: [{ revisionId: q.head.id }],
+              },
+            ],
+          }).expect(201),
+        );
+        return body<{ id: string; digest: string }>(
+          await api("get", `${papers}/${id}`, cookie).expect(200),
+        );
+      };
+      const { id, digest: confirmed } = await saved(a.cookie);
+      await saved(b.cookie); // stays a draft
+      await api("post", `${papers}/${id}/finalize`, a.cookie, {
+        expectedEdit: 1,
+        digest: confirmed,
+      }).expect(200);
+      await qb("post", `questions/${q.id}/archive`, { expectedEdit: q.edit }).expect(200);
+      const kept = [prompt, passageImage];
+      for (const asset of kept) {
+        await bank(`media/${asset}`, a.cookie).expect(200);
+        await bank(`media/${asset}`, b.cookie).expect(404);
+      }
+      await bank(`media/${solution}`, a.cookie).expect(404);
+      await api("post", `${papers}/${id}/archive`, a.cookie).expect(200);
+      await bank(`media/${prompt}`, a.cookie).expect(200);
+      // Without the licence the paper is closed, and its images with it.
+      await db.institutionCategoryGrant.updateMany({
+        where: { institutionId: a.id, revokedAt: null },
+        data: { revokedAt: new Date(), revokedById: ownerId },
+      });
+      for (const asset of kept) await bank(`media/${asset}`, a.cookie).expect(404);
+    });
+
     it("keeps no record when the image cannot be stored", async () => {
       const category = await place("STORAGE");
       chmodSync(mediaDir, 0o500);

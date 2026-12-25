@@ -7055,6 +7055,68 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Without it, drafts and finalized papers. Archived papers only when asked for.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "FINAL",
+                "ARCHIVED"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Words in the title.",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MANUAL",
+                "RANDOM",
+                "MIXED",
+                "EXPERT"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "By last change or finalization, or by title. Archiving does not count.",
+            "schema": {
+              "default": "recent",
+              "type": "string",
+              "enum": [
+                "recent",
+                "oldest",
+                "title"
+              ]
+            }
           }
         ],
         "responses": {
@@ -7328,7 +7390,7 @@
             "description": "Forbidden"
           },
           "409": {
-            "description": "Draft edit conflict"
+            "description": "edit_conflict or paper_finalized"
           },
           "429": {
             "description": "Rate limit exceeded"
@@ -7386,6 +7448,226 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/finalize": {
+      "post": {
+        "operationId": "PaperController_finalize_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinalizeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The paper is frozen and its questions are recorded as used. Repeating the same request returns the same result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperFinalized"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "incomplete (errors lists the points), stale_preview, edit_conflict or paper_finalized. Nothing was changed."
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/archive": {
+      "post": {
+        "operationId": "PaperController_archive_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "invalid_transition: the paper is a draft"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/restore": {
+      "post": {
+        "operationId": "PaperController_restore_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "invalid_transition: the paper is a draft"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/duplicate": {
+      "post": {
+        "operationId": "PaperController_duplicate_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "A new draft, or the one this key already made. No use of a question is recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperCopy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "syllabus_inactive, request_reused (the key copied another paper) or copy_discarded (the copy it made is gone)"
           },
           "429": {
             "description": "Rate limit exceeded"
@@ -13334,12 +13616,28 @@
           "status": {
             "type": "string",
             "enum": [
-              "DRAFT"
+              "DRAFT",
+              "FINAL",
+              "ARCHIVED"
             ]
+          },
+          "examDate": {
+            "type": "string",
+            "nullable": true
           },
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "finalizedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "required": [
@@ -13355,7 +13653,10 @@
           "method",
           "template",
           "status",
-          "updatedAt"
+          "examDate",
+          "updatedAt",
+          "finalizedAt",
+          "archivedAt"
         ]
       },
       "PaperLibraryPage": {
@@ -13775,7 +14076,8 @@
             "nullable": true
           },
           "excerpt": {
-            "type": "string"
+            "type": "string",
+            "description": "Empty for a finalized paper."
           },
           "content": {
             "nullable": true,
@@ -14110,7 +14412,8 @@
             "type": "number"
           },
           "maximum": {
-            "type": "number"
+            "type": "number",
+            "description": "Calculated from the sections, so it is best left out. A value other than the calculated one is refused."
           },
           "id": {
             "type": "string",
@@ -14118,6 +14421,51 @@
           },
           "edit": {
             "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "FINAL",
+              "ARCHIVED"
+            ],
+            "description": "A DRAFT is returned as it stands now; any other paper exactly as it was finalized, apart from its status and whether its template and edition are still current."
+          },
+          "finalizedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of everything the paper prints and how it was composed. Finalizing a draft must quote it."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "MANUAL",
+              "RANDOM",
+              "MIXED",
+              "EXPERT"
+            ]
+          },
+          "presented": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "category": {
+            "type": "string"
           },
           "template": {
             "nullable": true,
@@ -14149,6 +14497,10 @@
           "institutionName": {
             "type": "string"
           },
+          "footer": {
+            "type": "string",
+            "description": "Printed at the end of the paper."
+          },
           "version": {
             "type": "object",
             "additionalProperties": true,
@@ -14175,9 +14527,19 @@
           "subjects",
           "id",
           "edit",
+          "status",
+          "finalizedAt",
+          "archivedAt",
+          "updatedAt",
+          "digest",
+          "method",
+          "presented",
+          "total",
+          "category",
           "template",
           "changes",
           "institutionName",
+          "footer",
           "version",
           "passages",
           "sections"
@@ -14281,7 +14643,8 @@
             "type": "number"
           },
           "maximum": {
-            "type": "number"
+            "type": "number",
+            "description": "Calculated from the sections, so it is best left out. A value other than the calculated one is refused."
           },
           "expectedEdit": {
             "type": "number"
@@ -14383,6 +14746,143 @@
         },
         "required": [
           "id"
+        ]
+      },
+      "FinalizeDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The digest returned with the draft that was previewed."
+          }
+        },
+        "required": [
+          "expectedEdit",
+          "digest"
+        ]
+      },
+      "PaperFinalized": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "FINAL",
+              "ARCHIVED"
+            ],
+            "description": "Only a DRAFT can be edited. A FINAL paper can be ARCHIVED and restored."
+          },
+          "finalizedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of everything the paper prints and how it was composed."
+          }
+        },
+        "required": [
+          "id",
+          "edit",
+          "status",
+          "finalizedAt",
+          "archivedAt",
+          "digest"
+        ]
+      },
+      "PaperStatus": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "FINAL",
+              "ARCHIVED"
+            ],
+            "description": "Only a DRAFT can be edited. A FINAL paper can be ARCHIVED and restored."
+          },
+          "finalizedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "edit",
+          "status",
+          "finalizedAt",
+          "archivedAt"
+        ]
+      },
+      "DuplicateDto": {
+        "type": "object",
+        "properties": {
+          "requestKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Chosen by the client for one copy. Repeating a request with its key returns that copy; a new key makes another."
+          }
+        },
+        "required": [
+          "requestKey"
+        ]
+      },
+      "PaperCopy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "unavailable": {
+            "type": "number",
+            "description": "Questions that must be replaced: no longer eligible."
+          },
+          "templateDropped": {
+            "type": "boolean",
+            "description": "The source named a template that is not offered now, so the copy names none."
+          }
+        },
+        "required": [
+          "id",
+          "edit",
+          "unavailable",
+          "templateDropped"
         ]
       },
       "BlueprintCategory": {

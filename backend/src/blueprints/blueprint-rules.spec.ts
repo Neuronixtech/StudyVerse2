@@ -149,7 +149,8 @@ describe("Customized", () => {
     expect(changes({ subjects: [] })).toEqual(["SUBJECTS"]);
     expect(changes({ minutes: 90 })).toEqual(["DURATION"]);
     expect(changes({ instructions: "Other" })).toEqual(["INSTRUCTIONS"]);
-    expect(changes({ maximum: 2000 })).toEqual(["MARKS"]);
+    // It follows from the sections, which are compared one by one.
+    expect(changes({ maximum: 2000 })).toEqual([]);
     expect(changes({ sections: [a] }, [none])).toEqual(["SECTIONS"]);
     expect(changes({ sections: [b, a] })).toContain("SECTIONS");
     expect(withA({ title: "Part One" })).toEqual(["SECTIONS"]);

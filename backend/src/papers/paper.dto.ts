@@ -266,7 +266,11 @@ export class PaperDto {
   @Max(10080)
   minutes?: number | null;
 
-  @ApiPropertyOptional({ type: Number })
+  @ApiPropertyOptional({
+    type: Number,
+    description:
+      "Calculated from the sections, so it is best left out. A value other than the calculated one is refused.",
+  })
   @IsOptional()
   @IsInt()
   @Min(1)
@@ -434,7 +438,11 @@ export class DrawDto extends DrawScopeDto {
   avoid?: string[];
 }
 
-export class PageQuery {
+export const STATUSES = ["DRAFT", "FINAL", "ARCHIVED"] as const;
+export const METHODS = ["MANUAL", "RANDOM", "MIXED", "EXPERT"] as const;
+const SORTS = ["recent", "oldest", "title"] as const;
+
+export class LibraryQuery {
   @ApiPropertyOptional({ type: Number })
   @IsOptional()
   @Type(() => Number)
@@ -442,6 +450,39 @@ export class PageQuery {
   @Min(0)
   @Max(1000000)
   offset?: number | null;
+
+  @ApiPropertyOptional({
+    enum: STATUSES,
+    description: "Without it, drafts and finalized papers. Archived papers only when asked for.",
+  })
+  @IsOptional()
+  @IsIn(STATUSES)
+  status?: (typeof STATUSES)[number];
+
+  @ApiPropertyOptional({ type: String, maxLength: 200, description: "Words in the title." })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  q?: string;
+
+  @ApiPropertyOptional({ type: String, format: "uuid" })
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string;
+
+  @ApiPropertyOptional({ enum: METHODS })
+  @IsOptional()
+  @IsIn(METHODS)
+  method?: (typeof METHODS)[number];
+
+  @ApiPropertyOptional({
+    enum: SORTS,
+    default: "recent",
+    description: "By last change or finalization, or by title. Archiving does not count.",
+  })
+  @IsOptional()
+  @IsIn(SORTS)
+  sort?: (typeof SORTS)[number];
 }
 
 export class DiscardDto {
@@ -450,4 +491,26 @@ export class DiscardDto {
   @Min(1)
   @Max(2147483646)
   expectedEdit!: number;
+}
+
+export class DuplicateDto {
+  @ApiProperty({
+    type: String,
+    format: "uuid",
+    description:
+      "Chosen by the client for one copy. Repeating a request with its key returns that copy; a new key makes another.",
+  })
+  @IsUUID()
+  requestKey!: string;
+}
+
+/** The institution's confirmation of one exact paper. */
+export class FinalizeDto extends DiscardDto {
+  @ApiProperty({
+    type: String,
+    pattern: "^[0-9a-f]{64}$",
+    description: "The digest returned with the draft that was previewed.",
+  })
+  @Matches(/^[0-9a-f]{64}$/)
+  digest!: string;
 }

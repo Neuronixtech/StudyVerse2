@@ -87,10 +87,20 @@ const text = (value: string) => ({
 describe("Random question selection", () => {
   let app: NestExpressApplication;
   let db: PrismaService;
-  let ownerId: string;
   let owner: string;
 
-  const { current, api, institution, cancel, revoke, place, questions, shared } = examFixture();
+  const {
+    current,
+    api,
+    institution,
+    cancel,
+    revoke,
+    place,
+    questions,
+    shared,
+    supersede,
+    withdraw,
+  } = examFixture();
 
   const draw = (cookie: string, payload: Json) =>
     api("post", "institution/papers/draws", cookie, payload);
@@ -101,7 +111,7 @@ describe("Random question selection", () => {
     api("post", "admin/question-bank/" + path, owner, payload);
 
   beforeAll(() => {
-    ({ app, db, owner, ownerId } = current());
+    ({ app, db, owner } = current());
   });
 
   it("applies every academic filter, and counts what each rule can choose from", async () => {
@@ -442,54 +452,7 @@ describe("Random question selection", () => {
     const at = await place();
     const a = await institution([at.categoryId]);
     const [q, other] = await questions(at, many(2));
-    // Publish a successor of the first question, as the publication workflow does.
-    const successor = randomUUID();
-    const now = new Date();
-    await db.$transaction(async (tx) => {
-      const { id: _id, ...row } = await tx.questionRevision.findUniqueOrThrow({
-        where: { id: q.revisionId },
-      });
-      await tx.questionRevision.create({
-        data: {
-          ...row,
-          body: { v: 1, blocks: [] },
-          id: successor,
-          number: 2,
-          state: "DRAFT",
-          digest: null,
-          submittedAt: null,
-          approvedAt: null,
-          approvedById: null,
-          publishedAt: null,
-          publishedById: null,
-          basedOnId: q.revisionId,
-        },
-      });
-      await tx.questionRevision.update({
-        where: { id: successor },
-        data: { state: "IN_REVIEW", digest: "b".repeat(64), submittedAt: now },
-      });
-      await tx.questionRevision.update({
-        where: { id: successor },
-        data: { state: "APPROVED", approvedById: ownerId, approvedAt: now },
-      });
-      await tx.questionRevision.update({
-        where: { id: q.revisionId },
-        data: { state: "SUPERSEDED" },
-      });
-      await tx.questionRevision.update({
-        where: { id: successor },
-        data: { state: "PUBLISHED", publishedById: ownerId, publishedAt: now },
-      });
-      await tx.questionBankItem.update({
-        where: { id: q.itemId },
-        data: { currentRevisionId: successor, headRevisionId: successor },
-      });
-      await tx.questionSearch.update({
-        where: { itemId: q.itemId },
-        data: { revisionId: successor },
-      });
-    });
+    const successor = await supersede(q);
     const kept = section([], [q.revisionId]);
     expect(
       ids(drawn(await outcome(a.cookie, request6b(at, [kept, section([{ count: 1 }])])))),
@@ -518,13 +481,7 @@ describe("Random question selection", () => {
     // Keys belong to one institution: another's key says nothing about it.
     expect((await outcome(b.cookie, payload)).id).not.toBe(both[0].id);
     const [gone] = drawn(both[0]);
-    await db.$transaction([
-      db.questionSearch.delete({ where: { itemId: gone.itemId } }),
-      db.questionBankItem.update({
-        where: { id: gone.itemId },
-        data: { isArchived: true, archivedAt: new Date() },
-      }),
-    ]);
+    await withdraw(gone);
     const replay = await outcome(a.cookie, payload);
     expect(ids(drawn(replay))).toEqual(ids(drawn(both[0])));
     expect(drawn(replay)[0]).toMatchObject({
