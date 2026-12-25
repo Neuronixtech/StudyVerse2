@@ -54,6 +54,8 @@ Use the same authorized examples for question, key, solution and classroom PDF t
 
 ## 6. Manual builder and My Exam Papers
 
+> For institutional papers this step was built in Phases 6A to 6D of the approved [delivery brief](CLAUDE_IMPLEMENTATION.md). Finalizing, archiving, copying and the library filters are in [Phase 6D](PAPER_FINALIZATION_PHASE_6D_REPORT.md). Scored online delivery is not included.
+
 **FR-02, FR-03, FR-08, FR-14, FR-17, FR-19–FR-21.** Depends on Phase 5.
 
 - Deliver filtered manual selection, ordering, section and basic marking settings, library search, save, freeze, archive and traced clone. Demonstrate retrieval of the identical frozen version after a bank correction.
@@ -78,7 +80,7 @@ Use the same authorized examples for question, key, solution and classroom PDF t
 
 ## 9. Advanced blueprints and Random
 
-> Random selection for institutional drafts was built in Phase 6B of the approved [delivery brief](CLAUDE_IMPLEMENTATION.md), ahead of this step. See the [Phase 6B report](RANDOM_GENERATION_PHASE_6B_REPORT.md). Blueprints followed in [Phase 6C](PHOTON_EXPERT_PHASE_6C_REPORT.md). History exclusion, reservation and approved examination patterns remain here.
+> Random selection for institutional drafts was built in Phase 6B of the approved [delivery brief](CLAUDE_IMPLEMENTATION.md), ahead of this step. See the [Phase 6B report](RANDOM_GENERATION_PHASE_6B_REPORT.md). Blueprints followed in [Phase 6C](PHOTON_EXPERT_PHASE_6C_REPORT.md). [Phase 6D](PAPER_FINALIZATION_PHASE_6D_REPORT.md) records which questions an institution has used. Excluding them, reservation and approved examination patterns remain here.
 
 **FR-02, FR-07, FR-08, FR-10, FR-12, FR-15, FR-17–FR-21.** Depends on Phases 4–8 and approved patterns.
 
@@ -88,7 +90,7 @@ Use the same authorized examples for question, key, solution and classroom PDF t
 
 ## 10. Photon Expert
 
-> Phase 6C of the approved delivery brief built Photon Expert on published blueprints: authoring, publication, withdrawal, and independent institution copies with source lineage. See the [Phase 6C report](PHOTON_EXPERT_PHASE_6C_REPORT.md). Endorsing complete frozen papers remains here, because it depends on finalization.
+> Phase 6C of the approved delivery brief built Photon Expert on published blueprints: authoring, publication, withdrawal, and independent institution copies with source lineage. See the [Phase 6C report](PHOTON_EXPERT_PHASE_6C_REPORT.md). Institutional papers can be finalized since [Phase 6D](PAPER_FINALIZATION_PHASE_6D_REPORT.md). Endorsing complete papers by Photon Educare remains here.
 
 **FR-02, FR-03, FR-16, FR-17, FR-19–FR-21.** Depends on the frozen library and Phase 9 pattern validation.
 
@@ -100,6 +102,7 @@ Use the same authorized examples for question, key, solution and classroom PDF t
 
 **FR-03, FR-04, FR-06, FR-09, FR-12, FR-17, FR-20–FR-25, FR-28.** Depends on Phases 5–6, Phase 8 release controls and rendering feasibility. Accept all supported creation modes.
 
+- **Prerequisite for Phase 7A of the delivery brief: institution logos.** The application stores no logo yet, so finalized papers freeze only the institution's name and the footer. Before any PDF is generated, institutions need a logo that is uploaded, checked, stored privately and versioned, and finalization must freeze the version used. Deferred by decision of 25 December 2026.
 - Deliver four PDF variants, exact preview, approved page and classroom controls, private jobs, durable downloads and regeneration. Preserve immutable output manifests, object checksums and explicit deletion history.
 - Validate numbering, answer mapping, math, long options, figures, scripts and page breaks against approved specimens. Test revoked jobs, restricted previews, stale worker completion, embargoes, restoration, independent file removal and retrieval without automatic expiry.
 - Resolve RQ-06, RQ-14–RQ-21. Done when reviewers accept all four authorized outputs from a single frozen version and unauthorized delivery fails across variants.

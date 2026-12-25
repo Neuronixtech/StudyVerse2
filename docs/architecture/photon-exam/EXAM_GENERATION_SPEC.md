@@ -53,4 +53,14 @@ Freeze pins academic and display labels, instructions, title, marks, effective p
 
 A render manifest pins template, renderer, font and brand versions, ordered numbering and labels. Use the same map for question, key and solution pages. Support header image, institute, title, date/time visibility, duration, watermark image/text, border and preview. Starting number and content-aware option layout are provisional. For classroom PDFs support title, subtitle, creator, light/dark theme, normal/medium/large type, regular/bold weight, top/left/right alignment, alphabetic/numeric labels, PYQ remarks and preview. Default to questions only pending RQ-21. Authorize restricted variants separately. Store output bytes and exact preview with no time-based expiry. [Asset delivery](QUESTION_INGESTION_SPEC.md)
 
+### Implemented in Phase 6D
+
+[Finalization](PAPER_FINALIZATION_PHASE_6D_REPORT.md) freezes institutional papers of all three methods.
+
+- **What is frozen.** Institution name and footer, category, syllabus and subject names, title, subtitle, date, duration, maximum and instructions. For each section its order, rules, marks, negative marks and optional answers. For each question its revision, position, marks, full text and options in order, with shared passages. For template papers also the template's name, version and digest, and what was customized.
+- **What stays elsewhere.** Answers and solutions belong to the immutable question revisions and are not copied. Pictures are immutable and referred to by ID.
+- **Confirmation.** The draft is returned with a digest of this content. Finalizing quotes it. The server locks the paper, its edition and its questions, checks everything again, and freezes only if the digest is the same.
+- **Copies.** A duplicate is a new draft. The source is recorded in the audit log, not on the paper.
+- **Use of questions.** Finalizing records one use for each logical question, paper and institution. Drafts, previews and copies record none. Exclusion by earlier use and paper sets are not part of Phase 6D.
+
 Verify 299, 300 and 301 slots, concurrent clone and archive, wrong subject titles, impossible overlapping quotas, competing exclusions, replay after bank revision and identical question-to-key alignment across outputs.

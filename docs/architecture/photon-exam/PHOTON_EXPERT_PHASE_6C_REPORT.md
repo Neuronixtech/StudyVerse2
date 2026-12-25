@@ -67,7 +67,7 @@ A paper keeps working after its template is replaced or withdrawn. If that happe
 
 ## 5. Verification
 
-Every check below passed. After the first review, copying to another edition was corrected. The checks marked * were then repeated on the corrected code. The others were last run before it, and are repeated with Phase 6D.
+Every check below passed. After the first review, copying to another edition was corrected. The checks marked * were then repeated on the corrected code. The others were last run before it, and passed again with [Phase 6D](PAPER_FINALIZATION_PHASE_6D_REPORT.md#5-verification).
 
 | Check | Result |
 |---|---|

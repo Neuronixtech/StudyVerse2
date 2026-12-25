@@ -571,6 +571,10 @@ If a migration cannot be fixed forward, restore the pre-deployment backup into a
   - `20261219000000_institution_access` only adds the institution tables and the `INSTITUTION` role. Code from before it ignores them and still starts.
   - The latest one only adds 17 permission rows, so code from before Phase 3B still starts against it.
   - That older code has the Staff-screen defect, which drops permissions it has no label for when you save. Do not edit Staff permissions while running a pre-Phase 3B build.
+- **Do not run Phase 6C code over a database that holds finalized papers.** `20261226000000_paper_lifecycle` (Phase 6D) lets institutions finalize papers. Earlier code does not know that status and shows those papers as editable drafts. The database refuses every change to them, so saving and discarding fail. Before returning to an earlier commit, run `SELECT count(*) FROM exam_papers WHERE status <> 'DRAFT'`:
+  - If the result is `0`, earlier code works with the migrated database.
+  - Otherwise fix forward with a newer commit. The only alternative is to restore the backup taken before the migration, which loses everything written since, including the finalized papers.
+  - Deploy the backend and the frontend of Phase 6D together. An editor left open from before is asked to correct the maximum marks until the page is reloaded.
 - **A restore is the only way to undo a schema change.** Restoring a pre-migration backup (section 16) loses every change made after that backup.
 - **Back up before every migrating deployment.** Take a manual backup immediately before deploying any commit that adds a migration.
 - **Applied migrations are immutable.** Changing an applied migration file makes Prisma report a checksum mismatch. Fix forward with a new migration.
