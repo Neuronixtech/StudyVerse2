@@ -74,6 +74,43 @@ export async function publishedCategory(request: APIRequestContext, name: string
   await send(request, "post", `admin/taxonomy/versions/${version.id}/activate`, { expectedEdit: 0 });
   return category.id;
 }
+type Detail = { edit: number; head: { id: string; edit: number } };
+const paragraph = (value: string) => ({ v: 1, blocks: [{ kind: "paragraph", children: [{ kind: "text", text: value }] }] });
+/** The first subject and chapter of a category's published edition. */
+export async function firstChapter(request: APIRequestContext, categoryId: string) {
+  const read = async <T>(path: string) => (await (await request.get("/api/v1/" + path)).json()) as T;
+  const paths = await read<{ items: { versionId: string }[] }>("taxonomy/paths?categoryId=" + categoryId);
+  const { versionId } = paths.items[0];
+  const outline = await read<{ subjects: { id: string; chapters: { id: string }[] }[] }>(`admin/blueprints/editions/${versionId}/outline`);
+  const [subject] = outline.subjects;
+  return { categoryId, versionId, offeringId: subject.id, chapterId: subject.chapters[0].id };
+}
+async function publishHead(request: APIRequestContext, q: Detail) {
+  for (const action of ["submit", "approve", "publish"])
+    q = await send<Detail>(request, "post", `admin/question-bank/revisions/${q.head.id}/${action}`, {
+      expectedEdit: q.head.edit,
+      ...(action === "approve" ? { acknowledgeSelfReview: true } : {}),
+    });
+  return q;
+}
+/** An easy numerical question, taken through review to publication. */
+export async function publishQuestion(request: APIRequestContext, at: Awaited<ReturnType<typeof firstChapter>>, prompt: string) {
+  const q = await send<Detail & { id: string }>(request, "post", "admin/question-bank/questions", {
+    ...at,
+    format: "NUMERICAL",
+    difficulty: "EASY",
+    body: paragraph(prompt),
+    structures: [],
+    solution: paragraph("SECRET-SOLUTION: count each cell once."),
+    answer: { v: 1, kind: "numerical", value: "7" },
+  });
+  return { id: q.id, revisionId: (await publishHead(request, q)).head.id };
+}
+/** Publishes a new version of a question, which replaces the one papers were made with. */
+export async function republish(request: APIRequestContext, id: string) {
+  const { edit } = (await (await request.get("/api/v1/admin/question-bank/questions/" + id)).json()) as Detail;
+  return publishHead(request, await send<Detail>(request, "post", `admin/question-bank/questions/${id}/revisions`, { expectedEdit: edit }));
+}
 export const indiaDate = (days = 0) => new Date(Date.now() + 330 * 60_000 + days * 86_400_000).toISOString().slice(0, 10);
 
 /** An institution licensed for one category with a running period; returns its signed-in page and id. */

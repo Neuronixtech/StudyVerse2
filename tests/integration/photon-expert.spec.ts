@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { OWNER_SESSION, freshRateWindow, licensedInstitution, noteApiUse, publishedCategory, send } from "./owner.js";
+import { OWNER_SESSION, firstChapter, freshRateWindow, licensedInstitution, noteApiUse, publishQuestion, publishedCategory, send } from "./owner.js";
 
 // Photon Exam Phase 6C: a blueprint from the console to an institution's paper. Independent of
 // every other test: it needs only the owner-setup project, and continues that Owner session.
@@ -20,31 +20,8 @@ test("the Owner publishes a blueprint; a licensed institution makes, changes and
   const pattern = "Sample pattern " + t;
   const categoryId = await publishedCategory(page.request, category, "Practice syllabus " + t);
   const read = async <T>(path: string) => (await (await page.request.get("/api/v1/" + path)).json()) as T;
-  const versionId = (await read<{ items: { versionId: string }[] }>("taxonomy/paths?categoryId=" + categoryId)).items[0].versionId;
-  const outline = await read<{ subjects: { id: string; name: string; chapters: { id: string }[] }[] }>(`admin/blueprints/editions/${versionId}/outline`);
-  const [subject] = outline.subjects;
-  type Detail = { head: { id: string; edit: number } };
-  const text = (value: string) => ({ v: 1, blocks: [{ kind: "paragraph", children: [{ kind: "text", text: value }] }] });
-  async function publishQuestion(n: number) {
-    let q = await send<Detail>(page.request, "post", "admin/question-bank/questions", {
-      categoryId,
-      versionId,
-      offeringId: subject.id,
-      chapterId: subject.chapters[0].id,
-      format: "NUMERICAL",
-      difficulty: "EASY",
-      body: text(`Count the cells in dish ${n} of ${t}`),
-      structures: [],
-      solution: text("SECRET-SOLUTION: count each cell once."),
-      answer: { v: 1, kind: "numerical", value: String(n) },
-    });
-    for (const action of ["submit", "approve", "publish"])
-      q = await send<Detail>(page.request, "post", `admin/question-bank/revisions/${q.head.id}/${action}`, {
-        expectedEdit: q.head.edit,
-        ...(action === "approve" ? { acknowledgeSelfReview: true } : {}),
-      });
-  }
-  for (const n of [1, 2, 3, 4]) await publishQuestion(n);
+  const chapter = await firstChapter(page.request, categoryId);
+  for (const n of [1, 2, 3, 4]) await publishQuestion(page.request, chapter, `Count the cells in dish ${n} of ${t}`);
 
   // ----- The console: an empty draft, two sections with rules, and publication -----
   await page.goto("/admin/blueprints");
@@ -119,7 +96,7 @@ test("the Owner publishes a blueprint; a licensed institution makes, changes and
   const status = (value: string) => expect(mine.getByRole("status").filter({ hasText: value })).toBeVisible();
   await mine.getByRole("button", { name: "Draw all 2 unfinished sections" }).click();
   await status("4 questions drawn for 2 sections.");
-  await expect(mine.getByText("4 questions · 3 to answer · 10 of 10 marks")).toBeVisible();
+  await expect(mine.getByText("4 questions · 3 to answer · 10 marks", { exact: true })).toBeVisible();
   await fits(mine);
   await mine.getByRole("button", { name: "Save Draft" }).click();
   await expect(mine).toHaveURL(/\/papers\/[^/]+\/edit$/);
