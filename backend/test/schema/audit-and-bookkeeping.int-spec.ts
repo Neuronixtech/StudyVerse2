@@ -153,6 +153,7 @@ describe("Prisma migration bookkeeping (_prisma_migrations)", () => {
         { migration_name: "20261224000000_paper_generation" },
         { migration_name: "20261225000000_exam_blueprints" },
         { migration_name: "20261226000000_paper_lifecycle" },
+        { migration_name: "20261227000000_paper_sets_and_history" },
       ]);
     }, true);
     expect(runPrisma(["migrate", "status"], TEST_DATABASE_MIGRATION_URL)).toContain(

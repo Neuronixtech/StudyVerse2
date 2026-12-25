@@ -842,15 +842,18 @@ model AcademicProgramme {
 }
 
 model Syllabus {
-  id           String   @id @default(uuid()) @db.Uuid
-  programmeId  String   @map("programme_id") @db.Uuid
-  categoryId   String   @map("category_id") @db.Uuid
-  academicYear String   @map("academic_year") @db.VarChar(64)
-  name         String   @db.VarChar(160)
-  isActive     Boolean  @default(true) @map("is_active")
-  edit         Int      @default(0)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id           String    @id @default(uuid()) @db.Uuid
+  programmeId  String    @map("programme_id") @db.Uuid
+  categoryId   String    @map("category_id") @db.Uuid
+  academicYear String    @map("academic_year") @db.VarChar(64)
+  // The first and last day of that academic year, when an administrator entered them.
+  startsOn     DateTime? @map("starts_on") @db.Date
+  endsOn       DateTime? @map("ends_on") @db.Date
+  name         String    @db.VarChar(160)
+  isActive     Boolean   @default(true) @map("is_active")
+  edit         Int       @default(0)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   programme AcademicProgramme @relation(fields: [programmeId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
   category  ExamCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -2747,6 +2750,14 @@ model ExamPaper {
   finalizedAt        DateTime?         @map("finalized_at") @db.Timestamptz(6)
   finalizedById      String?           @map("finalized_by_id") @db.Uuid
   archivedAt         DateTime?         @map("archived_at") @db.Timestamptz(6)
+  // How many sets, A to D, the paper is printed in. The orders of B to D follow from the
+  // seed and the sections, so a preview shows what finalizing stores in the snapshot.
+  setCount           Int               @default(1) @map("set_count") @db.SmallInt
+  setSeed            String            @default(dbgenerated("gen_random_uuid()")) @map("set_seed") @db.Uuid
+  // Which earlier uses rule a question out: ALL (none do), DAYS_30, DAYS_90, YEAR, PAPERS
+  // (those named beside it, and only then) or USED (any use).
+  reusePolicy        String            @default("ALL") @map("reuse_policy") @db.VarChar(16)
+  reusePaperIds      String[]          @default([]) @map("reuse_paper_ids") @db.Uuid
   edit               Int               @default(1)
   presented          Int               @default(0)
   total              Int               @default(0)
