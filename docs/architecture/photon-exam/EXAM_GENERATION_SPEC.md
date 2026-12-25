@@ -63,4 +63,15 @@ A render manifest pins template, renderer, font and brand versions, ordered numb
 - **Copies.** A duplicate is a new draft. The source is recorded in the audit log, not on the paper.
 - **Use of questions.** Finalizing records one use for each logical question, paper and institution. Drafts, previews and copies record none. Exclusion by earlier use and paper sets are not part of Phase 6D.
 
+### Implemented in Phase 6E
+
+[Sets and earlier use](PAPER_SETS_AND_HISTORY_PHASE_6E_REPORT.md) apply to institutional papers of all three methods.
+
+- **Sets.** One to four sets, A to D. Set A is the paper's own order. The others change the order of questions and whole passages inside each section. Questions, revisions, options, marks and rules are the same in every set. Orders with fewer question numbers in common are preferred.
+- **Numbering.** The snapshot holds one map for each set: at place n - 1 stands the number, in set A, of the question printed as number n. Every document made from the paper reads this map.
+- **Preview.** Orders are fixed as soon as a draft is saved and part of the digest that finalizing quotes. They change when questions are added, removed or moved, or when somebody asks to shuffle again.
+- **Earlier use.** A paper stores which earlier uses rule a question out: none, the last 30 or 90 days, the current academic year, chosen papers, or any use. A use is a question of a paper this institution finalized, in any revision, archived or not.
+- **Where it applies.** Browsing, random selection, counts, replacement, templates and copies. A shortage names how many questions were left out, and the choice is never relaxed. The academic year can be chosen only when its dates are entered. Finalizing checks again under the institution's lock.
+- **Conflicts.** Questions already in a draft stay until somebody replaces or removes them.
+
 Verify 299, 300 and 301 slots, concurrent clone and archive, wrong subject titles, impossible overlapping quotas, competing exclusions, replay after bank revision and identical question-to-key alignment across outputs.

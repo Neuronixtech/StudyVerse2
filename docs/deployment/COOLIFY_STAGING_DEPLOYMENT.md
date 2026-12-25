@@ -575,6 +575,10 @@ If a migration cannot be fixed forward, restore the pre-deployment backup into a
   - If the result is `0`, earlier code works with the migrated database.
   - Otherwise fix forward with a newer commit. The only alternative is to restore the backup taken before the migration, which loses everything written since, including the finalized papers.
   - Deploy the backend and the frontend of Phase 6D together. An editor left open from before is asked to correct the maximum marks until the page is reloaded.
+- **Phase 6D code runs on the Phase 6E database, with two limits.** `20261227000000_paper_sets_and_history` only adds columns.
+  - Phase 6D code ignores the choice to leave out used questions, also when it finalizes a paper.
+  - It shows only set A, and the database refuses to finalize a draft with several sets. List such drafts with `SELECT count(*) FROM exam_papers WHERE status = 'DRAFT' AND set_count > 1`.
+  - Deploy the backend and the frontend of Phase 6E together.
 - **A restore is the only way to undo a schema change.** Restoring a pre-migration backup (section 16) loses every change made after that backup.
 - **Back up before every migrating deployment.** Take a manual backup immediately before deploying any commit that adds a migration.
 - **Applied migrations are immutable.** Changing an applied migration file makes Prisma report a checksum mismatch. Fix forward with a new migration.
