@@ -73,6 +73,7 @@ const row = (more: Partial<PaperRow> = {}): PaperRow => ({
   method: "MANUAL",
   template: null,
   changes: [],
+  setCount: 1,
   presented: 1,
   total: 100,
   status: "DRAFT",

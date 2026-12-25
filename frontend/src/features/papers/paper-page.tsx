@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ButtonLink } from "@/components/ui/button";
 import { Callout, PageHeader, Skeleton } from "@/components/ui/feedback";
-import { draftFrom, templateApi } from "@/features/blueprints/blueprint-model";
+import { draftFrom, templateApi, templatePolicy } from "@/features/blueprints/blueprint-model";
 import { TemplateProblem } from "@/features/blueprints/photon-expert";
 import { AccessEnded, useAccessWatch } from "@/features/institution/access-recovery";
 import { BackLink, InstitutionGate, useInstitutionGate } from "@/features/institution/institution-portal";
@@ -12,13 +12,14 @@ import { useIdentity } from "@/lib/identity-client";
 import { institutionPortal } from "@/lib/institution-client";
 import { PaperEditor } from "./paper-editor";
 import { Library } from "./paper-library";
-import { api } from "./paper-model";
+import { api, type ReusePolicy } from "./paper-model";
 import { PageProblem } from "./paper-problem";
 import { FinalizedNotice, PaperView } from "./paper-view";
 
 function Workspace({
   id,
   templateId,
+  used,
   preview,
   session,
   onHold,
@@ -26,6 +27,8 @@ function Workspace({
   id?: string;
   /** Start a new paper from this published template version. */
   templateId?: string;
+  /** Which used questions the new paper leaves out, as chosen beside the template. */
+  used?: ReusePolicy;
   preview?: boolean;
   session: "active" | "signed-out" | "unreachable";
   onHold: (hold: boolean) => void;
@@ -71,7 +74,7 @@ function Workspace({
         <PaperEditor
           key={id ?? templateId ?? "new"}
           saved={paper.data}
-          start={template.data && draftFrom(template.data)}
+          start={template.data && draftFrom(template.data, used)}
           institutionName={paper.data?.institutionName ?? profile.data?.institution.name ?? ""}
           categories={cats.data?.items ?? []}
           session={session}
@@ -82,13 +85,14 @@ function Workspace({
   );
 }
 
-export function PaperPage({ id, template, mode }: { id?: string; template?: string; mode: "library" | "new" | "edit" | "preview" }) {
+export function PaperPage({ id, template, used: asked, mode }: { id?: string; template?: string; /** From the address, so it can be anything. */ used?: string; mode: "library" | "new" | "edit" | "preview" }) {
+  const used = templatePolicy(asked);
   const [hold, setHold] = useState(false);
   const [owner, setOwner] = useState<string | null>(null);
   const [dropped, setDropped] = useState(false);
   const [visit, setVisit] = useState(0);
   const path = usePathname();
-  const gate = useInstitutionGate(template ? `${path}?template=${encodeURIComponent(template)}` : path, hold);
+  const gate = useInstitutionGate(template ? `${path}?template=${encodeURIComponent(template)}${used !== "ALL" ? `&used=${used}` : ""}` : path, hold);
   const principal = useIdentity().principal?.id ?? null;
   // One account's unsaved paper is never shown to the next account that signs in here.
   if (principal && principal !== owner) {
@@ -120,6 +124,7 @@ export function PaperPage({ id, template, mode }: { id?: string; template?: stri
             <Workspace
               id={id}
               templateId={template}
+              used={used}
               preview={mode === "preview"}
               session={gate.status === "visitor" ? "signed-out" : gate.status === "error" ? "unreachable" : "active"}
               onHold={setHold}

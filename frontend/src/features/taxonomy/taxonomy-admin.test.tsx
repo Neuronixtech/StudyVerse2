@@ -36,7 +36,7 @@ const page = <T,>(items: T[], total = items.length, offset = 0) => ({ items, tot
 const CATEGORY = { id: "cat-1", name: "JEE Main", slug: "jee-main", description: null, isActive: true, ...stamp };
 const PROGRAMME = { id: "prog-1", isActive: true, category: ref("cat-1", "JEE Main"), board: null, level: null, ...stamp };
 const DRAFT = { id: "ver-1", edition: 1, state: "DRAFT", edit: 0, activatedAt: null, retiredAt: null, createdAt: stamp.createdAt };
-const SYLLABUS = { id: "syl-1", name: "JEE Main 2026-27", academicYear: "2026-27", isActive: true, programme: PROGRAMME, versions: [DRAFT], ...stamp };
+const SYLLABUS = { id: "syl-1", name: "JEE Main 2026-27", academicYear: "2026-27", startsOn: null, endsOn: null, isActive: true, programme: PROGRAMME, versions: [DRAFT], ...stamp };
 const OFFERING = { id: "off-1", syllabusVersionId: "ver-1", label: "Physics", position: 0, subject: ref("sub-1", "Physics"), chapterCount: 1, ...stamp };
 const VERSION = { ...DRAFT, syllabusId: "syl-1", syllabus: SYLLABUS, labels: null, offerings: [OFFERING] };
 const TOPIC = { id: "top-1", code: "T1", name: "Motion in a line", position: 0, chapterId: "ch-1", ...stamp };
@@ -240,6 +240,34 @@ describe("TAXONOMY syllabi", () => {
       name: "JEE Main 2026-27",
     });
     expect(await screen.findByRole("heading", { name: "Edition 1 Draft" })).toBeInTheDocument();
+  });
+
+  it("TAXONOMY enters the dates of the academic year, both or neither, without renaming the syllabus", async () => {
+    let syllabus: object = SYLLABUS;
+    on("GET admin/taxonomy/syllabi/syl-1", () => json(syllabus));
+    on("PATCH admin/taxonomy/syllabi/syl-1", (_, body) => {
+      syllabus = { ...SYLLABUS, ...(body as object), edit: 1 };
+      return json(syllabus);
+    });
+    const user = userEvent.setup();
+    render(<TaxonomyAdmin />);
+    await user.click(await screen.findByText("JEE Main 2026-27"));
+    // Nothing is taken from the name of the year.
+    expect(await screen.findByText(/^The dates of the academic year are not entered/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enter dates" }));
+    const form = within(screen.getByRole("form", { name: "Academic year dates" }));
+    await user.type(form.getByLabelText("Year starts on"), "2026-06-01");
+    await user.click(form.getByRole("button", { name: "Save dates" }));
+    expect(form.getByText("Enter both days, or neither.")).toBeInTheDocument();
+    await user.type(form.getByLabelText("Year ends on"), "2026-05-31");
+    await user.click(form.getByRole("button", { name: "Save dates" }));
+    expect(form.getByText("The year must end after it starts.")).toBeInTheDocument();
+    expect(sent("PATCH", "admin/taxonomy/syllabi/syl-1")).toHaveLength(0);
+    await user.clear(form.getByLabelText("Year ends on"));
+    await user.type(form.getByLabelText("Year ends on"), "2027-05-31");
+    await user.click(form.getByRole("button", { name: "Save dates" }));
+    expect(sent("PATCH", "admin/taxonomy/syllabi/syl-1")[0]?.body).toEqual({ name: "JEE Main 2026-27", startsOn: "2026-06-01", endsOn: "2027-05-31", expectedEdit: 0 });
+    expect(await screen.findByText("Academic year: 1 Jun 2026 to 31 May 2027")).toBeInTheDocument();
   });
 
   it("TAXONOMY edits a draft edition's chapters and keeps the form when the server rejects a duplicate", async () => {

@@ -300,6 +300,11 @@ export type QuestionFilters = {
   q?: string;
   limit?: number;
   offset?: number;
+  /** Leaves out questions that the institution used before, and says how many. */
+  reusePolicy?: string;
+  reusePaperIds?: string[];
+  /** Lists them all the same, marked. */
+  showUsed?: boolean;
 };
 export type AdminFilters = QuestionFilters & { status?: AdminStatus; order?: "updated" | "created" };
 
@@ -367,9 +372,20 @@ export type BankQuestion = QuestionContent & {
   placement: Placement;
   pyq: { examName: string; examYear: number; examSession: string | null }[];
 };
-export type BankRow = BankQuestion & { excerpt: string };
+/** How this institution used a question in papers it finalized. */
+export type QuestionUsage = {
+  uses: number;
+  lastUsedAt: string;
+  /** The paper's choice of used questions leaves it out. */
+  excluded: boolean;
+  /** The latest five. */
+  papers: { id: string; title: string; status: string; usedAt: string }[];
+};
+export type BankRow = BankQuestion & { excerpt: string; /** Null or absent when never used. */ usage?: QuestionUsage | null };
 export type BankPage = Page<BankRow> & {
   counts: { difficulty: Partial<Record<Difficulty, number>>; format: Partial<Record<Format, number>> };
+  /** Matching questions that were used before and are left out. */
+  excluded?: number;
 };
 export type BankEdition = {
   versionId: string;

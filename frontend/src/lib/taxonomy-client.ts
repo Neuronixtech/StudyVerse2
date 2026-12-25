@@ -30,6 +30,9 @@ export type VersionSummary = {
 export type Syllabus = Stamped & {
   name: string;
   academicYear: string;
+  /** First and last day of that year in India, once entered. */
+  startsOn: string | null;
+  endsOn: string | null;
   isActive: boolean;
   programme: Programme;
   versions: VersionSummary[];

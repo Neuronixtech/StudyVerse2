@@ -36,6 +36,8 @@ export type CategoryDetail = {
     edition: number;
     board: string | null;
     level: string | null;
+    /** First day of the academic year that runs now; null while its dates are not entered. */
+    yearStartsOn: string | null;
     subjects: { id: string; label: string; chapterCount: number }[];
   }[];
 };
@@ -141,6 +143,10 @@ const instantFormat = new Intl.DateTimeFormat("en-IN", {
 export const formatLocalDate = (date: string) => dateFormat.format(new Date(date + "T00:00:00Z"));
 /** An instant in India time, e.g. for invitation expiry. */
 export const formatInstant = (instant: string) => instantFormat.format(new Date(instant)) + " IST";
+
+const dayFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+/** The day of an instant in India: "12 Dec 2026". */
+export const formatDay = (instant: string) => dayFormat.format(new Date(instant));
 
 /** One line describing a subscription, for lists and the institution's own page. */
 export function subscriptionSummary(s: SubscriptionStatus) {

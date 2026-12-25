@@ -9,9 +9,11 @@ import { AccessEnded, refusalOf, useAccessWatch } from "@/features/institution/a
 import { BackLink, InstitutionGate, useInstitutionGate } from "@/features/institution/institution-portal";
 import { Pager, useLoad } from "@/features/taxonomy/taxonomy-shared";
 import { institutionPortal } from "@/lib/institution-client";
+import { ReuseField } from "@/features/papers/paper-history";
+import type { ReusePolicy } from "@/features/papers/paper-model";
 import type { Problem } from "@/lib/taxonomy-client";
 import { BlueprintOutline, SupplyResult, totalsText } from "./blueprint-outline";
-import { editionText, templateApi } from "./blueprint-model";
+import { TEMPLATE_POLICIES, editionText, templateApi } from "./blueprint-model";
 
 const HOME = "/institution/photon-expert";
 
@@ -176,7 +178,8 @@ function Preview({ versionId }: { versionId: string }) {
   const [shown, setShown] = useState(false);
   const [ended, setEnded] = useEnded(shown);
   const template = useLoad(ended ? null : versionId, () => templateApi.get(versionId));
-  const supply = useLoad(template.data ? versionId : null, () => templateApi.availability(versionId));
+  const [policy, setPolicy] = useState<ReusePolicy>("ALL");
+  const supply = useLoad(template.data ? `${versionId}:${policy}` : null, () => templateApi.availability(versionId, policy));
   if (template.data && !shown) setShown(true);
   // The template or the access to it can end between the two requests.
   const lost = supply.problem && (supply.problem.code === "template_unavailable" || refusalOf(supply.problem)) ? supply.problem : undefined;
@@ -187,7 +190,7 @@ function Preview({ versionId }: { versionId: string }) {
   };
   const t = template.data;
   const use = t && (
-    <ButtonLink href={`/institution/papers/new?template=${t.versionId}`}>
+    <ButtonLink href={`/institution/papers/new?template=${t.versionId}${policy === "ALL" ? "" : `&used=${policy}`}`}>
       <Sparkles aria-hidden /> Use this template
     </ButtonLink>
   );
@@ -204,6 +207,14 @@ function Preview({ versionId }: { versionId: string }) {
         <>
           <PageHeader title={t.name} description={`${t.category.name} · ${editionText(t.edition)} · Version ${t.number}`} actions={use} />
           {t.description.trim() && <p className="max-w-3xl text-sm whitespace-pre-line wrap-anywhere">{t.description}</p>}
+          <ReuseField
+            className="max-w-xl"
+            value={policy}
+            onChange={setPolicy}
+            policies={TEMPLATE_POLICIES}
+            yearStartsOn={t.yearStartsOn}
+            hint="Your paper starts with this choice. You can change it there, or name particular papers."
+          />
           <SupplyResult
             check={supply.data}
             problem={supply.problem}

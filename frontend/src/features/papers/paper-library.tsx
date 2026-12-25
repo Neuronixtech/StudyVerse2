@@ -198,6 +198,7 @@ export function Library() {
                           <p>
                             {counted(p.presented, "question")}
                             {p.method === "RANDOM" ? " drawn at random" : p.method === "MIXED" ? ", some drawn at random" : ""} · {marksText(p.total)}
+                            {p.setCount > 1 && ` · ${p.setCount} sets`}
                           </p>
                           <p>{when(p)}</p>
                         </div>

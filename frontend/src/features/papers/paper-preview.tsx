@@ -7,7 +7,7 @@ import { duration, examDate, groups, marksText, points, sectionRule, summary, ty
  * The paper as candidates see it: a white sheet in both themes, without difficulty,
  * revision, source or other administrative details.
  */
-export function PaperPreview({ paper, embedded }: { paper: Printable; embedded?: boolean }) {
+export function PaperPreview({ paper, embedded, set }: { paper: Printable; embedded?: boolean; /** Named on the paper when it has several sets. */ set?: string }) {
   // Inside the editor the page already has its own title.
   const [Title, Part, Item] = embedded ? (["h3", "h4", "h5"] as const) : (["h1", "h2", "h3"] as const);
   const score = summary(paper);
@@ -26,6 +26,7 @@ export function PaperPreview({ paper, embedded }: { paper: Printable; embedded?:
         <p className="text-lg font-bold">{paper.institutionName}</p>
         <Title className="text-2xl font-bold sm:text-3xl">{paper.title || "Untitled paper"}</Title>
         {paper.subtitle && <p>{paper.subtitle}</p>}
+        {set && <p className="text-lg font-bold">Set {set}</p>}
         <p className="font-semibold">{subjects.join(", ")}</p>
         <dl className="flex flex-wrap justify-center gap-x-8 gap-y-1 pt-2 text-sm">
           {facts.map(([name, value]) => (

@@ -16,10 +16,12 @@ import { counted, cn } from "@/lib/utils";
 import { CreationMethod, TemplateStatus } from "./creation-method";
 import { PaperDetails } from "./paper-details";
 import { DrawProblem, PaperDraw, type DrawFailure } from "./paper-draw";
+import { ReuseConflicts, useUsage } from "./paper-history";
 import { EqualizeMarks } from "./paper-issues";
 import {
   api,
   compatible,
+  conflictsIn,
   drawApi,
   drawScope,
   drawnIn,
@@ -28,6 +30,7 @@ import {
   fitRules,
   groupKey,
   groups,
+  listed,
   marksText,
   newDraft,
   newSection,
@@ -40,6 +43,7 @@ import {
   withCount,
   withDrawn,
   withReplaced,
+  type Conflict,
   type Draft,
   type DrawOutcome,
   type DrawRequest,
@@ -70,6 +74,16 @@ const resumeAt = (next: Resume | null) => {
 
 type Action = "save" | "preview" | "copy";
 type Failure = { kind: "conflict" | "finalized" | "withdrawn" | "unanswered" | "busy" | "missing" | "refused"; problem: Problem; action: Action };
+/** Asks for something else in the place of a question, or of its whole passage. */
+function replacement(d: Draft, at: number, chosen: Selection) {
+  const old = d.sections[at].questions.filter((q) => groupKey(q) === groupKey(chosen));
+  const request: DrawRequest = {
+    ...drawScope(d, []),
+    replace: { section: at, questions: old.map(({ revisionId, generationId }) => ({ revisionId, generationId })) },
+  };
+  return { old, request };
+}
+
 type Question = { title: string; description: string; label: string; tone?: "default"; run: () => void };
 
 export function PaperEditor({
@@ -145,6 +159,8 @@ export function PaperEditor({
   }, [saved, draft.sections]);
   const retired = saved?.version.state === "RETIRED";
   const equalize = section && score.sections[index].equalize;
+  const usage = useUsage(draft, !block);
+  const conflicts = useMemo(() => conflictsIn(draft.sections, usage.data), [draft.sections, usage.data]);
 
   // ----- Access: what the server no longer allows is not shown, and nothing is lost -----
 
@@ -360,11 +376,7 @@ export function PaperEditor({
   function redraw(itemId: string) {
     const chosen = section?.questions.find((q) => q.itemId === itemId);
     if (!section || !chosen || !valid()) return;
-    const old = section.questions.filter((q) => groupKey(q) === groupKey(chosen));
-    const request: DrawRequest = {
-      ...drawScope(draft, []),
-      replace: { section: index, questions: old.map(({ revisionId, generationId }) => ({ revisionId, generationId })) },
-    };
+    const { old, request } = replacement(draft, index, chosen);
     void requestDraw({ sections: [index], itemId }, request, (outcome) => {
       active({ questions: withReplaced(section.questions, old, outcome.sections.flatMap((s) => s.questions)) });
       setReplace(null);
@@ -372,6 +384,65 @@ export function PaperEditor({
       setMessage(
         old.length > 1 ? `Questions ${first} to ${first + old.length - 1} replaced at random.` : `Question ${first} replaced at random.`,
       );
+    });
+  }
+  /** One after the other, each knowing what the ones before it drew. Those that nothing can replace stay. */
+  async function replaceUsed(chosen: Conflict[]) {
+    if (pending.current || !valid()) return;
+    pending.current = true;
+    setBusy("draw");
+    setMessage("");
+    setUndrawn(null);
+    let next = draft;
+    let replaced = 0;
+    const left: number[] = [];
+    let stopped: Problem | null = null;
+    try {
+      for (const { section: at, number, question } of chosen) {
+        // Its passage may have been replaced whole already.
+        if (!next.sections[at].questions.some((q) => q.itemId === question.itemId)) continue;
+        const { old, request } = replacement(next, at, question);
+        const outcome = await drawApi.draw(crypto.randomUUID(), request);
+        if (outcome.state !== "SELECTED") {
+          left.push(number);
+          continue;
+        }
+        const drawn = outcome.sections.flatMap((s) => s.questions);
+        next = { ...next, sections: next.sections.map((s, i) => (i === at ? { ...s, questions: withReplaced(s.questions, old, drawn) } : s)) };
+        replaced += old.length;
+      }
+    } catch (e) {
+      stopped = problemOf(e);
+    } finally {
+      pending.current = false;
+      setBusy("");
+    }
+    if (next !== draft) change({ sections: next.sections });
+    setReplace(null);
+    const refusal = stopped && (refusalOf(stopped) ?? (stopped.status === 404 ? "category" : null));
+    if (refusal) return setBlock(refusal);
+    setMessage(
+      [
+        replaced ? `${counted(replaced, "question")} replaced at random.` : "Nothing was replaced.",
+        left.length > 0 &&
+          `No unused question like ${left.length === 1 ? "question" : "questions"} ${listed(left.map(String))} is available. Choose a replacement yourself, or remove ${left.length === 1 ? "it" : "them"}.`,
+        stopped && (unanswered(stopped) ? "The server did not answer. Check your connection, then try again." : stopped.message),
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+  }
+  function removeUsed(chosen: Conflict[]) {
+    const gone = new Set(chosen.map((c) => c.question.itemId));
+    setAsk({
+      title: chosen.length === 1 ? `Remove question ${chosen[0].number}?` : `Remove ${chosen.length} used questions?`,
+      description: `${chosen.length === 1 ? "It leaves" : "They leave"} this paper and ${chosen.length === 1 ? "stays" : "stay"} in the question bank.`,
+      label: chosen.length === 1 ? "Remove question" : "Remove questions",
+      run: () => {
+        change({ sections: draft.sections.map((s) => ({ ...s, questions: s.questions.filter((q) => !gone.has(q.itemId)) })) });
+        setReplace(null);
+        setMessage(`${counted(chosen.length, "question")} removed.`);
+      },
     });
   }
   const problem = undrawn && (
@@ -653,9 +724,23 @@ export function PaperEditor({
               subjects={offerings}
               selected={total}
               total={score.total}
+              usage={usage}
               change={change}
             />
           )}
+
+          <ReuseConflicts
+            conflicts={conflicts}
+            sections={draft.sections}
+            policy={draft.reuse.policy}
+            onReplace={retired ? undefined : (chosen) => void replaceUsed(chosen)}
+            onRemove={removeUsed}
+            onOpen={(c) => {
+              if (step !== "questions" && !go("questions")) return;
+              activate(c.section);
+              setPane("selected");
+            }}
+          />
 
           {step === "questions" && (
             <div className="space-y-4">

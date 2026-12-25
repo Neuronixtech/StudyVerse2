@@ -1,7 +1,7 @@
 import { identityApi, type Principal } from "@/lib/identity-client";
 import type { BankOutline } from "@/lib/question-bank-client";
 import { query, type Page } from "@/lib/taxonomy-client";
-import { newDraft, ruleTotal, rulesBody, type Draft, type Rule, type Section, type Shortage } from "@/features/papers/paper-model";
+import { REUSE_POLICIES, newDraft, ruleTotal, rulesBody, type Draft, type ReusePolicy, type Rule, type Section, type Shortage } from "@/features/papers/paper-model";
 
 type Named = { id: string; name: string };
 type Person = { id: string; displayName: string };
@@ -41,18 +41,23 @@ export type TemplateRow = Totals & {
   sections: number;
   publishedAt: string;
 };
-export type TemplateDetail = Omit<TemplateRow, "sections"> & Outline;
+export type TemplateDetail = Omit<TemplateRow, "sections"> & Outline & { yearStartsOn: string | null };
 
 const templates = <T>(path = "", method = "GET", body?: object) => identityApi<T>("institution/blueprints" + path, method, body);
 export const templateApi = {
   list: (params: { q?: string; categoryId?: string; offset?: number }) => templates<Page<TemplateRow>>(query(params)),
   get: (versionId: string) => templates<TemplateDetail>("/" + encodeURIComponent(versionId)),
-  availability: (versionId: string) => templates<SupplyCheck>(`/${encodeURIComponent(versionId)}/availability`, "POST", {}),
+  availability: (versionId: string, policy: ReusePolicy = "ALL") =>
+    templates<SupplyCheck>(`/${encodeURIComponent(versionId)}/availability`, "POST", policy === "ALL" ? {} : { reuse: { policy, paperIds: [] } }),
 };
+/** What can be chosen before there is a paper: everything that names no particular ones. */
+export const TEMPLATE_POLICIES = REUSE_POLICIES.filter((p) => p !== "PAPERS");
+export const templatePolicy = (value?: string): ReusePolicy => TEMPLATE_POLICIES.find((p) => p === value) ?? "ALL";
 
 /** A new paper with everything the template sets. It shares nothing with the template afterwards. */
-export const draftFrom = (t: TemplateDetail): Draft => ({
+export const draftFrom = (t: TemplateDetail, policy: ReusePolicy = "ALL"): Draft => ({
   ...newDraft(),
+  reuse: { policy, paperIds: [] },
   template: { versionId: t.versionId, name: t.name, number: t.number, offered: true },
   categoryId: t.category.id,
   versionId: t.edition.versionId,

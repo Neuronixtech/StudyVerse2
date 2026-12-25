@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/feedback";
 import {
   BankFilters,
@@ -12,7 +13,7 @@ import {
 import { Pager } from "@/features/taxonomy/taxonomy-shared";
 import { FORMATS, type QuestionFilters } from "@/lib/question-bank-client";
 import { counted } from "@/lib/utils";
-import { fromBank, type Draft, type Section, type Selection } from "./paper-model";
+import { REUSE_WHEN, fromBank, reuseValid, type Draft, type Section, type Selection } from "./paper-model";
 
 /**
  * The bank's filters as they apply to one section. The section's own subject and format
@@ -57,9 +58,15 @@ export function PaperPicker({
   onOpenOwner: (itemId: string) => void;
 }) {
   // A page number means nothing once the section's subject or format changes the list.
-  const scope = [section.offeringId, section.format, ...draft.subjects].join();
+  const { policy, paperIds } = draft.reuse;
+  const scope = [section.offeringId, section.format, ...draft.subjects, policy, ...paperIds].join();
   const [paged, setPaged] = useState(scope);
-  const filters = { ...sectionFilters(bank.filters, draft, section), ...(paged !== scope && { offset: 0 }) };
+  const [showUsed, setShowUsed] = useState(false);
+  const filters: QuestionFilters = {
+    ...sectionFilters(bank.filters, draft, section),
+    ...(paged !== scope && { offset: 0 }),
+    ...(policy !== "ALL" && reuseValid(draft.reuse) && { reusePolicy: policy, reusePaperIds: paperIds, ...(showUsed && { showUsed }) }),
+  };
   const results = useBankSearch(filters);
   const [preview, setPreview] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -91,6 +98,24 @@ export function PaperPicker({
         fixed={[...(section.offeringId ? (["offeringId"] as const) : []), ...(section.format ? (["format"] as const) : [])]}
         onClear={bank.clear}
       />
+      {page && !!page.excluded && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2.5 text-sm">
+          <p className="mr-auto">
+            {counted(page.excluded, "matching question")} {page.excluded === 1 ? "is" : "are"} left out: used {REUSE_WHEN[policy]}.
+          </p>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-pressed={showUsed}
+            onClick={() => {
+              setShowUsed(!showUsed);
+              bank.page(0);
+            }}
+          >
+            {showUsed ? "Hide them" : "Show them"}
+          </Button>
+        </div>
+      )}
       {page && (
         <BankQuestionList
           page={page}
@@ -100,9 +125,12 @@ export function PaperPicker({
           selection={{
             selected,
             onOpenOwner,
+            owned: elsewhere,
             unavailable: (id) => {
               const owner = elsewhere.get(id);
-              return owner && "Already added to " + owner;
+              if (owner) return "Already added to " + owner;
+              // One already in the paper can still be unticked.
+              return !selected.has(id) && page.items.find((q) => q.id === id)?.usage?.excluded ? "Left out of this paper" : undefined;
             },
             onToggle: (id) => {
               const row = page.items.find((q) => q.id === id);

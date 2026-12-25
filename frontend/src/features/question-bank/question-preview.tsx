@@ -15,8 +15,10 @@ import {
   type PassageView,
   type Placement,
   type QuestionContent,
+  type QuestionUsage,
 } from "@/lib/question-bank-client";
-import { cn } from "@/lib/utils";
+import { formatDay } from "@/lib/institution-client";
+import { cn, counted } from "@/lib/utils";
 import { ContentView } from "./content-view";
 import { plainText } from "./markup";
 
@@ -241,4 +243,11 @@ export function QuestionPreview({
       )}
     </article>
   );
+}
+
+/** "Used in 3 papers, last on 12 Dec 2026 in Weekly test 3" */
+export function usedText({ uses, lastUsedAt, papers }: Pick<QuestionUsage, "uses" | "lastUsedAt" | "papers">) {
+  // Papers of a category that is no longer licensed are counted and not named.
+  const last = papers.find((p) => p.usedAt === lastUsedAt);
+  return `Used in ${uses === 1 ? "a paper" : counted(uses, "paper") + ", last"} on ${formatDay(lastUsedAt)}${last ? `: ${last.title || "Untitled paper"}` : ""}`;
 }

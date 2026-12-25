@@ -28,7 +28,7 @@ import { counted, cn } from "@/lib/utils";
 import { AccessEnded, useAccessWatch } from "@/features/institution/access-recovery";
 import { BackLink, InstitutionGate, useInstitutionGate } from "@/features/institution/institution-portal";
 import { LoadProblem, Pager, useLoad } from "@/features/taxonomy/taxonomy-shared";
-import { QuestionBadges, QuestionPreview, QuestionSummary, placementText, questionName } from "./question-preview";
+import { QuestionBadges, QuestionPreview, QuestionSummary, placementText, questionName, usedText } from "./question-preview";
 
 export const BANK_PAGE_SIZE = 20;
 
@@ -345,7 +345,7 @@ function FilterControls({
   );
 }
 
-const PLACEMENT_FILTERS = ["limit", "offset", "categoryId", "versionId", "offeringIds"];
+const PLACEMENT_FILTERS = ["limit", "offset", "categoryId", "versionId", "offeringIds", "reusePolicy", "reusePaperIds", "showUsed"];
 /** What to show instead of a list: loading, a failed request, nothing published, or nothing matching. */
 export function BankListState({
   results,
@@ -374,6 +374,9 @@ export function BankListState({
       </div>
     );
   if (results.data.items.length) return null;
+  // The reader is told how many there are, and why they are not listed, above the list.
+  if (results.data.excluded && !filters.showUsed)
+    return <p className="px-5 py-10 text-center text-sm font-semibold text-fg">Every matching question is left out because it was used before</p>;
   const filtered = Object.entries(filters).some(
     ([key, value]) => !PLACEMENT_FILTERS.includes(key) && !fixed.includes(key as keyof QuestionFilters) && value !== undefined && (!Array.isArray(value) || value.length),
   );
@@ -415,7 +418,8 @@ export function BankQuestionList({
     selected: ReadonlySet<string>;
     onToggle: (itemId: string) => void;
     unavailable?: (itemId: string) => string | undefined;
-    /** Leads to the place that holds an unavailable question. */
+    /** Questions unavailable because another place holds them, and the way there. */
+    owned?: { has: (itemId: string) => boolean };
     onOpenOwner?: (itemId: string) => void;
   };
   showCategory?: boolean;
@@ -458,12 +462,13 @@ export function BankQuestionList({
                   <Eye aria-hidden /> Preview
                 </Button>
               </div>
+              {q.usage && <p className="text-xs font-medium text-amber-800 wrap-anywhere dark:text-amber-200">{usedText(q.usage)}</p>}
               {reason && (
                 <div className="flex flex-wrap items-center gap-x-2 text-xs font-semibold text-fg">
                   <p id={`unavailable-${q.id}`} className="wrap-anywhere">
                     {reason}
                   </p>
-                  {selection?.onOpenOwner && (
+                  {selection?.owned?.has(q.id) && (
                     <Button size="xs" variant="ghost" className="-ml-2.5 h-8 text-brand-700 sm:ml-0 dark:text-brand-300" aria-describedby={`unavailable-${q.id}`} onClick={() => selection.onOpenOwner?.(q.id)}>
                       Go to that section
                     </Button>

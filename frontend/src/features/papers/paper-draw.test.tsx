@@ -81,6 +81,7 @@ const shortage = (patch: Partial<Shortage> = {}): Shortage => ({
   inPassages: 0,
   blocked: 0,
   inPaper: 0,
+  usedBefore: 0,
   ...patch,
 });
 
@@ -91,7 +92,7 @@ beforeEach(() => {
   draws.mockReset();
   counts.mockReset().mockImplementation(async (request) => ({
     items: request.sections.flatMap((s, i) =>
-      (s.rules ?? []).map((_, r) => ({ section: i, rule: r, placed: 0, available: 40, inPassages: 0, difficulty: { EASY: 20, MEDIUM: 15, HARD: 5 }, language: { en: 40 } })),
+      (s.rules ?? []).map((_, r) => ({ section: i, rule: r, placed: 0, available: 40, inPassages: 0, usedBefore: 0, difficulty: { EASY: 20, MEDIUM: 15, HARD: 5 }, language: { en: 40 } })),
     ),
   }));
   vi.spyOn(drawApi, "draw").mockImplementation(draws);
@@ -297,7 +298,7 @@ describe("Drawing questions at random", () => {
 
   it("offers no draw from a retired edition, and warns when languages would mix", async () => {
     counts.mockResolvedValue({
-      items: [{ section: 0, rule: 0, placed: 0, available: 9, inPassages: 0, difficulty: { EASY: 9, MEDIUM: 0, HARD: 0 }, language: { en: 5, kn: 4 } }],
+      items: [{ section: 0, rule: 0, placed: 0, available: 9, inPassages: 0, usedBefore: 0, difficulty: { EASY: 9, MEDIUM: 0, HARD: 0 }, language: { en: 5, kn: 4 } }],
     });
     const active = open(paper(section("Section A", [question("mine")], [rule()])));
     expect(await screen.findByText(/In English \(5\) and Kannada \(4\)/)).toBeVisible();

@@ -4,7 +4,9 @@ import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form";
 import { LoadProblem } from "@/features/taxonomy/taxonomy-shared";
 import type { CategoryDetail, CategoryRef } from "@/lib/institution-client";
 import type { Problem } from "@/lib/taxonomy-client";
+import { ReuseChoice, type useUsage } from "./paper-history";
 import { marksText, newSection, type Draft, type Saved } from "./paper-model";
+import { SetsChoice } from "./paper-sets";
 
 /** Step 1: what is printed at the top of the paper, and the syllabus its questions come from. */
 export function PaperDetails({
@@ -16,6 +18,7 @@ export function PaperDetails({
   subjects,
   selected,
   total,
+  usage,
   change,
 }: {
   draft: Draft;
@@ -28,6 +31,7 @@ export function PaperDetails({
   selected: number;
   /** Marks the sections add up to. */
   total: number;
+  usage: ReturnType<typeof useUsage>;
   change: (patch: Partial<Draft>) => void;
 }) {
   const edition = category.data?.syllabi.find((v) => v.versionId === draft.versionId);
@@ -50,7 +54,9 @@ export function PaperDetails({
                   {...p}
                   disabled={locked}
                   value={draft.categoryId}
-                  onChange={(e) => change({ categoryId: e.target.value, versionId: "", subjects: [], sections: [newSection(1)] })}
+                  onChange={(e) =>
+                    change({ categoryId: e.target.value, versionId: "", subjects: [], sections: [newSection(1)], reuse: { ...draft.reuse, paperIds: [] } })
+                  }
                 >
                   <option value="">Choose category</option>
                   {saved && !categories.some((c) => c.id === draft.categoryId) && (
@@ -148,6 +154,14 @@ export function PaperDetails({
               />
             )}
           </Field>
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader title="Sets and earlier papers" description="You can change both until the paper is finalized." />
+        <div className="grid items-start gap-4 p-4 sm:p-5 md:grid-cols-2">
+          <SetsChoice draft={draft} change={(setCount) => change({ setCount })} />
+          <ReuseChoice draft={draft} usage={usage} yearStartsOn={edition?.yearStartsOn} change={(reuse) => change({ reuse })} />
         </div>
       </Card>
     </div>

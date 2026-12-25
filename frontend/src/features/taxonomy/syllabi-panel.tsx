@@ -20,6 +20,7 @@ import {
   type Topic,
   type Version,
 } from "@/lib/taxonomy-client";
+import { formatLocalDate } from "@/lib/institution-client";
 import { counted } from "@/lib/utils";
 import { activeBoards, activeCategories, activeLevels, nameOf } from "./programmes-panel";
 import { SyllabusCategoryField } from "./syllabus-category-field";
@@ -176,6 +177,7 @@ function CreateSyllabus({ onCreated }: { onCreated: (id: string) => void }) {
   const [programmeRevision, setProgrammeRevision] = useState(0);
   const [academicYear, setAcademicYear] = useState("");
   const [name, setName] = useState("");
+  const [period, setPeriod] = useState<Period>({ startsOn: "", endsOn: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const action = useAction();
 
@@ -186,10 +188,11 @@ function CreateSyllabus({ onCreated }: { onCreated: (id: string) => void }) {
     if (!programmeId) next.programme = "Choose a programme.";
     if (!YEAR.test(academicYear.trim())) next.year = "Use a year like 2026, 2026-27 or 2026-2027.";
     if (name.trim().length < 2) next.name = "Enter at least 2 characters.";
+    if (periodProblem(period)) next.period = periodProblem(period)!;
     setErrors(next);
     if (Object.keys(next).length) return;
     const created = await action.run(
-      () => taxonomyApi.create<Syllabus>("syllabi", { programmeId, academicYear: academicYear.trim(), name: name.trim() }),
+      () => taxonomyApi.create<Syllabus>("syllabi", { programmeId, academicYear: academicYear.trim(), name: name.trim(), ...(period.startsOn && period) }),
       "Syllabus created",
     );
     if (created) onCreated(created.id);
@@ -237,6 +240,7 @@ function CreateSyllabus({ onCreated }: { onCreated: (id: string) => void }) {
         <Field label="Name" required error={errors.name}>
           {(props) => <Input {...props} value={name} maxLength={160} onChange={(e) => setName(e.target.value)} />}
         </Field>
+        <PeriodFields value={period} onChange={setPeriod} error={errors.period} />
       </div>
       <ProblemCallout problem={action.problem} />
       <Button type="submit" disabled={action.pending}>
@@ -319,6 +323,13 @@ function SyllabusDetail({ id, onBack }: { id: string; onBack: () => void }) {
               <span>{s.academicYear}</span>·<span>{programmeLabel(s.programme)}</span>
               <ActiveBadge active={s.isActive} />
             </p>
+            <YearDates
+              key={"dates:" + s.edit}
+              syllabus={s}
+              pending={action.pending}
+              onSave={(dates) => action.run(() => taxonomyApi.update("syllabi", s.id, { name: s.name, ...dates, expectedEdit: s.edit }), "Academic year dates saved")}
+              onSaved={syllabus.reload}
+            />
             <div className="flex flex-wrap gap-2">
               <ConfirmButton
                 label={s.isActive ? "Archive syllabus" : "Restore syllabus"}
@@ -384,6 +395,79 @@ function SyllabusDetail({ id, onBack }: { id: string; onBack: () => void }) {
         </>
       )}
     </section>
+  );
+}
+
+type Period = { startsOn: string; endsOn: string };
+const periodProblem = ({ startsOn, endsOn }: Period) =>
+  !startsOn !== !endsOn ? "Enter both days, or neither." : startsOn && endsOn <= startsOn ? "The year must end after it starts." : null;
+
+function PeriodFields({ value, onChange, error }: { value: Period; onChange: (value: Period) => void; error?: string }) {
+  return (
+    <>
+      <Field label="Year starts on" error={error} hint="Optional. With both days, institutions can leave out questions they used in the current academic year.">
+        {(p) => <Input {...p} type="date" value={value.startsOn} onChange={(e) => onChange({ ...value, startsOn: e.target.value })} />}
+      </Field>
+      <Field label="Year ends on">
+        {(p) => <Input {...p} type="date" min={value.startsOn || undefined} value={value.endsOn} onChange={(e) => onChange({ ...value, endsOn: e.target.value })} />}
+      </Field>
+    </>
+  );
+}
+
+/** When the academic year runs. Nothing is assumed from its name. */
+function YearDates({
+  syllabus,
+  pending,
+  onSave,
+  onSaved,
+}: {
+  syllabus: Syllabus;
+  pending: boolean;
+  onSave: (dates: { startsOn: string | null; endsOn: string | null }) => Promise<unknown>;
+  onSaved: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState<Period>({ startsOn: syllabus.startsOn ?? "", endsOn: syllabus.endsOn ?? "" });
+  const [error, setError] = useState("");
+  if (!editing)
+    return (
+      <div className="flex flex-wrap items-center gap-x-2 text-sm">
+        <p>
+          {syllabus.startsOn && syllabus.endsOn
+            ? `Academic year: ${formatLocalDate(syllabus.startsOn)} to ${formatLocalDate(syllabus.endsOn)}`
+            : "The dates of the academic year are not entered, so institutions cannot leave out questions used in the current one."}
+        </p>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(true)}>
+          {syllabus.startsOn ? "Change dates" : "Enter dates"}
+        </Button>
+      </div>
+    );
+  return (
+    <form
+      noValidate
+      aria-label="Academic year dates"
+      className="grid items-start gap-3 sm:grid-cols-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const problem = periodProblem(value);
+        setError(problem ?? "");
+        if (problem) return;
+        void onSave({ startsOn: value.startsOn || null, endsOn: value.endsOn || null }).then((done) => {
+          if (done) onSaved();
+        });
+      }}
+    >
+      <PeriodFields value={value} onChange={setValue} error={error} />
+      <div className="flex gap-2 sm:col-span-2">
+        <Button type="submit" size="sm" disabled={pending}>
+          Save dates
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }
 

@@ -5,6 +5,7 @@ import {
   type Format,
   type Language,
   type PassageView,
+  type QuestionUsage,
   type QuestionContent,
   type SourceKind,
   type Structure,
@@ -73,6 +74,40 @@ export const CHANGE_LABEL = {
   QUESTIONS: "questions outside the rules",
 } as const;
 export type Change = keyof typeof CHANGE_LABEL;
+/** Which questions of earlier finalized papers this paper leaves out. */
+export const REUSE_POLICIES = ["ALL", "DAYS_30", "DAYS_90", "YEAR", "PAPERS", "USED"] as const;
+export type ReusePolicy = (typeof REUSE_POLICIES)[number];
+export type Reuse = { policy: ReusePolicy; /** With PAPERS only. */ paperIds: string[] };
+export const REUSE_LABEL: Record<ReusePolicy, string> = {
+  ALL: "Allow every question",
+  DAYS_30: "Leave out questions used in the last 30 days",
+  DAYS_90: "Leave out questions used in the last 90 days",
+  YEAR: "Leave out questions used in this academic year",
+  PAPERS: "Leave out questions of previous papers I choose",
+  USED: "Leave out every question used before",
+};
+/** Completes "used …". */
+export const REUSE_WHEN: Record<ReusePolicy, string> = {
+  ALL: "before",
+  DAYS_30: "in the last 30 days",
+  DAYS_90: "in the last 90 days",
+  YEAR: "in this academic year",
+  PAPERS: "in the previous papers you chose",
+  USED: "before",
+};
+export const MAX_REUSE_PAPERS = 50;
+export const MAX_SETS = 4;
+export const SET_LABELS = ["A", "B", "C", "D"] as const;
+/** At place n - 1: the number, in set A, of the question this set prints as number n. */
+export type PaperSet = { label: string; order: number[] };
+export type Usage = {
+  /** First day that counts, in India. */
+  since: string | null;
+  /** Why the choice cannot be applied now. */
+  problem: string | null;
+  items: (QuestionUsage & { revisionId: string; itemId: string })[];
+};
+
 export type Draft = {
   template: PaperTemplate | null;
   title: string;
@@ -84,6 +119,9 @@ export type Draft = {
   versionId: string;
   subjects: string[];
   sections: Section[];
+  /** Printed sets, A to D: the same questions in different orders. */
+  setCount: number;
+  reuse: Reuse;
 };
 /** Only a draft can be edited. A final paper can be archived and restored. */
 export type Status = "DRAFT" | "FINAL" | "ARCHIVED";
@@ -102,6 +140,8 @@ export type Saved = Draft & {
   changes: Change[];
   institutionName: string;
   passages: Record<string, PassageView>;
+  /** The numbering of each set, as finalizing keeps it. Fewer than asked for when there are no more orders. */
+  sets: PaperSet[];
   version: {
     state: string;
     edition: number;
@@ -131,21 +171,22 @@ export type PaperRow = {
   presented: number;
   total: number;
   status: Status;
+  setCount: number;
   examDate: string | null;
   finalizedAt: string | null;
   archivedAt: string | null;
 };
-/** Without a status: drafts and finalized papers. */
+/** Without a status: drafts and finalized papers. USED: finalized ones, archived or not. */
 export type LibraryFilters = {
   offset: number;
-  status?: Status;
+  status?: Status | "USED";
   q?: string;
   categoryId?: string;
   method?: "MANUAL" | "RANDOM" | "MIXED" | "EXPERT";
   sort?: "recent" | "oldest" | "title";
 };
 /** A new draft: what must be replaced in it, and whether it lost its template. */
-export type Copied = { id: string; edit: number; unavailable: number; templateDropped: boolean };
+export type Copied = { id: string; edit: number; unavailable: number; templateDropped: boolean; /** Ruled out by its choice of used questions. */ usedBefore: number };
 const base = "institution/papers";
 /**
  * The key of a request to copy a paper that has not been answered yet. It outlives the
@@ -193,6 +234,7 @@ const ruleBody = (r: Rule): Rule => ({
   pyqYear: r.pyqYear,
 });
 export const rulesBody = (rules: Rule[] | null) => (rules?.length ? rules.map(ruleBody) : null);
+const reuseBody = ({ policy, paperIds }: Reuse): Reuse => ({ policy, paperIds: policy === "PAPERS" ? [...paperIds].sort() : [] });
 /** Exactly what a save sends: pinned revisions and settings, never question content. */
 const body = (d: Draft) => ({
   title: d.title,
@@ -203,6 +245,8 @@ const body = (d: Draft) => ({
   examDate: d.examDate,
   minutes: d.minutes,
   instructions: d.instructions,
+  setCount: d.setCount,
+  reuse: reuseBody(d.reuse),
   sections: d.sections.map((s) => ({
     title: s.title,
     instructions: s.instructions,
@@ -232,6 +276,10 @@ export const api = {
   /** Freezes the paper that was read, or nothing. Safe to repeat. */
   finalize: ({ id, edit, digest }: Pick<Saved, "id" | "edit" | "digest">) =>
     identityApi<{ status: Status }>(base + "/" + id + "/finalize", "POST", { expectedEdit: edit, digest }),
+  /** New orders for sets B to D, and only when asked for. */
+  shuffle: ({ id, edit }: Pick<Saved, "id" | "edit">) =>
+    identityApi<{ id: string; edit: number }>(base + "/" + id + "/shuffle", "POST", { expectedEdit: edit }),
+  usage: (request: UsageRequest) => identityApi<Usage>(base + "/usage", "POST", request),
   archive: (id: string) => identityApi<{ status: Status }>(base + "/" + id + "/archive", "POST"),
   restore: (id: string) => identityApi<{ status: Status }>(base + "/" + id + "/restore", "POST"),
   duplicate: async (id: string) => {
@@ -247,6 +295,42 @@ export const api = {
   },
 };
 
+export type UsageRequest = { categoryId: string; versionId: string; reuse: Reuse; questions: string[] };
+/** What to ask about this paper's earlier uses, or null when its choice rules nothing out. */
+export const usageRequest = (d: Draft): UsageRequest | null =>
+  d.reuse.policy === "ALL" || !d.versionId || !reuseValid(d.reuse)
+    ? null
+    : { categoryId: d.categoryId, versionId: d.versionId, reuse: reuseBody(d.reuse), questions: d.sections.flatMap((s) => s.questions.map((q) => q.revisionId)).sort() };
+export const reuseValid = (r: Reuse) => r.policy !== "PAPERS" || r.paperIds.length > 0;
+export type Conflict = { section: number; number: number; question: Selection; usage: Usage["items"][number] };
+/** The questions of a paper that its choice of used questions rules out, by their number in set A. */
+export function conflictsIn(sections: Section[], usage: Usage | undefined): Conflict[] {
+  const used = new Map(usage?.items.filter((u) => u.excluded).map((u) => [u.itemId, u]));
+  let number = 0;
+  return sections.flatMap((s, section) =>
+    s.questions.flatMap((question) => {
+      number++;
+      const own = used.get(question.itemId);
+      return own ? [{ section, number, question, usage: own }] : [];
+    }),
+  );
+}
+
+// ----- Sets --------------------------------------------------------------------------------
+
+/** How many different sets the sections allow, up to the most a paper can have. */
+export function possibleSets(sections: Pick<Section, "questions">[]) {
+  let ways = 1;
+  for (const s of sections) for (let n = groups(s.questions).length; n > 1 && ways < MAX_SETS; n--) ways *= n;
+  return Math.min(ways, MAX_SETS);
+}
+/** The paper with its questions in the order of one set. Numbers run on through the sections. */
+export function inSet<P extends Pick<Draft, "sections">>(paper: P, { order }: PaperSet): P {
+  const all = paper.sections.flatMap((s) => s.questions);
+  let at = 0;
+  return { ...paper, sections: paper.sections.map((s) => ({ ...s, questions: order.slice(at, (at += s.questions.length)).map((n) => all[n - 1]) })) };
+}
+
 // ----- Random selection -----------------------------------------------------------------
 
 export type DrawRequest = {
@@ -258,6 +342,8 @@ export type DrawRequest = {
   avoid?: string[];
   /** Questions already in a section count towards its rules. */
   fill?: true;
+  /** Never draw a question this rules out. */
+  reuse?: Reuse;
 };
 export type Shortage = {
   reason: "SUPPLY" | "SHARED" | "PASSAGES" | "LIMIT";
@@ -267,6 +353,8 @@ export type Shortage = {
   inPassages: number;
   blocked: number;
   inPaper: number;
+  /** More match, but were used before and are left out. */
+  usedBefore: number;
 };
 export type DrawOutcome = {
   id: string;
@@ -282,6 +370,7 @@ export type RuleCount = {
   placed: number;
   available: number;
   inPassages: number;
+  usedBefore: number;
   difficulty: Record<Difficulty, number>;
   language: Partial<Record<Language, number>>;
 };
@@ -333,6 +422,7 @@ export function drawScope(d: Draft, targets: readonly number[]): DrawRequest {
       rules: targets.includes(i) ? rulesBody(s.rules) : null,
     })),
     ...(d.template && targets.length > 0 && { fill: true as const }),
+    ...(d.reuse.policy !== "ALL" && { reuse: reuseBody(d.reuse) }),
   };
 }
 export function withDrawn(d: Draft, targets: readonly number[], outcome: DrawOutcome): Section[] {
@@ -362,8 +452,9 @@ export function shortageText(s: Shortage, d: { sections: Pick<Section, "title">[
   const Who = who[0].toUpperCase() + who.slice(1);
   const needs = s.places.length > 1 ? "need" : "needs";
   const match = s.available === 1 ? "matches" : "match";
-  const none = s.blocked ? "none can be used" : "none match";
+  const none = s.blocked || s.usedBefore ? "none can be used" : "none match";
   const more = [
+    s.usedBefore > 0 && `${counted(s.usedBefore, "more question")} ${s.usedBefore === 1 ? "matches, but was used before and is" : "match, but were used before and are"} left out.`,
     s.inPaper && `${counted(s.inPaper, "matching question")} ${s.inPaper === 1 ? "is" : "are"} already in this paper.`,
     s.blocked &&
       `${counted(s.blocked, "more question")} ${s.blocked === 1 ? "matches, but its passage" : "match, but their passages"} cannot be used whole here: other questions in the passage do not match, or it is longer than the number asked for.`,
@@ -442,6 +533,8 @@ export const newDraft = (): Draft => ({
   versionId: "",
   subjects: [],
   sections: [newSection(1)],
+  setCount: 1,
+  reuse: { policy: "ALL", paperIds: [] },
 });
 export const fromBank = (q: BankRow): Selection => ({
   revisionId: q.revisionId,
@@ -535,6 +628,8 @@ export function summary(d: Draft) {
   const sections: { label: string; first: number; presented: number; answered: number; total: number; equalize: Equalize | null }[] = [];
   if (!d.title.trim()) problems.push({ text: "Enter an examination title." });
   if (!d.sections.length) problems.push({ text: "Add a section.", section: 0 });
+  if (!reuseValid(d.reuse))
+    problems.push({ text: "Choose the previous papers whose questions to leave out.", hint: "Or allow every question again.", blocking: true });
   for (const [i, s] of d.sections.entries()) {
     const label = sectionLabel(s, i);
     const n = s.questions.length,
@@ -600,6 +695,15 @@ export function summary(d: Draft) {
     presented += n;
     answered += k;
   }
+  const possible = possibleSets(d.sections);
+  if (presented && possible < d.setCount)
+    // The words of the server, so a save does not repeat them.
+    problems.push({
+      text:
+        possible === 1
+          ? "This paper can have only one set: no section has two questions or passages that could change places. Choose one set, or add questions."
+          : `This paper can have at most ${possible} different sets, not ${d.setCount}. Choose ${possible} sets or fewer, or add questions.`,
+    });
   return { presented, answered, total, sections, problems, issues: problems.map((p) => p.text) };
 }
 export const points = (minor: number) => String(minor / 100);

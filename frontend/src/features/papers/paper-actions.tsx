@@ -46,7 +46,7 @@ export function usePaperActions({ onChanged, onEnded }: { onChanged: () => void;
     try {
       if (action === "duplicate") {
         const made = await api.duplicate(id);
-        if (made.unavailable || made.templateDropped) setCopy(made);
+        if (made.unavailable || made.templateDropped || made.usedBefore) setCopy(made);
         else open(made.id);
       } else {
         await api[action](id);
@@ -106,6 +106,12 @@ export function usePaperActions({ onChanged, onEnded }: { onChanged: () => void;
           <li>
             {counted(copy.unavailable, "question")} {copy.unavailable === 1 ? "has" : "have"} been changed or withdrawn since. Replace{" "}
             {copy.unavailable === 1 ? "it" : "them"} in the copy before finalizing it.
+          </li>
+        )}
+        {!!copy?.usedBefore && (
+          <li>
+            {counted(copy.usedBefore, "question")} {copy.usedBefore === 1 ? "was" : "were"} used in papers that this one leaves out. The copy lists{" "}
+            {copy.usedBefore === 1 ? "it" : "them"}, so that you can replace or remove {copy.usedBefore === 1 ? "it" : "them"}.
           </li>
         )}
         {copy?.templateDropped && (

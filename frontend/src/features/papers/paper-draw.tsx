@@ -24,6 +24,7 @@ import {
 import type { Problem } from "@/lib/taxonomy-client";
 import { counted, cn } from "@/lib/utils";
 import {
+  REUSE_WHEN,
   RULE_LIMIT,
   drawApi,
   drawScope,
@@ -115,7 +116,7 @@ export function PaperDraw({
         onOpen={onOpen}
         change={change}
         count={counts.of}
-        matches={(rule, i) => <Matches rule={rule} count={counts.of(i)} counts={counts} />}
+        matches={(rule, i) => <Matches rule={rule} count={counts.of(i)} counts={counts} when={REUSE_WHEN[draft.reuse.policy]} />}
       />
       <div className="space-y-4 border-t border-line p-4 empty:hidden sm:p-5">
         {children}
@@ -273,7 +274,7 @@ function useCounts(draft: Draft, index: number) {
   };
 }
 
-function Matches({ rule, count, counts }: { rule: Rule; count?: RuleCount; counts: { problem?: Problem; waiting: boolean; reload: () => void } }) {
+function Matches({ rule, count, counts, when }: { rule: Rule; count?: RuleCount; /** Completes "used …". */ when: string; counts: { problem?: Problem; waiting: boolean; reload: () => void } }) {
   if (counts.problem)
     return (
       <p>
@@ -301,6 +302,11 @@ function Matches({ rule, count, counts }: { rule: Rule; count?: RuleCount; count
             : "No question matches"}
         {short && count.available > 0 && ", too few for this rule"}
       </p>
+      {count.usedBefore > 0 && (
+        <p>
+          {count.usedBefore} more {count.usedBefore === 1 ? "is" : "are"} left out: used {when}.
+        </p>
+      )}
       {!rule.language && languages.length > 1 && (
         <p className="text-amber-800 dark:text-amber-200">
           In {languages.map((l) => `${LANGUAGE_LABEL[l]} (${count.language[l]})`).join(" and ")}. Choose a language to avoid mixing them.
@@ -635,7 +641,7 @@ export function DrawProblem({
           ))}
         </ul>
         <p className="mt-2">
-          {itemId ? "You can choose a replacement yourself from the question bank." : "The paper was not changed. Lower the numbers, widen the rules, or pick questions yourself."}
+          {itemId ? "You can choose a replacement yourself from the question bank." : `The paper was not changed. Lower the numbers, widen the rules, or pick questions yourself.${shortages.some((s) => s.usedBefore) ? " You can also allow used questions in the examination details." : ""}`}
         </p>
       </Callout>
     );

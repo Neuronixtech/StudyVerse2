@@ -119,6 +119,7 @@ beforeEach(() => {
         edition: 1,
         board: null,
         level: null,
+        yearStartsOn: null,
         subjects: [{ id: "physics", label: "Physics", chapterCount: 1 }],
       },
     ],

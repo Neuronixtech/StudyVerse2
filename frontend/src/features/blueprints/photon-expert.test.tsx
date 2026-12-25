@@ -41,6 +41,7 @@ const template: TemplateDetail = {
   instructions: "Read each question.",
   publishedAt: "2026-12-23T09:00:00Z",
   labels: { physics: "Physics", motion: "Motion" },
+  yearStartsOn: "2026-04-01",
   sections: [
     { title: "Part A", instructions: "", offeringId: "physics", format: "SINGLE", marks: 400, negative: 100, answerCount: null, rules: [{ ...rule(3), chapterIds: ["motion"] }] },
     { title: "Part B", instructions: "", offeringId: null, format: null, marks: 400, negative: 0, answerCount: 1, rules: [rule(2)] },
@@ -134,6 +135,36 @@ describe("Photon Expert templates", () => {
     expect(screen.getByText(/Any difficulty · Physics · Motion/)).toBeVisible();
     expect(await screen.findByText("Enough questions for every section")).toBeVisible();
     expect(screen.getByRole("link", { name: "Use this template" })).toHaveAttribute("href", "/institution/papers/new?template=t-1");
+  });
+
+  it("checks a choice of used questions against the template and starts the paper with it", async () => {
+    routes["institution/papers/usage"] = () => ({ since: null, problem: null, items: [] });
+    const preview = render(<TemplatePreview versionId="t-1" />);
+    const field = await screen.findByLabelText("Questions used in your earlier papers");
+    // Particular papers can only be named in a paper.
+    expect(within(field).queryByRole("option", { name: /previous papers/ })).toBeNull();
+    await userEvent.selectOptions(field, "USED");
+    await waitFor(() => expect(calls("institution/blueprints/t-1/availability")).toEqual([{}, { reuse: { policy: "USED", paperIds: [] } }]));
+    expect(screen.getByRole("link", { name: "Use this template" })).toHaveAttribute("href", "/institution/papers/new?template=t-1&used=USED");
+    preview.unmount();
+    render(<PaperPage mode="new" template="t-1" used="USED" />);
+    expect(await screen.findByLabelText("Questions used in your earlier papers")).toHaveValue("USED");
+  });
+
+  it("explains why the academic year cannot be chosen while its dates are missing", async () => {
+    routes["institution/blueprints/t-1"] = () => ({ ...template, yearStartsOn: null });
+    render(<TemplatePreview versionId="t-1" />);
+    const field = await screen.findByLabelText("Questions used in your earlier papers");
+    expect(within(field).getByRole("option", { name: /in this academic year/ })).toBeDisabled();
+    expect(field).toHaveAccessibleDescription(/has not entered its dates for this syllabus/);
+  });
+
+  it("ignores a choice in the address that does not exist or names no papers", async () => {
+    for (const used of ["PAPERS", "nonsense"]) {
+      const { unmount } = render(<PaperPage mode="new" template="t-1" used={used} />);
+      expect(await screen.findByLabelText("Questions used in your earlier papers")).toHaveValue("ALL");
+      unmount();
+    }
   });
 
   it("names the section and rule that are short", async () => {
