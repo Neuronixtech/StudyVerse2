@@ -32,7 +32,6 @@ import {
   newDraft,
   newSection,
   placedElsewhere,
-  points,
   sameDraft,
   scoreText,
   sectionLabel,
@@ -70,7 +69,7 @@ const resumeAt = (next: Resume | null) => {
 };
 
 type Action = "save" | "preview" | "copy";
-type Failure = { kind: "conflict" | "withdrawn" | "unanswered" | "busy" | "missing" | "refused"; problem: Problem; action: Action };
+type Failure = { kind: "conflict" | "finalized" | "withdrawn" | "unanswered" | "busy" | "missing" | "refused"; problem: Problem; action: Action };
 type Question = { title: string; description: string; label: string; tone?: "default"; run: () => void };
 
 export function PaperEditor({
@@ -438,7 +437,7 @@ export function PaperEditor({
       } else
         setFailure({
           kind:
-            problem.code === "template_withdrawn" ? "withdrawn" : problem.status === 409 ? "conflict" : problem.status === 429 ? "busy" : unanswered(problem) ? "unanswered" : "refused",
+            problem.code === "template_withdrawn" ? "withdrawn" : problem.code === "paper_finalized" ? "finalized" : problem.status === 409 ? "conflict" : problem.status === 429 ? "busy" : unanswered(problem) ? "unanswered" : "refused",
           problem,
           action,
         });
@@ -461,7 +460,7 @@ export function PaperEditor({
     router.replace("/institution/papers/" + id + "/edit");
   }
   /** This paper cannot be saved over the version on the server; only a copy or the latest version remains. */
-  const stuck = failure?.kind === "conflict" || failure?.kind === "missing" || failure?.kind === "withdrawn" || failure?.action === "copy";
+  const stuck = failure?.kind === "conflict" || failure?.kind === "finalized" || failure?.kind === "missing" || failure?.kind === "withdrawn" || failure?.action === "copy";
   async function save(preview = false, sent = draft) {
     // Leaving the template behind is the answer to its withdrawal, not another try.
     if ((stuck && sent === draft) || !valid()) return;
@@ -568,7 +567,6 @@ export function PaperEditor({
     );
 
   const at = STEPS.findIndex((s) => s.id === step);
-  const difference = draft.maximum == null ? 0 : score.total - draft.maximum;
   return (
     <AccessContext.Provider value={refused}>
       <form
@@ -604,13 +602,7 @@ export function PaperEditor({
           <div className="sticky bottom-0 z-20 order-last -mx-4 flex items-center gap-3 border-t border-line bg-surface px-4 py-3 sm:mx-0 md:top-[72px] md:bottom-auto md:order-none md:rounded-xl md:border md:shadow-card [@media(max-height:500px)]:static">
             <div className="min-w-0 flex-1 text-sm">
               <p className="font-semibold text-fg tabular-nums">
-                {scoreText(score, draft.maximum)}
-                {difference !== 0 && (
-                  <span className="font-semibold text-amber-800 dark:text-amber-200">
-                    {" "}
-                    · {points(Math.abs(difference))} {difference > 0 ? "over" : "short"}
-                  </span>
-                )}
+                {scoreText(score)}
               </p>
               <p role="status" className="wrap-anywhere">
                 {message || (busy === "draw" ? "Drawing questions…" : busy ? "Saving…" : dirty ? "Unsaved changes" : saved ? "No unsaved changes" : "Not saved yet")}
@@ -839,6 +831,7 @@ export function PaperEditor({
             <PaperReview
               paper={{
                 ...draft,
+                maximum: score.total,
                 institutionName,
                 passages,
                 version: { state: saved?.version.state ?? "ACTIVE", offerings: offerings.map((o) => ({ id: o.id, label: o.label })) },
@@ -915,6 +908,13 @@ function SaveFailure({
       >
         Another tab or person saved a newer version while you were editing. That version was not overwritten, and your changes are still on this
         page.
+      </Callout>
+    );
+  if (kind === "finalized")
+    return (
+      <Callout tone="warning" title="Not saved: this paper has been finalized" action={copy}>
+        It was finalized in another tab or by another person, and cannot change any more. Your changes are still on this page and can be saved as a
+        new draft.
       </Callout>
     );
   if (kind === "withdrawn")

@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, BookOpenCheck, FilePlus2, KeyRound, Sparkles } f
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Callout, Card, CardHeader, PageHeader, Skeleton } from "@/components/ui/feedback";
+import { StatusBadge } from "@/features/papers/paper-actions";
 import { api as paperApi, marksText } from "@/features/papers/paper-model";
 import { LoadProblem, useLoad } from "@/features/taxonomy/taxonomy-shared";
 import { IdentityError, integratedIdentity, refreshIdentity, signOut, useIdentity } from "@/lib/identity-client";
@@ -250,9 +251,9 @@ const Fact = ({ name, children }: { name: string; children: React.ReactNode }) =
   </div>
 );
 
-/** The drafts most likely to be continued. The full list has its own page. */
+/** The papers changed or finalized last. The full list has its own page. */
 function RecentPapers() {
-  const papers = useLoad("papers", () => paperApi.list(0));
+  const papers = useLoad("papers", () => paperApi.list({ offset: 0 }));
   return (
     <Card>
       <CardHeader
@@ -281,11 +282,15 @@ function RecentPapers() {
         <ul className="divide-y divide-line">
           {papers.data.items.slice(0, 3).map((p) => (
             <li key={p.id}>
-              <Link href={`/institution/papers/${p.id}/edit`} className="flex items-center gap-3 px-5 py-4 hover:bg-slate-50 dark:hover:bg-white/5">
+              <Link href={`/institution/papers/${p.id}/${p.status === "DRAFT" ? "edit" : "preview"}`} className="flex items-center gap-3 px-5 py-4 hover:bg-slate-50 dark:hover:bg-white/5">
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold text-fg wrap-anywhere">{p.title || "Untitled paper"}</span>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0 font-semibold text-fg wrap-anywhere">{p.title || "Untitled paper"}</span>
+                    <StatusBadge status={p.status} />
+                  </span>
                   <span className="block text-sm">
-                    {p.category} · {counted(p.presented, "question")} · {marksText(p.total)} · Changed {formatInstant(p.updatedAt)}
+                    {p.category} · {counted(p.presented, "question")} · {marksText(p.total)} · {p.finalizedAt ? "Finalized" : "Changed"}{" "}
+                    {formatInstant(p.finalizedAt ?? p.updatedAt)}
                   </span>
                 </span>
                 <ArrowRight className="size-4 shrink-0 text-slate-400" aria-hidden />

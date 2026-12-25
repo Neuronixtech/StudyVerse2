@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ContentDoc, QuestionContent } from "@/lib/question-bank-client";
+import { AS_DRAFT } from "@/test/paper";
 import { newDraft, newSection, summary, type Saved, type Selection } from "./paper-model";
 import { PaperPreview } from "./paper-preview";
 
@@ -37,6 +38,7 @@ function placement(itemId: string, prompt: string): Selection {
 function paper(): Saved {
   return {
     ...newDraft(),
+    ...AS_DRAFT,
     title: "Language paper",
     id: "paper",
     edit: 1,
@@ -68,7 +70,7 @@ describe("Institution paper preview", () => {
     expect(summary(draft)).toMatchObject({ presented: 2, answered: 1, total: 125, issues: [] });
   });
   it("prints a date and duration in words and nothing meant for administrators", () => {
-    const { container } = render(<PaperPreview paper={{ ...paper(), examDate: "2027-01-18", minutes: 90, maximum: 3000 }} />);
+    const { container } = render(<PaperPreview paper={{ ...paper(), examDate: "2027-01-18", minutes: 90 }} />);
     expect(screen.getByText("18 January 2027")).toBeVisible();
     expect(screen.getByText("1 hour 30 minutes")).toBeVisible();
     expect(screen.getByText("Example School")).toBeVisible();

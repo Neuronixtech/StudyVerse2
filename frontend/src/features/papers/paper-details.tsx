@@ -4,7 +4,6 @@ import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form";
 import { LoadProblem } from "@/features/taxonomy/taxonomy-shared";
 import type { CategoryDetail, CategoryRef } from "@/lib/institution-client";
 import type { Problem } from "@/lib/taxonomy-client";
-import { Amount } from "./amount";
 import { marksText, newSection, type Draft, type Saved } from "./paper-model";
 
 /** Step 1: what is printed at the top of the paper, and the syllabus its questions come from. */
@@ -130,18 +129,13 @@ export function PaperDetails({
                 />
               )}
             </Field>
-            <Amount
-              label="Maximum marks"
-              hint={
-                draft.maximum == null
-                  ? `Empty prints the total of the sections${total ? `: ${marksText(total)}` : ""}.`
-                  : `The sections now add up to ${marksText(total)}.`
-              }
-              value={draft.maximum}
-              min={1}
-              max={300000000}
-              onChange={(maximum) => change({ maximum })}
-            />
+            <dl className="min-w-0 text-sm">
+              <dt className="font-semibold text-fg">Maximum marks</dt>
+              <dd className="mt-1.5 flex min-h-11 flex-col justify-center">
+                <span className="font-semibold text-fg tabular-nums">{total ? marksText(total) : "None yet"}</span>
+                <span className="text-xs text-slate-500">Calculated from the sections.</span>
+              </dd>
+            </dl>
           </div>
           <Field label="General instructions" className="min-w-0 md:col-span-2">
             {(p) => (

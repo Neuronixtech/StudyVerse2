@@ -5,6 +5,7 @@ import { institutionPortal, type CategoryDetail } from "@/lib/institution-client
 import { questionBank, type BankPage, type BankRow } from "@/lib/question-bank-client";
 import { PaperEditor } from "./paper-editor";
 import { IdentityError } from "@/lib/identity-client";
+import { AS_DRAFT } from "@/test/paper";
 import {
   api,
   fromBank,
@@ -72,6 +73,7 @@ const section = (title: string, ...questions: BankRow[]): Section => ({ ...newSe
 /** What the detail endpoint returns for a layout: the same placements with their content. */
 const stored = (draft: Draft, edit = 1): Saved => ({
   ...draft,
+  ...AS_DRAFT,
   id: "paper",
   edit,
   changes: [],
@@ -570,10 +572,9 @@ describe("Scoring", () => {
     expect(unequalMarks({ ...s, answerCount: null })).toBeNull();
   });
 
-  it("states calculated against declared marks, with singular forms", () => {
+  it("states the calculated marks, with singular forms", () => {
     const draft: Draft = { ...newDraft(), sections: [section("Section A", FORCE)] };
-    expect(scoreText(summary(draft), null)).toBe("1 question · 1 to answer · 1 mark");
-    expect(scoreText(summary(draft), 3000)).toBe("1 question · 1 to answer · 1 of 30 marks");
+    expect(scoreText(summary(draft))).toBe("1 question · 1 to answer · 1 mark");
   });
 });
 

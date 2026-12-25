@@ -58,7 +58,6 @@ export const draftFrom = (t: TemplateDetail): Draft => ({
   versionId: t.edition.versionId,
   subjects: [...t.subjects],
   minutes: t.minutes,
-  maximum: t.maximum,
   instructions: t.instructions,
   sections: t.sections.map((s) => ({ ...structuredClone(s), questions: [] })),
 });

@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IdentityError, type Principal } from "@/lib/identity-client";
+import { AS_DRAFT } from "@/test/paper";
 import { router, setNavigation } from "@/test/mocks/next-navigation";
 import { newDraft, newSection } from "./paper-model";
 import { PaperPage } from "./paper-page";
@@ -24,6 +25,7 @@ const signedIn = (id: string): Identity => ({
 });
 const paper = {
   ...newDraft(),
+  ...AS_DRAFT,
   id: "p-1",
   edit: 1,
   title: "Private paper",
@@ -101,7 +103,8 @@ describe("Institution papers and accounts", () => {
     const row = { id: "p-1", edit: 3, title: "Private paper", category: "NEET", subjects: [], updatedAt: "2026-12-23T09:00:00Z", method: "MANUAL", presented: 1, total: 100, status: "DRAFT" };
     routes["institution/papers?offset=0"] = () => ({ items: [row], total: 1, limit: 20, offset: 0 });
     const { unmount } = render(<PaperPage mode="library" />);
-    expect(await screen.findByText(/1 question · 1 mark · Draft/)).toBeVisible();
+    expect(await screen.findByText("1 question · 1 mark")).toBeVisible();
+    expect(screen.getByText("Draft")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Discard" }));
     const dialog = screen.getByRole("dialog", { name: "Discard “Private paper”?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));

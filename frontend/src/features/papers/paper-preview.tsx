@@ -92,7 +92,7 @@ export function PaperPreview({ paper, embedded }: { paper: Printable; embedded?:
           </section>
         );
       })}
-      <footer className="border-t border-line pt-4 text-center text-sm">Powered by Photon Educare</footer>
+      <footer className="border-t border-line pt-4 text-center text-sm">{paper.footer ?? "Powered by Photon Educare"}</footer>
     </article>
   );
 }

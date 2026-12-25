@@ -28,7 +28,6 @@ export function PaperReview({
   const questions = paper.sections.flatMap((s) => s.questions);
   const optional = score.problems.filter((p) => p.equalize);
   const levels = [...DIFFICULTIES.map((d) => ({ key: d as string | null, label: DIFFICULTY_LABEL[d] })), { key: null, label: "Not set" }];
-  const difference = paper.maximum == null ? 0 : score.total - paper.maximum;
   return (
     <div className="space-y-5">
       {score.problems.length ? (
@@ -43,7 +42,7 @@ export function PaperReview({
         </section>
       ) : (
         <Callout tone="success" icon={<CircleCheck />} title="Everything adds up">
-          Read the paper below once more, then save it.
+          Save and preview the paper, then finalize it there when nothing is left to change.
         </Callout>
       )}
 
@@ -77,20 +76,12 @@ export function PaperReview({
             <tfoot className="font-bold text-fg tabular-nums">
               <tr className="border-t-2 border-line-strong">
                 <th scope="row" className="py-2 pr-2">
-                  Calculated
+                  Maximum marks
                 </th>
                 <td className="px-2 py-2 text-right">{score.presented}</td>
                 <td className="px-2 py-2 text-right">{score.answered}</td>
                 <td className="py-2 pl-2 text-right">{points(score.total)}</td>
               </tr>
-              {paper.maximum != null && (
-                <tr>
-                  <th scope="row" colSpan={3} className="py-2 pr-2">
-                    Maximum marks entered{difference ? ` (${points(Math.abs(difference))} ${difference > 0 ? "less" : "more"} than calculated)` : ""}
-                  </th>
-                  <td className="py-2 pl-2 text-right">{points(paper.maximum)}</td>
-                </tr>
-              )}
             </tfoot>
           </table>
           {optional.length > 0 && <p>* Assumes equal marks for the optional questions, as suggested above.</p>}

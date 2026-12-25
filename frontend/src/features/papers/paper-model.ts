@@ -10,7 +10,7 @@ import {
   type Structure,
 } from "@/lib/question-bank-client";
 import { identityApi } from "@/lib/identity-client";
-import type { Page } from "@/lib/taxonomy-client";
+import { problemOf, query, type Page } from "@/lib/taxonomy-client";
 import { counted } from "@/lib/utils";
 
 export type Selection = {
@@ -79,16 +79,26 @@ export type Draft = {
   subtitle: string;
   examDate: string | null;
   minutes: number | null;
-  maximum: number | null;
   instructions: string;
   categoryId: string;
   versionId: string;
   subjects: string[];
   sections: Section[];
 };
+/** Only a draft can be edited. A final paper can be archived and restored. */
+export type Status = "DRAFT" | "FINAL" | "ARCHIVED";
 export type Saved = Draft & {
   id: string;
   edit: number;
+  status: Status;
+  finalizedAt: string | null;
+  archivedAt: string | null;
+  /** What the sections add up to, calculated by the server. */
+  maximum: number | null;
+  /** Names exactly what the paper prints; finalizing it quotes this. */
+  digest: string;
+  /** Printed at the end of the paper. */
+  footer: string;
   changes: Change[];
   institutionName: string;
   passages: Record<string, PassageView>;
@@ -107,7 +117,7 @@ export type Saved = Draft & {
   };
 };
 /** What a candidate-facing sheet needs: a saved draft, or the one being edited. */
-export type Printable = Draft & Pick<Saved, "institutionName" | "passages"> & { version: Pick<Saved["version"], "state" | "offerings"> };
+export type Printable = Draft & Pick<Saved, "institutionName" | "passages"> & Partial<Pick<Saved, "footer" | "maximum">> & { version: Pick<Saved["version"], "state" | "offerings"> };
 export type PaperRow = {
   id: string;
   edit: number;
@@ -120,9 +130,53 @@ export type PaperRow = {
   changes: Change[];
   presented: number;
   total: number;
-  status: string;
+  status: Status;
+  examDate: string | null;
+  finalizedAt: string | null;
+  archivedAt: string | null;
 };
+/** Without a status: drafts and finalized papers. */
+export type LibraryFilters = {
+  offset: number;
+  status?: Status;
+  q?: string;
+  categoryId?: string;
+  method?: "MANUAL" | "RANDOM" | "MIXED" | "EXPERT";
+  sort?: "recent" | "oldest" | "title";
+};
+/** A new draft: what must be replaced in it, and whether it lost its template. */
+export type Copied = { id: string; edit: number; unavailable: number; templateDropped: boolean };
 const base = "institution/papers";
+/**
+ * The key of a request to copy a paper that has not been answered yet. It outlives the
+ * page, so asking again after a lost answer finds the copy already made; once there is an
+ * answer, the next request gets a key of its own.
+ */
+const copyKeys = {
+  /** For a browser that refuses storage. */
+  memory: new Map<string, string>(),
+  name: (id: string) => "studyverse-paper-copy:" + id,
+  of(id: string) {
+    let key = this.memory.get(id);
+    try {
+      key ??= sessionStorage.getItem(this.name(id)) ?? undefined;
+      key ??= crypto.randomUUID();
+      sessionStorage.setItem(this.name(id), key);
+    } catch {
+      key ??= crypto.randomUUID();
+    }
+    this.memory.set(id, key);
+    return key;
+  },
+  drop(id: string) {
+    this.memory.delete(id);
+    try {
+      sessionStorage.removeItem(this.name(id));
+    } catch {
+      // It was never stored.
+    }
+  },
+};
 /** Always in one order: the database returns stored rules with their fields rearranged. */
 const ruleBody = (r: Rule): Rule => ({
   count: r.count,
@@ -148,7 +202,6 @@ const body = (d: Draft) => ({
   subjects: d.subjects,
   examDate: d.examDate,
   minutes: d.minutes,
-  maximum: d.maximum,
   instructions: d.instructions,
   sections: d.sections.map((s) => ({
     title: s.title,
@@ -165,7 +218,7 @@ const body = (d: Draft) => ({
 });
 export type SaveResult = { id: string; edit: number; issues: string[]; changes: Change[] };
 export const api = {
-  list: (offset: number) => identityApi<Page<PaperRow>>(base + "?offset=" + offset),
+  list: (filters: LibraryFilters) => identityApi<Page<PaperRow>>(base + query(filters)),
   get: (id: string) => identityApi<Saved>(base + "/" + id),
   save: (id: string | undefined, expectedEdit: number, d: Draft) =>
     identityApi<SaveResult>(id ? base + "/" + id : base, id ? "PUT" : "POST", {
@@ -176,6 +229,22 @@ export const api = {
     identityApi<{ id: string }>(base + "/" + id + "/discard", "POST", {
       expectedEdit,
     }),
+  /** Freezes the paper that was read, or nothing. Safe to repeat. */
+  finalize: ({ id, edit, digest }: Pick<Saved, "id" | "edit" | "digest">) =>
+    identityApi<{ status: Status }>(base + "/" + id + "/finalize", "POST", { expectedEdit: edit, digest }),
+  archive: (id: string) => identityApi<{ status: Status }>(base + "/" + id + "/archive", "POST"),
+  restore: (id: string) => identityApi<{ status: Status }>(base + "/" + id + "/restore", "POST"),
+  duplicate: async (id: string) => {
+    try {
+      const made = await identityApi<Copied>(base + "/" + id + "/duplicate", "POST", { requestKey: copyKeys.of(id) });
+      copyKeys.drop(id);
+      return made;
+    } catch (e) {
+      // Any other refusal says nothing about an earlier request that got no answer.
+      if (problemOf(e).code === "copy_discarded") copyKeys.drop(id);
+      throw e;
+    }
+  },
 };
 
 // ----- Random selection -----------------------------------------------------------------
@@ -338,7 +407,7 @@ export async function findOwnSave(id: string | undefined, sent: Draft): Promise<
     return sameDraft(latest, sent) ? { id, edit: latest.edit, changes: latest.changes } : null;
   }
   const presented = sent.sections.reduce((n, s) => n + s.questions.length, 0);
-  const recent = (await api.list(0)).items.filter(
+  const recent = (await api.list({ offset: 0 })).items.filter(
     (row) =>
       row.edit === 1 &&
       row.title === sent.title.trim() &&
@@ -368,7 +437,6 @@ export const newDraft = (): Draft => ({
   subtitle: "",
   examDate: null,
   minutes: null,
-  maximum: null,
   instructions: "",
   categoryId: "",
   versionId: "",
@@ -532,11 +600,6 @@ export function summary(d: Draft) {
     presented += n;
     answered += k;
   }
-  if (d.maximum != null && total !== d.maximum)
-    problems.push({
-      text: "Maximum marks differ from the section total.",
-      hint: `The sections add up to ${points(total)}; the paper says ${points(d.maximum)}.`,
-    });
   return { presented, answered, total, sections, problems, issues: problems.map((p) => p.text) };
 }
 export const points = (minor: number) => String(minor / 100);
@@ -557,11 +620,9 @@ export function duration(minutes: number) {
 }
 export const marksText = (minor: number) => `${points(minor)} ${minor === 100 ? "mark" : "marks"}`;
 
-/** "20 questions · 16 to answer · 30 of 30 marks": calculated against declared marks, always together. */
-export function scoreText(score: Pick<ReturnType<typeof summary>, "presented" | "answered" | "total">, maximum: number | null) {
-  const marks = maximum == null ? marksText(score.total) : `${points(score.total)} of ${marksText(maximum)}`;
-  return `${counted(score.presented, "question")} · ${score.answered} to answer · ${marks}`;
-}
+/** "20 questions · 16 to answer · 30 marks" */
+export const scoreText = (score: Pick<ReturnType<typeof summary>, "presented" | "answered" | "total">) =>
+  `${counted(score.presented, "question")} · ${score.answered} to answer · ${marksText(score.total)}`;
 /** How a section is answered and scored, in words. */
 export function sectionRule(s: Section) {
   const n = s.questions.length;

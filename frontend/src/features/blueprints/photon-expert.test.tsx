@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PaperPage } from "@/features/papers/paper-page";
 import { newRule, type DrawRequest, type Selection } from "@/features/papers/paper-model";
 import { IdentityError, type Principal } from "@/lib/identity-client";
+import { AS_DRAFT } from "@/test/paper";
 import { router, setNavigation } from "@/test/mocks/next-navigation";
 import { TemplateGallery, TemplatePreview } from "./photon-expert";
 import { draftFrom, type TemplateDetail } from "./blueprint-model";
@@ -60,6 +61,7 @@ const question = (id: string, generationId: string | null = null): Selection => 
 const copy = draftFrom(template);
 const paper = {
   ...copy,
+  ...AS_DRAFT,
   id: "p-1",
   edit: 1,
   title: "My paper",
@@ -174,7 +176,9 @@ describe("Papers from a template", () => {
     await userEvent.click(button("Save Draft"));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/institution/papers/p-9/edit"));
     const [body] = calls("institution/papers");
-    expect(body).toMatchObject({ blueprintVersionId: "t-1", title: "Mock test", minutes: 90, maximum: 1600, categoryId: "c", versionId: "v" });
+    expect(body).toMatchObject({ blueprintVersionId: "t-1", title: "Mock test", minutes: 90, categoryId: "c", versionId: "v" });
+    // The server calculates it, so an unfinished copy does not claim the template's.
+    expect(body).not.toHaveProperty("maximum");
     expect(body.sections).toEqual(template.sections.map((s) => ({ ...s, questions: [], rules: s.rules })));
     expect(body).not.toHaveProperty("template");
   });
@@ -205,7 +209,7 @@ describe("Papers from a template", () => {
     expect(await screen.findByRole("heading", { name: "Selected questions (3)" })).toBeVisible();
     const [request] = calls("institution/papers/draws");
     expect(request).toMatchObject({ fill: true, sections: [{ questions: ["mine-r1"] }, { questions: [] }] });
-    expect(screen.getByText(/^5 questions · 4 to answer · 16 of 16 marks/)).toBeVisible();
+    expect(screen.getByText(/^5 questions · 4 to answer · 16 marks/)).toBeVisible();
   });
 
   it("says how far each section is from the template", async () => {

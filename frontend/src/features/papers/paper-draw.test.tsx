@@ -5,6 +5,7 @@ import { IdentityError } from "@/lib/identity-client";
 import { institutionPortal } from "@/lib/institution-client";
 import { questionBank } from "@/lib/question-bank-client";
 import { PaperEditor } from "./paper-editor";
+import { AS_DRAFT } from "@/test/paper";
 import {
   api,
   drawApi,
@@ -48,6 +49,7 @@ const rule = (patch: Partial<Rule> = {}): Rule => ({ ...newRule(), count: 2, ...
 const section = (title: string, questions: Selection[], rules: Rule[] | null = null): Section => ({ ...newSection(1), title, questions, rules });
 const paper = (...sections: Section[]): Saved => ({
   ...newDraft(),
+  ...AS_DRAFT,
   title: "Physics test",
   categoryId: "category",
   versionId: "version",
