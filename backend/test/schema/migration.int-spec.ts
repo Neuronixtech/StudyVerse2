@@ -63,6 +63,14 @@ const BLUEPRINT_SQL = readFileSync(
   ),
   "utf8",
 );
+// Phase 6D paper lifecycle, likewise.
+const LIFECYCLE_SQL = readFileSync(
+  new URL(
+    "../../../database/prisma/migrations/20261226000000_paper_lifecycle/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 const namesIn = (
   pattern: RegExp,
   sql = [
@@ -73,6 +81,7 @@ const namesIn = (
     PAPER_SQL,
     GENERATION_SQL,
     BLUEPRINT_SQL,
+    LIFECYCLE_SQL,
   ].join("\n"),
 ) => [...sql.matchAll(pattern)].map((m) => m[1]).toSorted();
 
@@ -115,6 +124,7 @@ describe("initial migration on PostgreSQL", () => {
       { migration_name: "20261221000000_paper_builder", finished: true, rolled_back: false },
       { migration_name: "20261224000000_paper_generation", finished: true, rolled_back: false },
       { migration_name: "20261225000000_exam_blueprints", finished: true, rolled_back: false },
+      { migration_name: "20261226000000_paper_lifecycle", finished: true, rolled_back: false },
     ]);
   });
 
@@ -180,6 +190,52 @@ describe("initial migration on PostgreSQL", () => {
       await db.query("ROLLBACK");
       await db.query("RESET search_path");
       await db.query("DROP SCHEMA blueprint_upgrade_fixture CASCADE");
+    }
+  });
+
+  it("keeps saved papers as editable drafts when it adds the lifecycle, or changes nothing", async () => {
+    // The Phase 6C tables in a fresh namespace, with papers saved before the upgrade.
+    await db.query("CREATE SCHEMA lifecycle_upgrade_fixture");
+    try {
+      await db.query("SET search_path TO lifecycle_upgrade_fixture, public");
+      await db.query(PAPER_SQL);
+      await db.query("ALTER TABLE exam_papers DROP CONSTRAINT exam_papers_institution_id_fkey");
+      await db.query(
+        "ALTER TABLE exam_papers DROP CONSTRAINT exam_papers_version_id_category_id_fkey",
+      );
+      await db.query(BLUEPRINT_SQL);
+      await db.query(`INSERT INTO exam_papers (id, institution_id, category_id, version_id, title, method, updated_at)
+        SELECT gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'Before', m, now()
+          FROM unnest(ARRAY['MANUAL', 'RANDOM', 'EXPERT']) AS m`);
+      const before = (await db.query("SELECT * FROM exam_papers ORDER BY id")).rows;
+      // A name already taken fails the last table, after exam_papers was altered.
+      await db.query("CREATE TABLE question_usages (probe integer)");
+      await expect(db.query(LIFECYCLE_SQL)).rejects.toThrow(/already exists/);
+      await db.query("ROLLBACK");
+      expect((await db.query("SELECT * FROM exam_papers ORDER BY id")).rows).toEqual(before);
+      expect(
+        await scalar(db, "SELECT to_regclass('lifecycle_upgrade_fixture.paper_snapshots')::text"),
+      ).toBeNull();
+      await db.query("DROP TABLE lifecycle_upgrade_fixture.question_usages");
+      await db.query(LIFECYCLE_SQL);
+      expect((await db.query("SELECT * FROM exam_papers ORDER BY id")).rows).toEqual(
+        before.map((paper: object) => ({
+          ...paper,
+          status: "DRAFT",
+          finalized_at: null,
+          finalized_by_id: null,
+          archived_at: null,
+        })),
+      );
+      // They can still be edited, and nothing claims that their questions were used.
+      const edited = await db.query("UPDATE exam_papers SET title = 'After', edit = edit + 1");
+      expect(edited.rowCount).toBe(3);
+      const history = "SELECT count(*)::int FROM lifecycle_upgrade_fixture.question_usages";
+      expect(await scalar(db, history)).toBe(0);
+    } finally {
+      await db.query("ROLLBACK");
+      await db.query("RESET search_path");
+      await db.query("DROP SCHEMA lifecycle_upgrade_fixture CASCADE");
     }
   });
 
@@ -279,7 +335,7 @@ describe("initial migration on PostgreSQL", () => {
     );
     expect(rows.map((r) => r.conname)).toEqual(expected);
     expect(namesIn(/ADD CONSTRAINT "([a-z_]+_check)"/g, EXTRA_SQL)).toHaveLength(42);
-    expect(expected).toHaveLength(82);
+    expect(expected).toHaveLength(84);
   });
 
   it("creates every trigger and function named in extra-constraints.sql", async () => {
@@ -305,7 +361,7 @@ describe("initial migration on PostgreSQL", () => {
                     WHERE has_table_privilege('studyverse_app', format('public.%I', t.tablename), p)) AS privileges
        FROM pg_tables t WHERE t.schemaname = 'public'`,
     );
-    expect(rows.length).toBe(104); // 103 application tables + _prisma_migrations
+    expect(rows.length).toBe(107); // 106 application tables + _prisma_migrations
     expect(rows.filter((r) => r.owner !== "studyverse_migrator")).toEqual([]);
     const ROW_ACCESS = ["SELECT", "INSERT", "UPDATE", "DELETE"];
     const EXPECTED: Record<string, string[]> = {
@@ -334,6 +390,9 @@ describe("initial migration on PostgreSQL", () => {
       media_assets: ["SELECT", "INSERT"],
       question_events: ["SELECT", "INSERT"],
       paper_generations: ["SELECT", "INSERT", "DELETE"], // immutable; unused ones expire
+      paper_snapshots: ["SELECT", "INSERT"], // a finalized paper, frozen
+      question_usages: ["SELECT", "INSERT"], // append-only history
+      paper_copies: ["SELECT", "INSERT"], // which draft a request to duplicate made
       _prisma_migrations: [], // migration bookkeeping: migrator only
     };
     const unexpected = rows.filter(

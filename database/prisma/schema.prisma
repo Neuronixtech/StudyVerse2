@@ -467,6 +467,7 @@ model User {
   questionPassagesCreated      QuestionPassage[]          @relation("QuestionPassageCreator")
   questionMediaUploaded        MediaAsset[]               @relation("MediaUploader")
   paperGenerations             PaperGeneration[]
+  papersFinalized              ExamPaper[]
   blueprintsCreated            ExamBlueprint[]
   blueprintVersionsCreated     BlueprintVersion[]         @relation("BlueprintVersionCreator")
   blueprintVersionsEdited      BlueprintVersion[]         @relation("BlueprintVersionEditor")
@@ -1279,6 +1280,8 @@ model Institution {
 
   papers           ExamPaper[]
   paperGenerations PaperGeneration[]
+  questionUsages   QuestionUsage[]
+  paperCopies      PaperCopy[]
 
   @@index([status, name])
   @@index([createdById])
@@ -1802,6 +1805,7 @@ model QuestionRevision {
   searchEntry QuestionSearch?
 
   placements PaperPlacement[]
+  usages     QuestionUsage[]
 
   @@unique([itemId, number])
   @@unique([id, itemId])
@@ -2727,6 +2731,7 @@ model ExamPaper {
   instructions       String            @default("")
   examDate           String?           @map("exam_date") @db.VarChar(10)
   minutes            Int?
+  // Unused: `total` is the maximum. Drafts saved before Phase 6D may still hold a number.
   maximum            Int?
   subjects           String[]          @db.Uuid
   // MANUAL, RANDOM or MIXED by how the questions were chosen; EXPERT when it started
@@ -2736,6 +2741,12 @@ model ExamPaper {
   blueprintVersionId String?           @map("blueprint_version_id") @db.Uuid
   // What now differs from that template, derived on every save. Not empty: Customized.
   changes            String[]          @default([])
+  // DRAFT, then FINAL for good. A final paper can be ARCHIVED and restored. Everything
+  // but this status is frozen by finalization.
+  status             String            @default("DRAFT") @db.VarChar(16)
+  finalizedAt        DateTime?         @map("finalized_at") @db.Timestamptz(6)
+  finalizedById      String?           @map("finalized_by_id") @db.Uuid
+  archivedAt         DateTime?         @map("archived_at") @db.Timestamptz(6)
   edit               Int               @default(1)
   presented          Int               @default(0)
   total              Int               @default(0)
@@ -2744,11 +2755,63 @@ model ExamPaper {
   institution        Institution       @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   version            SyllabusVersion   @relation(fields: [versionId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
   blueprintVersion   BlueprintVersion? @relation(fields: [blueprintVersionId, categoryId, versionId], references: [id, categoryId, versionId], onDelete: Restrict, onUpdate: Restrict)
+  finalizedBy        User?             @relation(fields: [finalizedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   sections           PaperSection[]
+  snapshot           PaperSnapshot?
+  usages             QuestionUsage[]
 
   @@index([institutionId, updatedAt, id])
   @@index([blueprintVersionId])
+  @@index([finalizedById])
   @@map("exam_papers")
+}
+
+// Everything a finalized paper shows, as it was confirmed. Written once, with the
+// paper's finalization, and never changed. Holds no answers or solutions: those belong
+// to the immutable question revisions it names.
+model PaperSnapshot {
+  paperId   String    @id @map("paper_id") @db.Uuid
+  // The canonical content's SHA-256, which the institution confirmed.
+  digest    String    @db.VarChar(64)
+  content   Json
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  paper     ExamPaper @relation(fields: [paperId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("paper_snapshots")
+}
+
+// Which draft a request to duplicate made. The institution's client chooses the key, so
+// repeating a request whose answer was lost finds the first copy. Append-only; it names
+// papers without a foreign key, because either draft may be discarded later.
+model PaperCopy {
+  institutionId   String      @map("institution_id") @db.Uuid
+  requestKey      String      @map("request_key") @db.Uuid
+  sourceId        String      @map("source_id") @db.Uuid
+  copyId          String      @map("copy_id") @db.Uuid
+  templateDropped Boolean     @map("template_dropped")
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  institution     Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([institutionId, requestKey])
+  @@map("paper_copies")
+}
+
+// A question an institution has used: one row for each question of each finalized
+// paper, whatever revision it was and however many sets the paper has. Append-only.
+model QuestionUsage {
+  paperId       String           @map("paper_id") @db.Uuid
+  itemId        String           @map("item_id") @db.Uuid
+  revisionId    String           @map("revision_id") @db.Uuid
+  institutionId String           @map("institution_id") @db.Uuid
+  usedAt        DateTime         @map("used_at") @db.Timestamptz(6)
+  paper         ExamPaper        @relation(fields: [paperId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revision      QuestionRevision @relation(fields: [revisionId, itemId], references: [id, itemId], onDelete: Restrict, onUpdate: Restrict)
+  institution   Institution      @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([paperId, itemId])
+  @@index([institutionId, itemId, usedAt])
+  @@index([revisionId, itemId])
+  @@map("question_usages")
 }
 
 model PaperSection {
