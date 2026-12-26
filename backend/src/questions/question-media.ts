@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, rename, rm, stat } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 
 /**
@@ -13,11 +13,15 @@ export interface MediaStorage {
   get(key: string): Promise<Buffer>;
   /** Removes bytes whose metadata row never committed. */
   discard(key: string): Promise<void>;
+  /** Removes the unfinished files that a server left in a folder when it stopped. */
+  sweep(folder: string): Promise<void>;
 }
 export const MEDIA_STORAGE = Symbol("MEDIA_STORAGE");
 
 const KEY = /^[a-z0-9][a-z0-9/_.-]{0,199}$/;
 
+/** No upload takes this long to write. */
+const ABANDONED_MS = 60_000;
 /** A local directory (a Docker volume in Compose). Writes are atomic renames. */
 export class FilesystemMediaStorage implements MediaStorage {
   private readonly root: string;
@@ -36,14 +40,19 @@ export class FilesystemMediaStorage implements MediaStorage {
     const path = this.path(key);
     await mkdir(dirname(path), { recursive: true });
     const temporary = join(dirname(path), `.upload-${randomUUID()}`);
-    const handle = await open(temporary, "wx", 0o640);
     try {
-      await handle.writeFile(bytes);
-      await handle.sync();
-    } finally {
-      await handle.close();
+      const handle = await open(temporary, "wx", 0o640);
+      try {
+        await handle.writeFile(bytes);
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await rename(temporary, path);
+    } catch (error) {
+      await rm(temporary, { force: true });
+      throw error;
     }
-    await rename(temporary, path);
   }
 
   get(key: string) {
@@ -52,6 +61,16 @@ export class FilesystemMediaStorage implements MediaStorage {
 
   async discard(key: string) {
     await rm(this.path(key), { force: true });
+  }
+
+  async sweep(folder: string) {
+    const path = this.path(folder);
+    const names = await readdir(path).catch(() => []);
+    for (const name of names.filter((n) => n.startsWith(".upload-"))) {
+      const file = join(path, name);
+      const written = await stat(file).catch(() => null);
+      if (written && Date.now() - written.mtimeMs > ABANDONED_MS) await rm(file, { force: true });
+    }
   }
 }
 
