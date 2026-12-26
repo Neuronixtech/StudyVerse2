@@ -302,6 +302,11 @@ function Matches({ rule, count, counts, when }: { rule: Rule; count?: RuleCount;
             : "No question matches"}
         {short && count.available > 0 && ", too few for this rule"}
       </p>
+      {count.unprintable > 0 && (
+        <p>
+          {count.unprintable} more {count.unprintable === 1 ? "is" : "are"} left out: in another language, or with a symbol that cannot be printed. Papers are printed in English only.
+        </p>
+      )}
       {count.usedBefore > 0 && (
         <p>
           {count.usedBefore} more {count.usedBefore === 1 ? "is" : "are"} left out: used {when}.

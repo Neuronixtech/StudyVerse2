@@ -12,7 +12,9 @@ import { problemOf, type Problem } from "@/lib/taxonomy-client";
 import { counted } from "@/lib/utils";
 import { NoticeBar, StatusBadge, usePaperActions } from "./paper-actions";
 import { conflictText } from "./paper-history";
+import { hiddenLanguageIssues } from "./paper-language";
 import { REUSE_LABEL, api, conflictsIn, duration, examDate, inSet, listed, marksText, summary, usageRequest, type Saved, type UsageRequest } from "./paper-model";
+import { PaperDocumentsCard } from "./paper-documents";
 import { PaperPreview } from "./paper-preview";
 import { NumberTable, SetSwitch } from "./paper-sets";
 
@@ -68,6 +70,7 @@ function DraftView({ paper, onReload, onEnded, onFinalized }: Props & { onFinali
   // The server checks both again when the paper is finalized.
   const obstacles = [
     ...score.problems.map((p) => p.text),
+    ...hiddenLanguageIssues(paper),
     ...(usage.data?.problem ? [usage.data.problem] : []),
     ...(conflicts.length ? [conflictText(conflicts.map((c) => c.number), paper.reuse.policy)] : []),
   ];
@@ -244,6 +247,7 @@ function FinalView({ paper, onReload, onEnded, fresh }: Props & { fresh: boolean
           </Button>
         </div>
       </Card>
+      <PaperDocumentsCard paperId={paper.id} onEnded={onEnded} />
       <Sheets paper={paper} />
       {actions.dialog}
     </>

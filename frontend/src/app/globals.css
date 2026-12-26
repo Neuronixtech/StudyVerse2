@@ -10,6 +10,8 @@
 @theme inline {
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  /* Papers on screen: the printed face, or the one with the same widths. */
+  --font-paper: "Liberation Serif", "Times New Roman", Times, serif;
 }
 
 @theme {
