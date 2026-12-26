@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { documentsJourney } from "./documents.js";
 import { png } from "./image.js";
 import { OWNER_SESSION, firstChapter, freshRateWindow, licensedInstitution, noteApiUse, publishQuestion, publishedCategory, send } from "./owner.js";
 
 // Institution branding: logos chosen by an institution and by the Owner, how they look on a
 // paper on a phone, a desktop and in the dark theme, and what finalized papers keep.
+// The same institution then prepares PDF documents (documents.ts).
 // Independent of every other test: it needs only the owner-setup project.
 // One institution only: the journeys share the Owner's session, which may license ten in 15
 // minutes. The API suite and the restore rehearsal cover access by other institutions.
@@ -29,8 +31,8 @@ async function drawn(page: Page, ratio: number, within = page.locator("body")) {
   return (await logo.getAttribute("src"))!;
 }
 
-test("an institution brands its papers; finalized papers keep the branding they were confirmed with", async ({ page, browser }) => {
-  test.setTimeout(240_000);
+test("an institution brands its papers; finalized papers keep the branding they were confirmed with, and print", async ({ page, browser }, info) => {
+  test.setTimeout(360_000);
   page.setDefaultTimeout(20_000);
   await freshRateWindow(page);
   const t = randomUUID().slice(0, 6);
@@ -148,5 +150,10 @@ test("an institution brands its papers; finalized papers keep the branding they 
 
   // ----- Visitors cannot read it -----
   expect((await (await browser.newContext({ storageState: { cookies: [], origins: [] } })).request.get(printed)).status()).toBe(401);
+
+  // ----- PDF documents, with a request window of their own -----
+  await noteApiUse();
+  await freshRateWindow(page);
+  await documentsJourney({ owner: page, browser, info, licensed, chapter, categoryId, questions: [{ revisionId }, { revisionId: second }], t });
   await licensed.context.close();
 });

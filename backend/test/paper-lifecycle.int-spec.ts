@@ -86,6 +86,10 @@ const draft = (at: Place, sections: Json[], more: Json = {}) => ({
   sections,
   ...more,
 });
+const prose = (value: string) => ({
+  v: 1,
+  blocks: [{ kind: "paragraph", children: [{ kind: "text", text: value }] }],
+});
 const code = (response: { body: unknown }) => body<{ code: string }>(response).code;
 // Statements for the database's own rules; $1 is the paper.
 const setPaper = (what: string) => `UPDATE exam_papers SET ${what} WHERE id = $1`;
@@ -454,6 +458,69 @@ describe("Finalizing and managing papers", () => {
     const retired = await confirm(a.cookie, await read(a.cookie, complete)).expect(409);
     expect(JSON.stringify(retired.body)).toContain("syllabus edition of this paper is no longer");
     await expectDraft(complete);
+  });
+
+  it("refuses a paper with text that cannot be printed, says where, and reveals no answer", async () => {
+    const at = await place();
+    const a = await institution([at.categoryId]);
+    const list = await questions(at, [
+      { text: "α-decay: ²³⁸U → ²³⁴Th + ⁴He, E ≈ 4.27 MeV, 6.02 × 10²³ mol⁻¹, 𝑥 ∈ ℝ, ΔH° = −92 kJ" },
+      { text: "प्रकाश संश्लेषण क्या है?", language: "hi" },
+      { solution: "SECRET ದ್ಯುತಿಸಂಶ್ಲೇಷಣೆ" },
+      { answer: { v: 1, kind: "descriptive", guide: prose("SECRET उत्तर") } },
+    ]);
+    const { id } = await create(
+      a.cookie,
+      draft(
+        at,
+        [section("Part A", pins(list.slice(0, 2))), section("Part B", pins(list.slice(2)))],
+        {
+          subtitle: "कक्षा XII",
+        },
+      ),
+    );
+    // The page learns the numbers of the questions, and nothing of their answers.
+    const preview = await read(a.cookie, id);
+    expect(preview.unprintableQuestions).toEqual([3, 4]);
+    expect(JSON.stringify(preview)).not.toContain("SECRET");
+
+    const refused = await confirm(a.cookie, preview).expect(409);
+    expect(code(refused)).toBe("incomplete");
+    const why = "There is text in another language, or a symbol that cannot be printed, in";
+    expect(
+      body<{ errors: { messages: string[] }[] }>(refused).errors.flatMap((e) => e.messages),
+    ).toEqual([
+      `${why} the subtitle. Papers are printed in English only. Change it there.`,
+      `${why} question 2. Papers are printed in English only. Replace or remove the question.`,
+      `${why} the answer or solution of questions 3 and 4. Papers are printed in English only. Replace or remove the questions.`,
+    ]);
+    expect(JSON.stringify(refused.body)).not.toMatch(/SECRET|[\u0900-\u0dff]/);
+    await expectDraft(id);
+
+    // It stays an ordinary draft: saved again without those questions, it is finalized.
+    const [english] = await questions(at, many(1));
+    const saved = body<{ edit: number }>(
+      await api("put", `${base}/${id}`, a.cookie, {
+        ...resend(preview, { subtitle: "Class XII" }),
+        sections: [section("Part A", pins([list[0], english]))],
+      }).expect(200),
+    );
+    expect(saved.edit).toBe(2);
+    const corrected = await finalize(a.cookie, id);
+    expect(corrected.unprintableQuestions).toEqual([]);
+    expect(await usages(id)).toHaveLength(2);
+    // The bank still offers every question that a paper cannot print.
+    expect(
+      await db.questionSearch.count({ where: { itemId: { in: list.map((q) => q.itemId) } } }),
+    ).toBe(4);
+  });
+
+  it("refuses a paper whose institution has a name that cannot be printed", async () => {
+    const { a, id } = await simple();
+    await db.institution.update({ where: { id: a.id }, data: { name: "ಶಾಲೆ" } });
+    const refused = await confirm(a.cookie, await read(a.cookie, id)).expect(409);
+    expect(JSON.stringify(refused.body)).toContain("in the institution's name.");
+    await expectDraft(id);
   });
 
   it("refuses to freeze anything that is not what was previewed", async () => {

@@ -179,6 +179,16 @@ describe("Finalizing a paper", () => {
     expect(sent("/finalize").at(-1)?.[2]).toEqual({ expectedEdit: 5, digest: "e".repeat(64) });
   });
 
+  it("does not offer it for a paper that cannot be printed in English, and keeps the draft editable", async () => {
+    paper = { ...draft, subtitle: "कक्षा XII", unprintableQuestions: [1] };
+    render(<PaperPage id="p-1" mode="preview" />);
+    expect(await screen.findByText("This paper is not ready yet")).toBeVisible();
+    expect(screen.getByText(/in the subtitle\. Papers are printed in English only\. Change it there\./)).toBeVisible();
+    expect(screen.getByText(/in the answer or solution of question 1\. .* Replace or remove the question\./)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Finalize paper" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Continue editing" })).toHaveAttribute("href", "/institution/papers/p-1/edit");
+  });
+
   it("lists what the server found", async () => {
     answers["/finalize"] = refuse(409, "incomplete", "Not ready.", [
       { field: "paper", messages: ["Replace the questions that are no longer eligible: 1."] },
