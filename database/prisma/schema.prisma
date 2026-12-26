@@ -469,6 +469,7 @@ model User {
   uploadedLogos                InstitutionLogo[]          @relation("LogoUploader")
   paperGenerations             PaperGeneration[]
   papersFinalized              ExamPaper[]
+  documentsRequested           PaperDocument[]
   blueprintsCreated            ExamBlueprint[]
   blueprintVersionsCreated     BlueprintVersion[]         @relation("BlueprintVersionCreator")
   blueprintVersionsEdited      BlueprintVersion[]         @relation("BlueprintVersionEditor")
@@ -1290,6 +1291,7 @@ model Institution {
   paperGenerations PaperGeneration[]
   questionUsages   QuestionUsage[]
   paperCopies      PaperCopy[]
+  documents        PaperDocument[]
 
   @@index([status, name])
   @@index([createdById])
@@ -2033,6 +2035,9 @@ model QuestionSearch {
   // The pinned passage version, so random selection can keep its questions together.
   passageId         String?  @map("passage_id") @db.Uuid
   searchText        String   @default("") @map("search_text")
+  // Whether papers can be printed with it: English and scientific characters only, answer
+  // and solution included. A trigger sets it from the revision (question_printable).
+  printable         Boolean  @default(false)
   // A random sort key for constrained random selection (Phase 6).
   sampleKey         Int      @map("sample_key")
   publishedAt       DateTime @map("published_at") @db.Timestamptz(6)
@@ -2801,6 +2806,7 @@ model ExamPaper {
   finalizedBy        User?             @relation(fields: [finalizedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   sections           PaperSection[]
   snapshot           PaperSnapshot?
+  documents          PaperDocument[]
   usages             QuestionUsage[]
 
   @@index([institutionId, updatedAt, id])
@@ -2825,6 +2831,41 @@ model PaperSnapshot {
 
   @@index([logoId])
   @@map("paper_snapshots")
+}
+
+// A PDF of a finalized paper, and the job that makes it: one for each kind (PAPER,
+// SOLUTIONS or KEY) and set. QUEUED, RUNNING until available_at, then READY for good, or
+// FAILED with a problem until it is asked for again. The file is private.
+model PaperDocument {
+  id            String      @id @default(uuid()) @db.Uuid
+  paperId       String      @map("paper_id") @db.Uuid
+  institutionId String      @map("institution_id") @db.Uuid
+  kind          String      @db.VarChar(16)
+  setLabel      String      @map("set_label") @db.VarChar(1)
+  status        String      @default("QUEUED") @db.VarChar(16)
+  attempts      Int         @default(0)
+  // When a worker may take it. While one works on it: until when it is that worker's.
+  availableAt   DateTime    @default(now()) @map("available_at") @db.Timestamptz(6)
+  problem       String?     @db.VarChar(32)
+  requestedById String      @map("requested_by_id") @db.Uuid
+  requestedAt   DateTime    @default(now()) @map("requested_at") @db.Timestamptz(6)
+  finishedAt    DateTime?   @map("finished_at") @db.Timestamptz(6)
+  storageKey    String?     @unique @map("storage_key") @db.VarChar(200)
+  sha256        String?     @db.Char(64)
+  byteSize      Int?        @map("byte_size")
+  pages         Int?
+  // The versions of the layout, and of the browser and fonts, that made it.
+  layout        Int?
+  renderer      String?     @db.VarChar(100)
+  paper         ExamPaper   @relation(fields: [paperId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy   User        @relation(fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([paperId, kind, setLabel])
+  @@index([status, availableAt])
+  @@index([institutionId, status])
+  @@index([requestedById])
+  @@map("paper_documents")
 }
 
 // Which draft a request to duplicate made. The institution's client chooses the key, so
