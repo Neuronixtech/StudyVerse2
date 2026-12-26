@@ -79,6 +79,14 @@ const SETS_SQL = readFileSync(
   ),
   "utf8",
 );
+// Institution branding, likewise.
+const BRANDING_SQL = readFileSync(
+  new URL(
+    "../../../database/prisma/migrations/20261228000000_institution_branding/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 const namesIn = (
   pattern: RegExp,
   sql = [
@@ -91,6 +99,7 @@ const namesIn = (
     BLUEPRINT_SQL,
     LIFECYCLE_SQL,
     SETS_SQL,
+    BRANDING_SQL,
   ].join("\n"),
 ) => [...sql.matchAll(pattern)].map((m) => m[1]).toSorted();
 
@@ -139,6 +148,7 @@ describe("initial migration on PostgreSQL", () => {
         finished: true,
         rolled_back: false,
       },
+      { migration_name: "20261228000000_institution_branding", finished: true, rolled_back: false },
     ]);
   });
 
@@ -339,6 +349,116 @@ describe("initial migration on PostgreSQL", () => {
     }
   });
 
+  it("keeps every institution and finalized paper when it adds branding, or changes nothing", async () => {
+    // The Phase 6 tables in a fresh namespace: institutions, a draft, and papers that
+    // Phases 6D and 6E finalized, each with the footer of its time.
+    await db.query("CREATE SCHEMA branding_upgrade_fixture");
+    const schools = "SELECT * FROM institutions ORDER BY name";
+    const papers = "SELECT * FROM exam_papers ORDER BY title";
+    const frozen = "SELECT * FROM paper_snapshots ORDER BY content ->> 'v'";
+    try {
+      await db.query("SET search_path TO branding_upgrade_fixture, public");
+      await db.query(`CREATE TABLE institutions (id uuid PRIMARY KEY, name varchar(200) NOT NULL)`);
+      await db.query("CREATE TABLE syllabi (id uuid)");
+      await db.query(PAPER_SQL);
+      await db.query(BLUEPRINT_SQL);
+      await db.query(LIFECYCLE_SQL);
+      await db.query(SETS_SQL);
+      for (const key of ["version_id_category_id_fkey", "finalized_by_id_fkey"])
+        await db.query(`ALTER TABLE exam_papers DROP CONSTRAINT exam_papers_${key}`);
+      await db.query(
+        "INSERT INTO institutions SELECT gen_random_uuid(), n FROM unnest(ARRAY['One', 'Two']) AS n",
+      );
+      await db.query(`INSERT INTO exam_papers (id, institution_id, category_id, version_id, title, method, presented, updated_at)
+        SELECT gen_random_uuid(), i.id, gen_random_uuid(), gen_random_uuid(), t, 'MANUAL', 1, now()
+          FROM unnest(ARRAY['Draft', 'Phase 6D', 'Phase 6E']) AS t, institutions i WHERE i.name = 'One'`);
+      // The deferred check needs a whole paper, which this namespace cannot hold.
+      await db.query("ALTER TABLE exam_papers DISABLE TRIGGER exam_papers_finalized");
+      const freeze = (title: string) =>
+        db.query(
+          "UPDATE exam_papers SET status = 'FINAL', finalized_at = now(), finalized_by_id = gen_random_uuid() WHERE title = $1",
+          [title],
+        );
+      const keep = (title: string, content: object, logo = "") =>
+        db.query(
+          `INSERT INTO paper_snapshots (paper_id, digest, content${logo && ", logo_id"})
+           SELECT id, repeat('0', 64), $2::jsonb${logo && `, '${logo}'`} FROM exam_papers WHERE title = $1`,
+          [title, content],
+        );
+      const footer = "Powered by Photon Educare";
+      for (const [v, title] of [
+        [1, "Phase 6D"],
+        [2, "Phase 6E"],
+      ] as const) {
+        await freeze(title);
+        await keep(title, { v, institutionName: "One", footer });
+      }
+      const before = [
+        (await db.query(schools)).rows,
+        (await db.query(papers)).rows,
+        (await db.query(frozen)).rows,
+      ];
+      // A name already taken fails the new table, after institutions was altered.
+      await db.query("CREATE TABLE institution_logos (probe integer)");
+      await expect(db.query(BRANDING_SQL)).rejects.toThrow(/already exists/);
+      await db.query("ROLLBACK");
+      expect((await db.query(schools)).rows).toEqual(before[0]);
+      expect((await db.query(frozen)).rows).toEqual(before[2]);
+      await db.query("DROP TABLE branding_upgrade_fixture.institution_logos");
+      await db.query(BRANDING_SQL);
+      const unbranded = (row: object) => ({ ...row, logo_id: null });
+      expect((await db.query(schools)).rows).toEqual(before[0].map(unbranded));
+      expect((await db.query(papers)).rows).toEqual(before[1]);
+      expect((await db.query(frozen)).rows).toEqual(before[2].map(unbranded));
+      // Code of Phase 6E still finalizes: its snapshot names no logo.
+      await freeze("Draft");
+      await db.query("BEGIN");
+      await keep("Draft", { v: 2, institutionName: "One", footer });
+      await db.query("ROLLBACK");
+
+      // A snapshot refers to exactly the logo it names, and to one of its institution.
+      await db.query(
+        "ALTER TABLE institution_logos DROP CONSTRAINT institution_logos_uploaded_by_id_fkey",
+      );
+      const logo = async (name: string, sha: string) =>
+        (
+          await db.query<{ id: string }>(
+            `INSERT INTO institution_logos (id, institution_id, sha256, mime_type, byte_size, width, height, storage_key, uploaded_by_id)
+             SELECT gen_random_uuid(), id, repeat($2, 64), 'image/png', 9, 9, 9, 'logos/' || $2 || '.png', gen_random_uuid()
+               FROM institutions WHERE name = $1 RETURNING id`,
+            [name, sha],
+          )
+        ).rows[0].id;
+      const [own, other] = [await logo("One", "a"), await logo("Two", "b")];
+      // A version is written once, whoever asks.
+      for (const change of [
+        "UPDATE institution_logos SET width = 8",
+        "DELETE FROM institution_logos",
+        "TRUNCATE institution_logos CASCADE",
+      ])
+        await expect(db.query(change)).rejects.toThrow(/append-only|TRUNCATE|truncate/);
+      const named = (id: string, sha: string) => ({ v: 3, logo: { id, sha256: sha.repeat(64) } });
+      for (const [content, reference] of [
+        [named(own, "a"), ""],
+        [{ v: 3, logo: null }, own],
+        [{ v: 2 }, own],
+        [named(own, "a"), other],
+        [named(other, "b"), other],
+        [named(own, "b"), own],
+      ] as const)
+        await expect(keep("Draft", content, reference)).rejects.toThrow(/refers to the logo/);
+      await keep("Draft", named(own, "a"), own);
+      await expect(
+        db.query("UPDATE institutions SET logo_id = $1 WHERE name = 'One'", [other]),
+      ).rejects.toThrow(/institutions_logo_id_id_fkey/);
+      await db.query("UPDATE institutions SET logo_id = $1 WHERE name = 'One'", [own]);
+    } finally {
+      await db.query("ROLLBACK");
+      await db.query("RESET search_path");
+      await db.query("DROP SCHEMA branding_upgrade_fixture CASCADE");
+    }
+  });
+
   it("registers the 16 legacy and 17 Photon Exam permission keys exactly once", async () => {
     const legacy = [
       "books.edit",
@@ -435,7 +555,7 @@ describe("initial migration on PostgreSQL", () => {
     );
     expect(rows.map((r) => r.conname)).toEqual(expected);
     expect(namesIn(/ADD CONSTRAINT "([a-z_]+_check)"/g, EXTRA_SQL)).toHaveLength(42);
-    expect(expected).toHaveLength(87);
+    expect(expected).toHaveLength(88);
   });
 
   it("creates every trigger and function named in extra-constraints.sql", async () => {
@@ -461,7 +581,7 @@ describe("initial migration on PostgreSQL", () => {
                     WHERE has_table_privilege('studyverse_app', format('public.%I', t.tablename), p)) AS privileges
        FROM pg_tables t WHERE t.schemaname = 'public'`,
     );
-    expect(rows.length).toBe(107); // 106 application tables + _prisma_migrations
+    expect(rows.length).toBe(108); // 107 application tables + _prisma_migrations
     expect(rows.filter((r) => r.owner !== "studyverse_migrator")).toEqual([]);
     const ROW_ACCESS = ["SELECT", "INSERT", "UPDATE", "DELETE"];
     const EXPECTED: Record<string, string[]> = {
@@ -490,6 +610,7 @@ describe("initial migration on PostgreSQL", () => {
       media_assets: ["SELECT", "INSERT"],
       question_events: ["SELECT", "INSERT"],
       paper_generations: ["SELECT", "INSERT", "DELETE"], // immutable; unused ones expire
+      institution_logos: ["SELECT", "INSERT"], // every version, never changed
       paper_snapshots: ["SELECT", "INSERT"], // a finalized paper, frozen
       question_usages: ["SELECT", "INSERT"], // append-only history
       paper_copies: ["SELECT", "INSERT"], // which draft a request to duplicate made

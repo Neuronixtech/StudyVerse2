@@ -103,6 +103,7 @@ jobs:
           1abeb44123fe16ca85f02e2ffdd5ccd55bfb420a23d881d58ff46596c5f5362b  20261225000000_exam_blueprints/migration.sql
           a1f16be3f5c041bda3ec103375d9ab732bd9061ceca551ab60e13f2f88ee64ff  20261226000000_paper_lifecycle/migration.sql
           3091a30bd727396359a1444fd187c9a0f68f74999d1e908e5f0ce4127aa10b97  20261227000000_paper_sets_and_history/migration.sql
+          04b42e245c1be02a7360173ee39c425e123bb487e7a6d34eb56ad0708a6f4c19  20261228000000_institution_branding/migration.sql
           SUMS
 
       - name: Unit and HTTP tests (includes the OpenAPI contract check)

@@ -466,6 +466,7 @@ model User {
   questionRevisionsPublished   QuestionRevision[]         @relation("QuestionRevisionPublisher")
   questionPassagesCreated      QuestionPassage[]          @relation("QuestionPassageCreator")
   questionMediaUploaded        MediaAsset[]               @relation("MediaUploader")
+  uploadedLogos                InstitutionLogo[]          @relation("LogoUploader")
   paperGenerations             PaperGeneration[]
   papersFinalized              ExamPaper[]
   blueprintsCreated            ExamBlueprint[]
@@ -1269,8 +1270,10 @@ model Institution {
   status                 InstitutionStatus @default(ACTIVE)
   suspendedAt            DateTime?         @map("suspended_at") @db.Timestamptz(6)
   suspensionReason       String?           @map("suspension_reason") @db.VarChar(160)
-  // Optimistic-concurrency counter for category assignments.
+  // Optimistic-concurrency counter for category assignments and branding.
   edit                   Int               @default(0)
+  // The logo printed on papers that are not finalized yet. Null: papers show the name alone.
+  logoId                 String?           @map("logo_id") @db.Uuid
   createdById            String            @map("created_by_id") @db.Uuid
   createdAt              DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1280,6 +1283,8 @@ model Institution {
   invitations InstitutionInvitation[]
   periods     InstitutionSubscription[]
   grants      InstitutionCategoryGrant[]
+  logo        InstitutionLogo?           @relation("CurrentLogo", fields: [logoId, id], references: [id, institutionId], onDelete: Restrict, onUpdate: Restrict)
+  logos       InstitutionLogo[]          @relation("LogoVersions")
 
   papers           ExamPaper[]
   paperGenerations PaperGeneration[]
@@ -1288,7 +1293,34 @@ model Institution {
 
   @@index([status, name])
   @@index([createdById])
+  @@index([logoId, id])
   @@map("institutions")
+}
+
+// Every logo an institution has had. A row and its file are never changed or deleted: a
+// finalized paper names the exact version it was printed with. The bytes are in media
+// storage, normalized to PNG by the API before they are stored.
+model InstitutionLogo {
+  id            String   @id @default(uuid()) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  sha256        String   @db.Char(64)
+  mimeType      String   @map("mime_type") @db.VarChar(32)
+  byteSize      Int      @map("byte_size")
+  width         Int
+  height        Int
+  storageKey    String   @unique @map("storage_key") @db.VarChar(200)
+  uploadedById  String   @map("uploaded_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  institution Institution     @relation("LogoVersions", fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  uploadedBy  User            @relation("LogoUploader", fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  currentFor  Institution[]   @relation("CurrentLogo")
+  snapshots   PaperSnapshot[]
+
+  @@unique([id, institutionId])
+  @@unique([institutionId, sha256])
+  @@index([uploadedById])
+  @@map("institution_logos")
 }
 
 // Single-use, expiring password-setup invitation for the institution's account. Only
@@ -2781,13 +2813,17 @@ model ExamPaper {
 // paper's finalization, and never changed. Holds no answers or solutions: those belong
 // to the immutable question revisions it names.
 model PaperSnapshot {
-  paperId   String    @id @map("paper_id") @db.Uuid
+  paperId   String           @id @map("paper_id") @db.Uuid
   // The canonical content's SHA-256, which the institution confirmed.
-  digest    String    @db.VarChar(64)
+  digest    String           @db.VarChar(64)
   content   Json
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  paper     ExamPaper @relation(fields: [paperId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  // The logo version the content names, so that it can never be removed.
+  logoId    String?          @map("logo_id") @db.Uuid
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  paper     ExamPaper        @relation(fields: [paperId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  logo      InstitutionLogo? @relation(fields: [logoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  @@index([logoId])
   @@map("paper_snapshots")
 }
 
