@@ -167,6 +167,23 @@ Use the attempt itself as the unique consumption record. Check scope matches the
 Prisma represents ordinary keys, foreign keys, unique constraints, typed columns and transactions. Maintain explicit reviewed PostgreSQL definitions for partial uniqueness, nullable edition equality, checks, transition and parent locks, no-truncate protections, append-only decisions and deferred terminal consistency. Validate nested JSON structure, acyclic rules, rights, permissions and scoring through restricted application commands, with database guards for structural and temporal invariants. Restrict sensitive table grants and test direct invalid writes as the application role. A database relationship alone cannot authenticate a browser. [Migration checks](DATABASE_MIGRATION_STRATEGY.md)
 
 
+## Implemented in Phase 7A: documents of papers
+
+Migration `20261229000000_paper_documents` adds the table `paper_documents` and changes no existing row.
+
+| Point | Rule, kept by the database |
+|---|---|
+| Identity | One row for each paper, kind (`PAPER`, `SOLUTIONS`, `KEY`) and set (A to D) |
+| Belongs to | A finalized paper, the institution of that paper, and a set the paper was frozen with. None of this can change. |
+| State | `QUEUED`, `RUNNING`, `READY` or `FAILED`. Failed rows name the reason. |
+| Finished document | Storage key, SHA-256, size, pages, and versions of layout and renderer are all present, or none is. A `READY` row cannot be changed. |
+| Job | Attempts and the time from which the job may be taken. A running job is taken over when its lease has passed. |
+| Rights | The application role can read, insert and update. Rows cannot be deleted or truncated by anyone. |
+
+It replaces the planned `DocumentJob` for institutional papers.
+
+Migration `20261230000000_printable_questions` adds the column `printable` to `question_search`. It says whether papers can be printed with a question: only permitted characters in its text, options, passage, answer and solution. The function `question_printable` decides it, a trigger calls it for every search row, and the migration fills in the questions published before. No client can set the value. Questions themselves do not change.
+
 ## Conditional constraints and JSON field contracts
 
 For legacy parents preserve the existing required column set and disallow mixed Photon children. Keep cohort fixed at creation, including on attempted reparenting. Default the compatibility migration to LEGACY for existing records. Once compatible writers have rolled out, require explicit cohort on every new root and restrict creation of legacy rows to remaining legacy workflows. New Photon records require the following additional checks.

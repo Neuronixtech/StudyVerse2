@@ -48,6 +48,8 @@ Start each subsequent feature from the updated develop after its dependencies la
 
 #### Phase 7A approach — approved 26 December 2026
 
+**State.** Built on `feature/document-generation` and approved on 26 December 2026, with ADR-70 to ADR-74. The pull request into `develop` is opened and merged by the project owner. The [report](PDF_DOCUMENTS_PHASE_7A_REPORT.md) has the results, and what is still open on the server.
+
 Phase 7A delivers the question paper, the detailed solutions and the answer key. Phase 7B delivers the classroom PDF. The layout follows the client's four sample PDFs. They stay outside the repository, and nothing in them (names, logo, questions, answers) may appear in code, fixtures or screenshots.
 
 **Page layout, measured in the samples**
@@ -55,15 +57,15 @@ Phase 7A delivers the question paper, the detailed solutions and the answer key.
 | Element | Measurement and rule |
 |---|---|
 | Page | A4 portrait. A thin border (0.75 pt) 14.25 pt from each edge on every page. The page number is centred below it, 12 pt. |
-| Text | Liberation Serif, 12 pt on 15 pt lines, justified. Question numbers in Liberation Sans. Hindi and Kannada in Noto Serif. |
+| Text | Liberation Serif, 12 pt on 15 pt lines, justified. Question numbers in Liberation Sans. English only, decided on 26 December 2026: a paper with text in another script, or a sign without a font, cannot be finalized. Draws, replacements, Photon Expert papers and counts use only questions that can be printed. |
 | Header, first page only | Institution name, bold 19.5 pt, centred. Below it "Subjects : …" at the left and the title in bold at the centre. Solutions add "( Solutions )". A 1.5 pt rule closes it. |
 | Additions to the header | The samples have no date, time, marks, instructions or set. Print those that the paper has, and the set when there is more than one. |
 | Section heading | Bold, underlined, 13.5 pt, in a centred box with a rule below, such as "Physics - Section A ( MCQ )" |
 | Question | Number at 18.5 pt, text from 41 pt to 564 pt. Pictures at the left inside the text. Tables use the full width. |
 | Options | "A)" to "D)" in 4, 2 or 1 columns. The widest option decides, measured at its natural width. |
-| Solutions | Question and options again, with the letter of the correct option in green. Then "Solution : (Correct Answer: C )" in bold, and the explanation. The words carry the answer too, so nothing depends on colour. |
+| Solutions | Question and options again, with the letter of the correct option in green. Then "Solution : (Correct Answer: C )" in bold, and the explanation. A marking guide follows under its own heading, "Marking Guide". The words carry the answer too, so nothing depends on colour. |
 | Answer key | Centred grid of 10 columns, each cell 39 × 23.25 pt, such as "1 - C". Fewer, wider columns for sections with longer answers (several letters, numbers, matching). Descriptive questions show "See solutions". |
-| Watermark | The frozen logo of the institution, centred on every page, 300 pt wide, opacity 0.2. No logo, no watermark. No platform name or footer on papers finalized under the new branding rule. |
+| Watermark | The frozen logo of the institution, centred on every page, 300 pt wide, opacity 0.2. No logo, no watermark. No platform name or footer on papers finalized under the new branding rule. It lies behind the content, so a picture with a white background covers it. Accepted on 26 December 2026: pictures are never changed for it. |
 
 **Faults in the samples that are not copied**
 
@@ -83,7 +85,7 @@ Answers are read through a new operation for the institution's own finalized pap
 
 **Rules for the renderer container**
 
-- Only the API can reach it, on an internal network. It has no route to the internet or the database, and holds no secrets.
+- It has no network at all. Only the API can reach it, through a socket file in a volume that the two containers share. It has no route to the internet or the database, and holds no secrets.
 - It runs as an ordinary user with a read-only file system, no capabilities and no new privileges, and with limits on memory, processor, processes and time.
 - Scripts of the page are off. A content policy forbids everything that is not embedded, and **every request of the page is aborted as well**. In the trial the content policy alone did not stop a page from navigating elsewhere.
 - Chromium's own sandbox stays on. Docker's default profile blocks it. Use that profile with only the calls for user namespaces added. Never use a privileged container or an unrestricted profile.
@@ -125,6 +127,6 @@ Answers are read through a new operation for the institution's own finalized pap
 4. Protected reading of answers, then the answer key and the solutions.
 5. On-screen preview brought in line with the documents: same fonts, watermark in place of the logo above the name.
 
-**Tests.** Compare page count, positions and text with the measurements above, for synthetic papers with each question format, long formulas, chemistry, Hindi, Kannada, wide tables, large pictures and passages across pages. Check that numbers and answers agree between paper, key and solutions for all four sets, and that papers show no answers and no PYQ years. Cover papers without a logo, with a replaced or damaged logo, and with the earlier footer. Cover other institutions, expiry and suspension during generation and at download, restart during a job, and repeated requests.
+**Tests.** Compare page count, positions and text with the measurements above, for synthetic papers with each question format, long formulas, chemistry, wide tables, large pictures and passages across pages. Check that numbers and answers agree between paper, key and solutions for all four sets, and that papers show no answers and no PYQ years. Cover papers without a logo, with a replaced or damaged logo, and with the earlier footer. Cover other institutions, expiry and suspension during generation and at download, restart during a job, and repeated requests.
 
 **For Phase 7B, from the sample.** 16:9 slides (1137.77 × 640 pt): a cover with institution name and title, then one question on each slide. A blue bar and a "QUESTION n" tab at the top, round blue option letters in 4 or 2 columns, and PYQ remarks such as "[NEET 2022]" in bold blue italics after the question. The line at the bottom names the author of the presentation. The sample's questions are pictures. Ours are real text. Sources and years are not in the paper snapshot, so they must be read from the exact revisions.
