@@ -1,11 +1,9 @@
 import { canonicalJson, sha256 } from "../questions/question-content.js";
 import { contentOut, safeContent } from "../questions/question.views.js";
 import { planSets, type PaperSet } from "./paper-sets.js";
+import type { PrintedLogo } from "../institutions/institution-logos.service.js";
 import type { Transaction } from "../identity/security.js";
 import type { Prisma } from "../generated/prisma/client.js";
-
-/** Printed under every paper. */
-export const FOOTER = "Powered by Photon Educare";
 
 const templateSelect = {
   id: true,
@@ -112,7 +110,10 @@ export async function readDraft(tx: Transaction, id: string) {
  * must never reveal an answer: a question revision's own digest covers its answer, and
  * is left out for that reason.
  */
-export function snapshotOf({ paper, eligible }: Draft, institutionName: string) {
+export function snapshotOf(
+  { paper, eligible }: Draft,
+  branding: { name: string; logo: PrintedLogo | null },
+) {
   const { blueprintVersion: template, version, sections } = paper;
   const used = new Set([
     ...paper.subjects,
@@ -125,9 +126,12 @@ export function snapshotOf({ paper, eligible }: Draft, institutionName: string) 
     [...eligible.values()].flatMap((q) => (q.passage ? [[q.passage.id, q.passage] as const] : [])),
   );
   return {
-    v: 2,
-    institutionName,
-    footer: FOOTER,
+    v: 3,
+    // The branding, for every set alike: the name, the exact logo or none, and the line
+    // under the paper. New papers have none; up to version 2 it named the platform.
+    institutionName: branding.name,
+    logo: branding.logo,
+    footer: null as string | null,
     categoryId: paper.categoryId,
     category: version.category.name,
     versionId: paper.versionId,
@@ -178,8 +182,12 @@ export function snapshotOf({ paper, eligible }: Draft, institutionName: string) 
   };
 }
 export type Snapshot = ReturnType<typeof snapshotOf>;
-/** What the database holds: papers finalized in Phase 6D name neither sets nor a policy. */
-export type StoredSnapshot = Omit<Snapshot, "sets" | "reuse"> & {
+/**
+ * What the database holds. Papers finalized before branding (version 2) name no logo, and
+ * those of Phase 6D (version 1) neither sets nor a policy.
+ */
+export type StoredSnapshot = Omit<Snapshot, "logo" | "sets" | "reuse"> & {
+  logo?: PrintedLogo | null;
   sets?: PaperSet[];
   reuse?: Snapshot["reuse"];
 };

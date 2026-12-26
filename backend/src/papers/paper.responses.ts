@@ -1,4 +1,5 @@
 import { ApiProperty, OmitType } from "@nestjs/swagger";
+import { InstitutionLogoView } from "../institutions/institution.responses.js";
 import { QuestionContent } from "../questions/question.responses.js";
 import { CHANGES } from "../blueprints/blueprint-rules.js";
 import { DIFFICULTIES } from "../questions/question-rules.js";
@@ -173,7 +174,19 @@ export class PaperDetail extends OmitType(PaperDto, [
   @ApiProperty({ type: PaperTemplate, nullable: true }) template!: PaperTemplate | null;
   @ApiProperty({ enum: CHANGES, isArray: true }) changes!: string[];
   @ApiProperty({ type: String }) institutionName!: string;
-  @ApiProperty({ type: String, description: "Printed at the end of the paper." }) footer!: string;
+  @ApiProperty({
+    type: InstitutionLogoView,
+    nullable: true,
+    description: "The logo printed on the paper. A finalized paper keeps its exact version.",
+  })
+  logo!: InstitutionLogoView | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "Printed at the end of the paper. Null, except on papers finalized while there was one.",
+  })
+  footer!: string | null;
   @ApiProperty({
     type: "object",
     additionalProperties: true,

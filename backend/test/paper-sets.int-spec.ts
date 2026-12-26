@@ -219,7 +219,7 @@ describe("Sets of a paper and questions used before", () => {
         const { content, digest } = await db.paperSnapshot.findUniqueOrThrow({
           where: { paperId: id },
         });
-        expect(content).toMatchObject({ v: 2, sets: preview.sets });
+        expect(content).toMatchObject({ v: 3, sets: preview.sets });
         expect(sha256(canonicalJson(content))).toBe(digest);
         // One use for each question, however many sets print it.
         expect(await db.questionUsage.count({ where: { paperId: id } })).toBe(11);
@@ -367,16 +367,18 @@ describe("Sets of a paper and questions used before", () => {
       const list = [...(await questions(at, many(3))), ...(await shared(at, many(2)))];
       const { id } = await create(a.cookie, draft(at, [section(list)]));
       const preview = await read(a.cookie, id);
-      // What Phase 6D stored: the same content under version 1, without sets and history.
+      // What Phase 6D stored: the same content under version 1, without sets, history and
+      // logo, and with the footer of that time.
       const {
         sets: _sets,
         reuse: _reuse,
+        logo: _logo,
         ...content
-      } = snapshotOf(
-        (await db.$transaction((tx) => readDraft(tx, id)))!,
-        "Institution of Phase 6D",
-      );
-      const old = { ...content, v: 1 };
+      } = snapshotOf((await db.$transaction((tx) => readDraft(tx, id)))!, {
+        name: "Institution of Phase 6D",
+        logo: null,
+      });
+      const old = { ...content, v: 1, footer: "Powered by Photon Educare" };
       const digest = sha256(canonicalJson(old));
       const when = new Date();
       await db.$transaction(async (tx) => {
@@ -391,6 +393,8 @@ describe("Sets of a paper and questions used before", () => {
         status: "FINAL",
         digest,
         institutionName: "Institution of Phase 6D",
+        logo: null,
+        footer: "Powered by Photon Educare",
         setCount: 1,
         sets: [{ label: "A", order: upTo(5) }],
         reuse: { policy: "ALL", paperIds: [] },

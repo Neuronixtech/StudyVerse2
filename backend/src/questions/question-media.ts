@@ -3,7 +3,7 @@ import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 
 /**
- * Where question images are kept. The database holds only immutable metadata and the
+ * Where question images and institution logos are kept. The database holds only immutable metadata and the
  * storage key; the bytes live here. Replace the filesystem implementation with object
  * storage by providing another MediaStorage: keys and the interface stay the same.
  */

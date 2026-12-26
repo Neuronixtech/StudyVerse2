@@ -11,7 +11,6 @@ import {
   Query,
   Req,
   Res,
-  StreamableFile,
 } from "@nestjs/common";
 import { ApiBody, ApiProduces, ApiResponse, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
@@ -33,6 +32,7 @@ import {
   SaveDraftDto,
   UploadImageDto,
 } from "./question.dto.js";
+import { image } from "./image-response.js";
 import {
   AdminQuestionPage,
   BankEditionList,
@@ -57,18 +57,6 @@ import {
 
 const id = new ParseUUIDPipe();
 const valid = createValidationPipe;
-
-/** Image bytes: inline, never cached by shared caches, never interpreted as a document. */
-function image(res: Response, file: { mimeType: string; bytes: Buffer }) {
-  res.set({
-    "Content-Type": file.mimeType,
-    "Content-Disposition": "inline",
-    "Cache-Control": "private, no-store",
-    "Content-Security-Policy": "default-src 'none'; sandbox",
-    "Cross-Origin-Resource-Policy": "same-origin",
-  });
-  return new StreamableFile(file.bytes);
-}
 
 /**
  * The central question bank (Photon Exam Phase 5), for the Owner and Staff holding the

@@ -48,8 +48,11 @@ WORKDIR /app
 # Owned by root and only readable by the app user, so the process can't modify its code.
 COPY --from=runtime-deps /app/package.json ./package.json
 COPY --from=runtime-deps /app/node_modules ./node_modules
+# The compiled image decoder of sharp for this platform: npm lists it as optional, so the
+# stage above leaves it out. From the same lockfile, installed on the same base image.
+COPY --from=build /repo/backend/node_modules/@img ./node_modules/@img
 COPY --from=build /repo/backend/dist ./dist
-# Question images (MEDIA_STORAGE_DIR). The only writable path besides /tmp: Compose
+# Question images and institution logos (MEDIA_STORAGE_DIR). The only writable path besides /tmp: Compose
 # mounts a named volume here, which inherits this ownership when first created.
 RUN mkdir -p /var/lib/studyverse/media && chown node:node /var/lib/studyverse/media \
   && chmod 700 /var/lib/studyverse/media

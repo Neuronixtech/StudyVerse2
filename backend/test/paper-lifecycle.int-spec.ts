@@ -24,7 +24,8 @@ type Paper = {
   title: string;
   method: string;
   institutionName: string;
-  footer: string;
+  logo: { id: string } | null;
+  footer: string | null;
   finalizedAt: string | null;
   archivedAt: string | null;
   updatedAt: string;
@@ -265,7 +266,8 @@ describe("Finalizing and managing papers", () => {
     expect(preview).toMatchObject({
       status: "DRAFT",
       finalizedAt: null,
-      footer: "Powered by Photon Educare",
+      logo: null,
+      footer: null,
       presented: 6,
       total: 1700,
     });

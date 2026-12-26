@@ -36,7 +36,7 @@ export const body = <T>(response: { body: unknown }) => response.body as T;
 
 export const many = (n: number, spec: Spec = {}) => Array.from({ length: n }, () => spec);
 /** Registers the suite's hooks and returns its helpers. Use them inside tests only. */
-export function examFixture() {
+export function examFixture(settings: NodeJS.ProcessEnv = {}) {
   let app: NestExpressApplication;
   let db: PrismaService;
   let ownerId: string;
@@ -348,6 +348,7 @@ export function examFixture() {
       AUTH_SMTP_URL: "smtp://localhost:1",
       AUTH_MAIL_FROM: "fixture@example.test",
       AUTH_TERMS_VERSION: "test",
+      ...settings,
     });
     app = await createTestApp({ imports: [AppModule.forRoot(config)] }, config);
     db = app.get(PrismaService);

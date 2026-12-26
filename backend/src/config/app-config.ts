@@ -73,10 +73,15 @@ export interface TransactionLimits {
 /** Fixed rather than configurable: no endpoint needs large JSON bodies (§9.7). */
 export const JSON_BODY_LIMIT = "100kb";
 /**
- * The one exception: a question image upload carries its bytes base64-encoded in JSON
- * (the API accepts JSON only). Images are at most 3 MiB, about 4 MiB encoded.
+ * The exceptions: uploads of a question image or an institution's logo carry their bytes
+ * base64-encoded in JSON (the API accepts JSON only). Images are at most 3 MiB, about
+ * 4 MiB encoded.
  */
-export const MEDIA_UPLOAD_PATH = "/api/v1/admin/question-bank/media";
+export const MEDIA_UPLOAD_PATHS = [
+  "/api/v1/admin/question-bank/media",
+  "/api/v1/admin/institutions/:id/logo",
+  "/api/v1/institution/branding/logo",
+];
 export const MEDIA_UPLOAD_BODY_LIMIT = "5mb";
 
 @ValidatorConstraint({ name: "isPostgresUrl" })

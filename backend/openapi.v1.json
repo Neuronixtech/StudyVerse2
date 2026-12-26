@@ -5154,6 +5154,237 @@
         ]
       }
     },
+    "/api/v1/admin/institutions/{id}/name": {
+      "put": {
+        "operationId": "InstitutionAdminController_renameInstitution_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameInstitutionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}/logo": {
+      "post": {
+        "operationId": "InstitutionAdminController_uploadInstitutionLogo_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadLogoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_image: not a usable logo."
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict or logo_limit"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}/logo/remove": {
+      "post": {
+        "operationId": "InstitutionAdminController_removeInstitutionLogo_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandingEditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}/logos/{logoId}": {
+      "get": {
+        "operationId": "InstitutionAdminController_institutionLogo_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "logoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image bytes."
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "logo_unavailable: the stored file is missing or damaged. Never replaced silently."
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
     "/api/v1/institution/account": {
       "get": {
         "operationId": "InstitutionPortalController_institutionAccount_v1",
@@ -5177,6 +5408,189 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/branding": {
+      "get": {
+        "operationId": "InstitutionPortalController_institutionBranding_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionBrandingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "subscription_inactive or institution_only"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/branding/logo": {
+      "post": {
+        "operationId": "InstitutionPortalController_uploadOwnLogo_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadLogoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionBrandingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_image: not a usable logo."
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict or logo_limit"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/branding/logo/remove": {
+      "post": {
+        "operationId": "InstitutionPortalController_removeOwnLogo_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandingEditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionBrandingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/branding/logos/{logoId}": {
+      "get": {
+        "operationId": "InstitutionPortalController_ownLogo_v1",
+        "parameters": [
+          {
+            "name": "logoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image bytes, of any version of the own logo."
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "logo_unavailable: the stored file is missing or damaged. Never replaced silently."
           },
           "429": {
             "description": "Rate limit exceeded"
@@ -11185,6 +11599,27 @@
           "contactEmail"
         ]
       },
+      "InstitutionLogoView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "This version. Another image is another version."
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "width",
+          "height"
+        ]
+      },
       "InstitutionAccount": {
         "type": "object",
         "properties": {
@@ -11389,7 +11824,17 @@
           },
           "edit": {
             "type": "number",
-            "description": "Send back as expectedEdit to change categories."
+            "description": "Send back as expectedEdit to change categories, the name or the logo."
+          },
+          "logo": {
+            "nullable": true,
+            "description": "Printed on papers that are not finalized yet.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionLogoView"
+              }
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -11447,6 +11892,7 @@
           "suspendedAt",
           "suspensionReason",
           "edit",
+          "logo",
           "createdAt",
           "account",
           "invitation",
@@ -11527,6 +11973,63 @@
           "expectedEdit"
         ]
       },
+      "RenameInstitutionDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "expectedEdit": {
+            "type": "number",
+            "description": "The institution's edit counter, as last read."
+          }
+        },
+        "required": [
+          "name",
+          "expectedEdit"
+        ]
+      },
+      "UploadLogoDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number",
+            "description": "The institution's edit counter, as last read."
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "format": "byte",
+            "description": "The image bytes, base64-encoded: at most 2 MB, 32 to 6000 pixels a side. Stored as a PNG of at most 1000 pixels a side."
+          }
+        },
+        "required": [
+          "expectedEdit",
+          "mimeType",
+          "data"
+        ]
+      },
+      "BrandingEditDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number",
+            "description": "The institution's edit counter, as last read."
+          }
+        },
+        "required": [
+          "expectedEdit"
+        ]
+      },
       "InstitutionIdentity": {
         "type": "object",
         "properties": {
@@ -11589,6 +12092,33 @@
           "institution",
           "subscription",
           "licensedCategories"
+        ]
+      },
+      "InstitutionBrandingView": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Changed by Photon Educare only."
+          },
+          "logo": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionLogoView"
+              }
+            ]
+          },
+          "edit": {
+            "type": "number",
+            "description": "Send back as expectedEdit to change the logo."
+          }
+        },
+        "required": [
+          "name",
+          "logo",
+          "edit"
         ]
       },
       "InstitutionCategoryList": {
@@ -14980,9 +15510,20 @@
           "institutionName": {
             "type": "string"
           },
+          "logo": {
+            "nullable": true,
+            "description": "The logo printed on the paper. A finalized paper keeps its exact version.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionLogoView"
+              }
+            ]
+          },
           "footer": {
             "type": "string",
-            "description": "Printed at the end of the paper."
+            "nullable": true,
+            "description": "Printed at the end of the paper. Null, except on papers finalized while there was one."
           },
           "version": {
             "type": "object",
@@ -15036,6 +15577,7 @@
           "template",
           "changes",
           "institutionName",
+          "logo",
           "footer",
           "version",
           "passages",

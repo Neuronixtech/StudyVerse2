@@ -8,6 +8,11 @@ import {
 import { randomUUID } from "node:crypto";
 import type { Request } from "express";
 import { InstitutionAccess } from "../institutions/institution-access.service.js";
+import {
+  brandingOf,
+  InstitutionLogos,
+  logoView,
+} from "../institutions/institution-logos.service.js";
 import { notLicensed } from "../institutions/institution.support.js";
 import type { Transaction } from "../identity/security.js";
 import { audit } from "../questions/question.support.js";
@@ -144,7 +149,10 @@ const copyTitle = (title: string) =>
 
 @Injectable()
 export class Papers {
-  constructor(@Inject(InstitutionAccess) private readonly access: InstitutionAccess) {}
+  constructor(
+    @Inject(InstitutionAccess) private readonly access: InstitutionAccess,
+    @Inject(InstitutionLogos) private readonly logos: InstitutionLogos,
+  ) {}
 
   /** Drafts and finalized papers; archived ones only when asked for. */
   list(req: Request, query: LibraryQuery) {
@@ -241,6 +249,7 @@ export class Papers {
           ...frozen,
           ...live,
           digest,
+          logo: logoView(frozen.logo ?? null),
           sets,
           setCount: sets.length,
           reuse: frozen.reuse ?? NO_LIMIT,
@@ -252,12 +261,13 @@ export class Papers {
           })),
         };
       }
-      const snapshot = snapshotOf(draft, access.institution.name);
+      const snapshot = snapshotOf(draft, await brandingOf(tx, access.institution.id));
       const { v: _v, ...content } = snapshot;
       return {
         ...content,
         ...live,
         digest: digestOf(snapshot),
+        logo: logoView(snapshot.logo),
         setCount: paper.setCount,
         template: content.template && { ...content.template, offered },
         // The editor offers every subject of the edition, not only those in use.
@@ -683,19 +693,24 @@ export class Papers {
           message: "This paper is not ready to finalize. Correct the points listed.",
           errors: issues.slice(0, 50).map((text) => ({ field: "paper", messages: [text] })),
         });
-      const snapshot = snapshotOf(draft, access.institution.name);
+      // The institution's row is locked, so its branding cannot change until this commits.
+      const snapshot = snapshotOf(draft, await brandingOf(tx, access.institution.id));
       if (digestOf(snapshot) !== digest)
         throw new ConflictException({
           code: "stale_preview",
           message: "The paper changed since it was previewed. Read it again before finalizing.",
         });
+      // Never freeze a logo that could not be printed again.
+      if (snapshot.logo) await this.logos.bytes(tx, access.institution.id, snapshot.logo.id);
       const now = new Date();
       const done = await tx.examPaper.update({
         where: { id },
         data: { status: "FINAL", finalizedAt: now, finalizedById: access.user.id },
         select: lifecycle,
       });
-      await tx.paperSnapshot.create({ data: { paperId: id, digest, content: snapshot } });
+      await tx.paperSnapshot.create({
+        data: { paperId: id, digest, content: snapshot, logoId: snapshot.logo?.id ?? null },
+      });
       await tx.questionUsage.createMany({
         data: draft.paper.sections.flatMap((s) =>
           s.placements.map(({ itemId, revisionId }) => ({
@@ -712,6 +727,7 @@ export class Papers {
         digest,
         presented: draft.paper.presented,
         sets: snapshot.sets.length,
+        logoId: snapshot.logo?.id ?? null,
         ...(past.history && { reuse: { ...reuse, since: past.history.since } }),
         ...(draft.paper.blueprintVersion && {
           blueprintVersionId: draft.paper.blueprintVersion.id,
