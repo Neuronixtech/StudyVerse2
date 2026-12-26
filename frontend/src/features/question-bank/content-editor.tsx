@@ -6,6 +6,7 @@ import { Button, IconButton } from "@/components/ui/button";
 import { Callout } from "@/components/ui/feedback";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { questionAdmin, type ContentDoc } from "@/lib/question-bank-client";
+import { readAsBase64 } from "@/lib/utils";
 import { problemOf } from "@/lib/taxonomy-client";
 import { ContentView, MathView, renderMath } from "./content-view";
 import { blockKey, fromDrafts, parseInline, suggestMath, toDrafts, withoutDelimiters, type BlockDraft } from "./markup";
@@ -35,14 +36,6 @@ const SNIPPETS: { label: string; text: string; title: string }[] = [
   { label: "B", text: "{b:bold}", title: "Bold" },
   { label: "I", text: "{i:italic}", title: "Italic" },
 ];
-
-const readAsBase64 = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
-    reader.onerror = () => reject(new Error("The file could not be read."));
-    reader.readAsDataURL(file);
-  });
 
 /**
  * Edits one structured content document as a list of blocks. Paragraphs, list items and

@@ -177,3 +177,12 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
 
 /** "1 question", "3 questions": a count with its noun in the right number. */
 export const counted = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+
+/** A file as the API takes it inside JSON. */
+export const readAsBase64 = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+    reader.onerror = () => reject(new Error("The file could not be read."));
+    reader.readAsDataURL(file);
+  });

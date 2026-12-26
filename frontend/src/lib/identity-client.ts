@@ -58,17 +58,41 @@ export async function identityApi<T>(path: string, method = "GET", body?: object
       ? { headers: { "Content-Type": "application/json", "X-StudyVerse-Request": "1" }, body: JSON.stringify(body ?? {}) }
       : {}),
   });
-  if (!res.ok) {
-    const details = await res.json().catch(() => ({}));
-    if (res.status === 401 && path !== "auth/session" && path !== "auth/login") void refreshIdentity();
-    throw new IdentityError(
-      res.status,
-      details.detail ?? "Unable to reach the sign-in service. Try again.",
-      typeof details.code === "string" ? details.code : undefined,
-      fieldErrors(details.errors),
-    );
-  }
+  if (!res.ok) throw refusal(path, res.status, await res.json().catch(() => ({})));
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+/** The API's problem document as an error. A lost session is noticed everywhere at once. */
+function refusal(path: string, status: number, details: { detail?: string; code?: unknown; errors?: unknown }) {
+  if (status === 401 && path !== "auth/session" && path !== "auth/login") void refreshIdentity();
+  return new IdentityError(
+    status,
+    details.detail ?? "Unable to reach the sign-in service. Try again.",
+    typeof details.code === "string" ? details.code : undefined,
+    fieldErrors(details.errors),
+  );
+}
+/** As identityApi, for a large body: `onProgress` hears how much of it was sent, from 0 to 1. */
+export function identityUpload<T>(path: string, body: object, onProgress: (sent: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    // fetch() cannot report the progress of a request body.
+    const request = new XMLHttpRequest();
+    request.open("POST", "/api/v1/" + path);
+    request.setRequestHeader("Content-Type", "application/json");
+    request.setRequestHeader("X-StudyVerse-Request", "1");
+    request.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    request.onerror = () => reject(new Error("The upload was interrupted. Check your connection and try again."));
+    request.onload = () => {
+      let answer: unknown;
+      try {
+        answer = JSON.parse(request.responseText);
+      } catch {
+        answer = {};
+      }
+      if (request.status >= 200 && request.status < 300) resolve(answer as T);
+      else reject(refusal(path, request.status, answer as object));
+    };
+    request.send(JSON.stringify(body));
+  });
 }
 export async function refreshIdentity(broadcast = false) {
   const version = ++generation;

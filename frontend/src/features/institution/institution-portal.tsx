@@ -18,11 +18,13 @@ import {
   institutionPortal,
   subscriptionSummary,
   subscriptionTone,
+  type Branding,
   type CategoryDetail,
   type CategoryRef,
   type InstitutionOverview,
 } from "@/lib/institution-client";
 import { AccessEnded, SupportLinks } from "./access-recovery";
+import { BrandingCard } from "./branding-card";
 
 type Load<T> = { status: "loading" } | { status: "ready"; value: T } | { status: "error"; error: IdentityError | Error };
 
@@ -216,6 +218,7 @@ function OverviewView({ overview, categories }: { overview: InstitutionOverview;
           )}
         </Card>
       )}
+      {active && <OwnBranding />}
 
       <Card>
         <CardHeader title="Subscription" />
@@ -250,6 +253,35 @@ const Fact = ({ name, children }: { name: string; children: React.ReactNode }) =
     <dd className="font-semibold text-fg wrap-anywhere">{children}</dd>
   </div>
 );
+
+/** The institution's own branding. The server refuses it while no subscription is running. */
+function OwnBranding() {
+  const loaded = useLoad("branding", institutionPortal.branding);
+  const [saved, setSaved] = useState<Branding | null>(null);
+  const value = saved ?? loaded.data;
+  if (loaded.problem && !value)
+    return (
+      <Card>
+        <CardHeader title="Paper branding" />
+        <div className="p-5">
+          <LoadProblem problem={loaded.problem} onRetry={loaded.reload} what="Your branding" />
+        </div>
+      </Card>
+    );
+  if (!value) return <Skeleton className="h-48 w-full" />;
+  return (
+    <BrandingCard
+      value={value}
+      logoUrl={institutionPortal.logoUrl}
+      onUpload={async (logo, onProgress) => setSaved(await institutionPortal.uploadLogo(logo, onProgress))}
+      onRemove={async (edit) => setSaved(await institutionPortal.removeLogo(edit))}
+      onReload={() => {
+        setSaved(null);
+        loaded.reload();
+      }}
+    />
+  );
+}
 
 /** The papers changed or finalized last. The full list has its own page. */
 function RecentPapers() {

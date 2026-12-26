@@ -9,7 +9,7 @@ import { refusalOf, unanswered, useAccessWatch, type Refusal } from "@/features/
 import { useBankFilters } from "@/features/question-bank/question-bank-browser";
 import { AccessContext, useLoad } from "@/features/taxonomy/taxonomy-shared";
 import { refreshIdentity } from "@/lib/identity-client";
-import { institutionPortal, type CategoryRef } from "@/lib/institution-client";
+import { institutionPortal, type CategoryRef, type Logo } from "@/lib/institution-client";
 import type { PassageView } from "@/lib/question-bank-client";
 import { problemOf, type Problem } from "@/lib/taxonomy-client";
 import { counted, cn } from "@/lib/utils";
@@ -91,6 +91,7 @@ export function PaperEditor({
   start: prepared,
   categories,
   institutionName,
+  logo = null,
   session = "active",
   onHold,
 }: {
@@ -99,6 +100,7 @@ export function PaperEditor({
   start?: Draft;
   categories: CategoryRef[];
   institutionName: string;
+  logo?: Logo | null;
   /** Whether the server still recognises the person; "unreachable" is a network problem, not a refusal. */
   session?: "active" | "signed-out" | "unreachable";
   /** Told while there is unsaved work, so the page is not taken away from under it. */
@@ -918,6 +920,7 @@ export function PaperEditor({
                 ...draft,
                 maximum: score.total,
                 institutionName,
+                logo,
                 passages,
                 version: { state: saved?.version.state ?? "ACTIVE", offerings: offerings.map((o) => ({ id: o.id, label: o.label })) },
               }}

@@ -195,6 +195,9 @@ function DraftView({ paper, onReload, onEnded, onFinalized }: Props & { onFinali
           </li>
           {missing.length > 0 && <li>No {missing.join(" or ")} is entered, so the paper will not show {missing.length > 1 ? "them" : "it"}.</li>}
           {paper.sets.length > 1 && <li>Sets {listed(paper.sets.map((s) => s.label))} keep the orders shown on this page.</li>}
+          <li>
+            {paper.logo ? "It keeps the name and logo shown on this page" : "It keeps the name shown on this page and has no logo"}, even if your branding changes later.
+          </li>
           <li>Its questions are recorded as used by your institution.</li>
         </ul>
       </ConfirmDialog>

@@ -7,6 +7,7 @@ export const AS_DRAFT = {
   archivedAt: null,
   maximum: null,
   digest: "d".repeat(64),
-  footer: "Powered by Photon Educare",
+  footer: null,
+  logo: null,
   sets: [],
 } as const satisfies Partial<Saved>;

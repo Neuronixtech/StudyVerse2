@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ContentDoc, QuestionContent } from "@/lib/question-bank-client";
 import { AS_DRAFT } from "@/test/paper";
 import { newDraft, newSection, summary, type Saved, type Selection } from "./paper-model";
@@ -56,6 +56,7 @@ function paper(): Saved {
     ],
   };
 }
+afterEach(() => vi.unstubAllGlobals());
 describe("Institution paper preview", () => {
   it("renders one passage for two independently numbered questions and prices the optional section once", () => {
     const draft = paper();
@@ -66,7 +67,6 @@ describe("Institution paper preview", () => {
     expect(screen.getByText("Maximum marks:").nextSibling).toHaveTextContent("1.25");
     expect(screen.getByText("Answer any 1 of 2 questions · 1.25 marks each")).toBeVisible();
     expect(screen.getByText("Read the passage and answer questions 1 to 2.")).toBeVisible();
-    expect(screen.getByText("Powered by Photon Educare")).toBeVisible();
     expect(summary(draft)).toMatchObject({ presented: 2, answered: 1, total: 125, issues: [] });
   });
   it("prints a date and duration in words and nothing meant for administrators", () => {
@@ -76,6 +76,31 @@ describe("Institution paper preview", () => {
     expect(screen.getByText("Example School")).toBeVisible();
     expect(container.textContent).not.toMatch(/Easy|Descriptive|Passage$|Edition|2026-27|PYQ|Kannada/);
     expect(container.querySelector(".paper-sheet")).not.toBeNull();
+  });
+  it("adds no line about the platform, and keeps the one of a paper finalized with it", () => {
+    const { container, rerender } = render(<PaperPreview paper={paper()} />);
+    expect(container.querySelector("footer")).toBeNull();
+    expect(container.textContent).not.toMatch(/Powered by|Photon/);
+    rerender(<PaperPreview paper={{ ...paper(), footer: "Powered by Photon Educare" }} />);
+    expect(container.querySelector("footer")).toHaveTextContent("Powered by Photon Educare");
+  });
+  it("shows the exact logo version in its own shape above the name, and none without one", () => {
+    const { rerender } = render(<PaperPreview paper={{ ...paper(), logo: { id: "logo-1", width: 600, height: 200 } }} />);
+    const logo = screen.getByRole("img", { name: "Example School logo" });
+    expect(logo).toHaveAttribute("src", "/api/v1/institution/branding/logos/logo-1");
+    expect(logo).toHaveAttribute("width", "600");
+    expect(logo).toHaveClass("object-contain", "h-auto", "w-auto");
+    expect(logo.compareDocumentPosition(screen.getByText("Example School"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    rerender(<PaperPreview paper={paper()} />);
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+  it("says why a logo is missing instead of printing the paper as if it had none", async () => {
+    const detail = "The stored logo is missing or damaged. Nothing was put in its place.";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail }), { status: 409 })));
+    render(<PaperPreview paper={{ ...paper(), logo: { id: "logo-1", width: 6, height: 2 } }} />);
+    fireEvent.error(screen.getByRole("img"));
+    expect(await screen.findByText(detail)).toHaveAttribute("role", "alert");
+    expect(screen.queryByRole("img")).toBeNull();
   });
   it("keeps the passage visible when its first placement becomes ineligible", () => {
     const draft = paper();

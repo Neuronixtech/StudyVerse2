@@ -11,6 +11,7 @@ import {
   type Structure,
 } from "@/lib/question-bank-client";
 import { identityApi } from "@/lib/identity-client";
+import type { Logo } from "@/lib/institution-client";
 import { problemOf, query, type Page } from "@/lib/taxonomy-client";
 import { counted } from "@/lib/utils";
 
@@ -135,8 +136,10 @@ export type Saved = Draft & {
   maximum: number | null;
   /** Names exactly what the paper prints; finalizing it quotes this. */
   digest: string;
-  /** Printed at the end of the paper. */
-  footer: string;
+  /** Printed at the end of the paper. Only papers finalized while there was one have it. */
+  footer: string | null;
+  /** The logo printed on the paper: of a finalized paper, the one it was finalized with. */
+  logo: Logo | null;
   changes: Change[];
   institutionName: string;
   passages: Record<string, PassageView>;
@@ -157,7 +160,7 @@ export type Saved = Draft & {
   };
 };
 /** What a candidate-facing sheet needs: a saved draft, or the one being edited. */
-export type Printable = Draft & Pick<Saved, "institutionName" | "passages"> & Partial<Pick<Saved, "footer" | "maximum">> & { version: Pick<Saved["version"], "state" | "offerings"> };
+export type Printable = Draft & Pick<Saved, "institutionName" | "passages"> & Partial<Pick<Saved, "footer" | "logo" | "maximum">> & { version: Pick<Saved["version"], "state" | "offerings"> };
 export type PaperRow = {
   id: string;
   edit: number;

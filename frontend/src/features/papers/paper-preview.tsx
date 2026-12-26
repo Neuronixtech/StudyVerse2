@@ -1,13 +1,27 @@
 "use client";
 import { PassageBox, QuestionBody } from "@/features/question-bank/question-preview";
+import { institutionPortal } from "@/lib/institution-client";
 import { questionBank } from "@/lib/question-bank-client";
+import { PaperLogo } from "./paper-logo";
 import { duration, examDate, groups, marksText, points, sectionRule, summary, type Printable } from "./paper-model";
 
 /**
  * The paper as candidates see it: a white sheet in both themes, without difficulty,
  * revision, source or other administrative details.
  */
-export function PaperPreview({ paper, embedded, set }: { paper: Printable; embedded?: boolean; /** Named on the paper when it has several sets. */ set?: string }) {
+export function PaperPreview({
+  paper,
+  embedded,
+  set,
+  logoUrl = institutionPortal.logoUrl,
+}: {
+  paper: Printable;
+  embedded?: boolean;
+  /** Named on the paper when it has several sets. */
+  set?: string;
+  /** Where the reader may load the logo from. */
+  logoUrl?: (logoId: string) => string;
+}) {
   // Inside the editor the page already has its own title.
   const [Title, Part, Item] = embedded ? (["h3", "h4", "h5"] as const) : (["h1", "h2", "h3"] as const);
   const score = summary(paper);
@@ -23,6 +37,7 @@ export function PaperPreview({ paper, embedded, set }: { paper: Printable; embed
   return (
     <article className="paper-sheet mx-auto w-full max-w-4xl space-y-7 rounded-lg border border-line bg-surface p-4 text-fg shadow-card wrap-anywhere sm:p-10">
       <header className="space-y-1.5 border-b-2 border-fg pb-5 text-center">
+        {paper.logo && <PaperLogo key={paper.logo.id} logo={paper.logo} name={paper.institutionName} src={logoUrl(paper.logo.id)} />}
         <p className="text-lg font-bold">{paper.institutionName}</p>
         <Title className="text-2xl font-bold sm:text-3xl">{paper.title || "Untitled paper"}</Title>
         {paper.subtitle && <p>{paper.subtitle}</p>}
@@ -93,7 +108,7 @@ export function PaperPreview({ paper, embedded, set }: { paper: Printable; embed
           </section>
         );
       })}
-      <footer className="border-t border-line pt-4 text-center text-sm">{paper.footer ?? "Powered by Photon Educare"}</footer>
+      {paper.footer && <footer className="border-t border-line pt-4 text-center text-sm">{paper.footer}</footer>}
     </article>
   );
 }

@@ -36,16 +36,16 @@ function Workspace({
   const [ended, setEnded] = useState(false);
   const paper = useLoad(ended ? null : (id ?? null), () => api.get(id!));
   const cats = useLoad(preview ? null : "categories", institutionPortal.categories);
-  const profile = useLoad(!id ? "institution" : null, institutionPortal.overview);
+  const branding = useLoad(!id ? "branding" : null, institutionPortal.branding);
   const template = useLoad(!id && !ended ? (templateId ?? null) : null, () => templateApi.get(templateId!));
   // The editor watches for itself, so that unsaved work survives.
   const sealed = !!paper.data && paper.data.status !== "DRAFT";
   useAccessWatch((!!preview || sealed) && !!paper.data, (refusal) => refusal === "subscription" && setEnded(true));
-  const problem = paper.problem ?? cats.problem ?? profile.problem;
-  const ready = (!id || paper.data) && (preview || cats.data) && (id || profile.data) && (!templateId || template.data);
+  const problem = paper.problem ?? cats.problem ?? branding.problem;
+  const ready = (!id || paper.data) && (preview || cats.data) && (id || branding.data) && (!templateId || template.data);
   const retry = () => {
     setEnded(false);
-    [paper, cats, profile, template].forEach((l) => l.reload());
+    [paper, cats, branding, template].forEach((l) => l.reload());
   };
   return (
     <>
@@ -75,7 +75,8 @@ function Workspace({
           key={id ?? templateId ?? "new"}
           saved={paper.data}
           start={template.data && draftFrom(template.data, used)}
-          institutionName={paper.data?.institutionName ?? profile.data?.institution.name ?? ""}
+          institutionName={(paper.data?.institutionName ?? branding.data?.name) || ""}
+          logo={paper.data ? paper.data.logo : branding.data?.logo}
           categories={cats.data?.items ?? []}
           session={session}
           onHold={onHold}
