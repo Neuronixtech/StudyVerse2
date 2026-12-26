@@ -166,6 +166,19 @@ test.describe("RESP-007 — no page-level horizontal overflow on core routes", (
   }
 });
 
+// What a phone shows until the page's scripts have run. On a slow connection that takes a while.
+test.describe("RESP-007 — the page while it is still loading", () => {
+  test.use({ javaScriptEnabled: false, viewport: { width: 320, height: 640 } });
+
+  for (const url of ["/", "/courses", "/courses/jee-physics-mechanics", "/about"]) {
+    test(`no page-level horizontal scroll at 320 px before scripts run: ${url}`, async ({ page }) => {
+      await page.goto(url);
+      await expect(page.getByRole("banner")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    });
+  }
+});
+
 /**
  * WCAG 2.1 AA 1.4.10 Reflow: content must work at 320 CSS px without page-level horizontal scrolling.
  * Wide data tables may scroll inside their own container; the page itself may not.

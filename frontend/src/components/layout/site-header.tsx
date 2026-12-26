@@ -103,7 +103,7 @@ function InstitutionHeader() {
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle className="hidden sm:grid" />
           {identity.status === "loading" ? (
-            <Skeleton className="h-9 w-32" />
+            <Skeleton className="hidden h-9 w-32 sm:block" />
           ) : signedIn || otherAccount ? (
             <>
               {signedIn && (
@@ -249,7 +249,7 @@ function LearnerHeader() {
           <CartButton />
           {ready && learner && <NotificationBell />}
           {!ready ? (
-            <Skeleton className="h-9 w-40" />
+            <Skeleton className="hidden h-9 w-40 sm:block" />
           ) : learner ? (
             <>
               <div className="hidden xl:block">{planLink}</div>
