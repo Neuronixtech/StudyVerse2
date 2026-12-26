@@ -184,7 +184,7 @@ test("the Owner authors, reviews and publishes an MCQ; only a licensed, subscrib
   await editor.getByLabel("Move to section").selectOption("0");
   await saveAndPreview();
   await expect(editor.getByRole("heading", { name: "Biology assessment" })).toBeVisible();
-  await expect(editor.getByText("Powered by Photon Educare", { exact: true }).first()).toBeVisible();
+  await expect(editor.getByText("Powered by Photon Educare")).toHaveCount(0);
   await expect(editor.getByRole("heading", { name: "Question 2" })).toBeVisible();
   expect(await editor.content()).not.toMatch(/SECRET-SOLUTION|NEET 2023/);
   const paper = editor

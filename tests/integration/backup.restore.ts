@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
+import { png as picturePng } from "./image.js";
 import { mailLink } from "./mail.js";
 import { csrf, indiaDate, publishedCategory, send } from "./owner.js";
 
@@ -31,6 +32,8 @@ type State = {
   other: { itemId: string; image: string };
   licensed: { email: string; password: string };
   unlicensed: { email: string; password: string };
+  /** A paper finalized with one logo, which another has replaced since. */
+  branded: { paper: object; id: string; printed: string; current: string };
 };
 
 async function ownerPage(browser: Browser, proof: string) {
@@ -149,13 +152,44 @@ test("seed: published questions with images in stems, options, passages and solu
     answer: { v: 1, kind: "numerical", value: "2.5" },
     solution: doc(paragraph("SECRET-RESTORE scale")),
   });
+  // A finalized paper keeps the logo it was confirmed with, although it is no longer current.
+  const licensed = await institution(owner, neet, t);
+  const mine = (await signIn(browser, licensed)).request;
+  const logo = (colour: [number, number, number], expectedEdit: number) =>
+    send<{ logo: { id: string }; edit: number }>(mine, "post", "institution/branding/logo", {
+      mimeType: "image/png",
+      data: picturePng(240, 80, colour).toString("base64"),
+      expectedEdit,
+    });
+  const { edit } = (await (await mine.get("/api/v1/institution/branding")).json()) as { edit: number };
+  const printed = await logo([14, 103, 94], edit);
+  const { head } = (await (await owner.request.get("/api/v1/admin/question-bank/questions/" + questions[1])).json()) as { head: { id: string } };
+  const { id: paperId } = await send<{ id: string }>(mine, "post", "institution/papers", {
+    categoryId: neet,
+    versionId: at.versionId,
+    title: "Restored paper",
+    subtitle: "",
+    instructions: "",
+    subjects: [],
+    examDate: null,
+    minutes: 30,
+    expectedEdit: 0,
+    sections: [{ title: "Part A", instructions: "", marks: 200, negative: 0, questions: [{ revisionId: head.id }] }],
+  });
+  const readPaper = async () => (await (await mine.get("/api/v1/institution/papers/" + paperId)).json()) as { edit: number; digest: string; logo: { id: string } };
+  const draft = await readPaper();
+  await send(mine, "post", `institution/papers/${paperId}/finalize`, { expectedEdit: draft.edit, digest: draft.digest });
+  const current = await logo([180, 30, 40], printed.edit);
+  const paper = await readPaper();
+  expect(paper.logo.id).toBe(printed.logo.id);
   const state: State = {
     ownerProof: proof,
     questions,
     prompt,
     solution,
     other: { itemId: otherItem, image: jeeImage },
-    licensed: await institution(owner, neet, t),
+    licensed,
+    branded: { paper, id: paperId, printed: printed.logo.id, current: current.logo.id },
     unlicensed: await institution(owner, jee, t),
   };
   await writeFile(statePath, JSON.stringify(state), { mode: 0o600 });
@@ -197,10 +231,21 @@ test("verify: the restored stack serves every question and image, only to those 
   expect((await licensed.request.get("/api/v1/institution/question-bank/media/" + state.other.image)).status()).toBe(404);
   expect((await licensed.request.get("/api/v1/admin/question-bank/media/" + state.solution[0])).status()).toBe(403);
 
+  // The finalized paper is what it was, with its own logo; the current logo is another one.
+  const { branded } = state;
+  expect(await (await licensed.request.get("/api/v1/institution/papers/" + branded.id)).json()).toEqual(branded.paper);
+  expect(await (await licensed.request.get("/api/v1/institution/branding")).json()).toMatchObject({ logo: { id: branded.current } });
+  for (const id of [branded.printed, branded.current]) expect((await licensed.request.get("/api/v1/institution/branding/logos/" + id)).status(), id).toBe(200);
+  await licensed.goto(`/institution/papers/${branded.id}/preview`);
+  const logo = licensed.getByRole("img", { name: / logo$/ });
+  await expect(logo).toHaveAttribute("src", new RegExp(branded.printed + "$"));
+  await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(240);
+
   // The institution licensed for the other category sees none of these images.
   const unlicensed = await signIn(browser, state.unlicensed);
   for (const id of [...state.prompt, ...state.solution]) expect((await unlicensed.request.get("/api/v1/institution/question-bank/media/" + id)).status(), id).toBe(404);
   expect((await unlicensed.request.get("/api/v1/institution/question-bank/media/" + state.other.image)).status()).toBe(200);
+  expect((await unlicensed.request.get("/api/v1/institution/branding/logos/" + branded.printed)).status()).toBe(404);
 
   // Signed out: nothing.
   const anonymous = (await browser.newContext()).request;

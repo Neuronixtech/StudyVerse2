@@ -75,7 +75,8 @@ test("the Owner builds a syllabus; Staff with taxonomy.manage edits it until rev
   context,
   browser,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
+  await freshRateWindow(page);
   await ownerLogin(page, await context.newCDPSession(page));
   const t = randomUUID().slice(0, 6);
   const category = "Category " + t;

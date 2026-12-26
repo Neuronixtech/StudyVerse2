@@ -1,12 +1,13 @@
 #!/bin/sh
-# Backs up the StudyVerse database and the question media volume as one set, in the postgres
+# Backs up the StudyVerse database and the media volume (question images and institution
+# logos) as one set, in the postgres
 # container (Coolify scheduled task or `docker compose exec postgres`), as root:
 #
 #   /opt/studyverse/backup/studyverse-backup [database] [label]
 #
 # Writes, under BACKUP_DIR (default /backups):
 #   studyverse-<label>.dump            pg_dump custom format
-#   studyverse-<label>.media.tar.gz    every question image, under its storage key
+#   studyverse-<label>.media.tar.gz    every image and logo, under its storage key
 #   studyverse-<label>.sha256          checksums of both files
 #
 # Consistency: the database is dumped first, then the media archived. An image file is
