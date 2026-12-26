@@ -1,0 +1,17 @@
+{
+  "name": "studyverse-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Prints finished HTML as PDF with Chromium. No network, no secrets.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": "22.23.5"
+  },
+  "scripts": {
+    "start": "node src/server.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  }
+}
