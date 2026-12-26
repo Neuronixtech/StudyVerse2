@@ -154,7 +154,7 @@ When 25 institutions drew 90 questions at the same moment, all had their answer 
 
 On 25 December 2026 the product owner approved ADR-39 to ADR-42, ADR-51, ADR-52, ADR-57, ADR-59, ADR-61, ADR-62 and ADR-63. The approved positions are in [Architecture decisions](ARCHITECTURE_DECISIONS.md#phase-6e-sets-and-earlier-use).
 
-Two technical decisions still await review:
+Two technical decisions followed on 26 December 2026:
 
 | Decision | What was decided |
 |---|---|

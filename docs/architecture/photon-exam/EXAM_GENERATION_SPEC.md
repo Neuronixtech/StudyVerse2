@@ -74,4 +74,15 @@ A render manifest pins template, renderer, font and brand versions, ordered numb
 - **Where it applies.** Browsing, random selection, counts, replacement, templates and copies. A shortage names how many questions were left out, and the choice is never relaxed. The academic year can be chosen only when its dates are entered. Finalizing checks again under the institution's lock.
 - **Conflicts.** Questions already in a draft stay until somebody replaces or removes them.
 
+### Implemented with institution branding
+
+[Institution branding](INSTITUTION_BRANDING_REPORT.md) applies to institutional papers of all methods.
+
+- **What a paper shows.** The institution's name, and its logo above the name if it has one. New papers have no line about the platform.
+- **What is frozen.** Finalizing stores the name, the exact logo version (ID, checksum, type and size in pixels) or none, and the footer, which is empty for new papers. All of it is part of the digest that the institution confirms, so a change of name or logo after the preview is refused as an outdated preview.
+- **Sets.** The branding is stored once for the paper. Sets A to D cannot differ.
+- **Earlier papers.** Snapshots of Phases 6D and 6E are not rewritten. They keep their footer and have no logo.
+- **Drafts and copies.** They always show the current branding.
+- **Missing or damaged logo.** The paper says so. A draft cannot be finalized until its logo is intact. Another logo is never shown instead.
+
 Verify 299, 300 and 301 slots, concurrent clone and archive, wrong subject titles, impossible overlapping quotas, competing exclusions, replay after bank revision and identical question-to-key alignment across outputs.
