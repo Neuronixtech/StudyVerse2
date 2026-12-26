@@ -1,7 +1,9 @@
-import { expect, type APIRequestContext, type CDPSession, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Browser, type CDPSession, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mailLink } from "./mail.js";
 
 /*
  * Shared fixtures for the browser suites. The Owner's one-time setup code is spent once, by the
@@ -72,7 +74,75 @@ export async function publishedCategory(request: APIRequestContext, name: string
   await send(request, "post", `admin/taxonomy/versions/${version.id}/activate`, { expectedEdit: 0 });
   return category.id;
 }
+type Detail = { edit: number; head: { id: string; edit: number } };
+const paragraph = (value: string) => ({ v: 1, blocks: [{ kind: "paragraph", children: [{ kind: "text", text: value }] }] });
+/** The first subject and chapter of a category's published edition. */
+export async function firstChapter(request: APIRequestContext, categoryId: string) {
+  const read = async <T>(path: string) => (await (await request.get("/api/v1/" + path)).json()) as T;
+  const paths = await read<{ items: { versionId: string }[] }>("taxonomy/paths?categoryId=" + categoryId);
+  const { versionId } = paths.items[0];
+  const outline = await read<{ subjects: { id: string; chapters: { id: string }[] }[] }>(`admin/blueprints/editions/${versionId}/outline`);
+  const [subject] = outline.subjects;
+  return { categoryId, versionId, offeringId: subject.id, chapterId: subject.chapters[0].id };
+}
+async function publishHead(request: APIRequestContext, q: Detail) {
+  for (const action of ["submit", "approve", "publish"])
+    q = await send<Detail>(request, "post", `admin/question-bank/revisions/${q.head.id}/${action}`, {
+      expectedEdit: q.head.edit,
+      ...(action === "approve" ? { acknowledgeSelfReview: true } : {}),
+    });
+  return q;
+}
+/** An easy numerical question, taken through review to publication. */
+export async function publishQuestion(request: APIRequestContext, at: Awaited<ReturnType<typeof firstChapter>>, prompt: string) {
+  const q = await send<Detail & { id: string }>(request, "post", "admin/question-bank/questions", {
+    ...at,
+    format: "NUMERICAL",
+    difficulty: "EASY",
+    body: paragraph(prompt),
+    structures: [],
+    solution: paragraph("SECRET-SOLUTION: count each cell once."),
+    answer: { v: 1, kind: "numerical", value: "7" },
+  });
+  return { id: q.id, revisionId: (await publishHead(request, q)).head.id };
+}
+/** Publishes a new version of a question, which replaces the one papers were made with. */
+export async function republish(request: APIRequestContext, id: string) {
+  const { edit } = (await (await request.get("/api/v1/admin/question-bank/questions/" + id)).json()) as Detail;
+  return publishHead(request, await send<Detail>(request, "post", `admin/question-bank/questions/${id}/revisions`, { expectedEdit: edit }));
+}
 export const indiaDate = (days = 0) => new Date(Date.now() + 330 * 60_000 + days * 86_400_000).toISOString().slice(0, 10);
+
+/** An institution licensed for one category with a running period; returns its signed-in page and id. */
+export async function licensedInstitution(owner: Page, browser: Browser, categoryId: string, t: string) {
+  const email = "bank-" + randomUUID() + "@example.test";
+  const created = await send<{ id: string; edit: number }>(owner.request, "post", "admin/institutions", {
+    name: "Bank Academy " + t + " " + randomUUID().slice(0, 4),
+    contactEmail: email,
+  });
+  await send(owner.request, "post", `admin/institutions/${created.id}/invitation`);
+  const link = await mailLink(owner.request, email, "Set up your institution's Photon Educare account");
+  const password = randomUUID();
+  // A clean context: never the Owner's saved session (signing in here would replace it).
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const accepted = await context.request.post("/api/v1/auth/institution-invitations/accept", {
+    headers: csrf,
+    data: { token: new URLSearchParams(link.hash.slice(1)).get("token"), newPassword: password },
+  });
+  expect(accepted.status()).toBe(204);
+  await send(owner.request, "put", `admin/institutions/${created.id}/categories`, {
+    categoryIds: [categoryId],
+    expectedEdit: created.edit,
+  });
+  await send(owner.request, "post", `admin/institutions/${created.id}/periods`, { startDate: indiaDate(-1), endDate: indiaDate(30) });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await page.getByLabel("Email address").fill(email);
+  await page.locator('input[name="password"]').fill(password);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page).toHaveURL(/\/institution$/);
+  return { id: created.id, page, context };
+}
 
 /*
  * The API allows each client address 240 requests a minute (a fixed window, as in production),

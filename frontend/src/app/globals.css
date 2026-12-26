@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* `dark:` follows the class next-themes puts on <html> (not the OS media query) */
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.paper-sheet, .paper-sheet *)));
 
 /* ------------------------------------------------------------------
    StudyVerse design tokens
@@ -199,6 +199,27 @@
 
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px -14px rgb(0 0 0 / 0.6);
   --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 22px 44px -18px rgb(0 0 0 / 0.7);
+}
+
+/*
+  An examination paper is white in both themes, on screen as on paper: the light tokens
+  apply again inside it, and the `dark:` variant above leaves it out.
+*/
+.dark .paper-sheet {
+  color-scheme: light;
+  --color-canvas: #ffffff;
+  --color-surface: #ffffff;
+  --color-fg: #0d1b2a;
+  --color-line: #e5e3f1;
+  --color-line-strong: #d3d0e6;
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #63738a;
+  --color-slate-500: #586a84;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
 }
 
 /*

@@ -20,14 +20,15 @@ export function Logo({ href = "/", light, className, suffix, compactOnMobile }: 
   return (
     <Link href={href} className={cn("inline-flex items-center gap-2.5 rounded-lg", className)}>
       <LogoMark alt="" />
-      <span className={cn("whitespace-nowrap text-base font-extrabold tracking-tight", light ? "text-white" : "text-fg", compactOnMobile && "max-sm:sr-only")}>
-        {brandName}
-      </span>
-      {suffix && (
-        <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-bold tracking-wider uppercase", light ? "bg-white/15 text-white" : "bg-ink text-white")}>
-          {suffix}
+      {/* The suffix sits under the name: beside it, a narrow sidebar cut it off. */}
+      <span className="flex flex-col items-start">
+        <span className={cn("whitespace-nowrap text-base leading-tight font-extrabold tracking-tight", light ? "text-white" : "text-fg", compactOnMobile && "max-sm:sr-only")}>
+          {brandName}
         </span>
-      )}
+        {suffix && (
+          <span className={cn("text-[11px] leading-tight font-bold tracking-wider uppercase", light ? "text-brand-200" : "text-slate-500")}>{suffix}</span>
+        )}
+      </span>
       <span className="sr-only"> home</span>
     </Link>
   );

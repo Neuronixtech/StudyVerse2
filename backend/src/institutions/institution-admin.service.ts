@@ -18,10 +18,15 @@ import {
 import { Sessions } from "../identity/session.service.js";
 import type {
   AddPeriodDto,
+  BrandingEditDto,
   CreateInstitutionDto,
   InstitutionListQuery,
+  RenameInstitutionDto,
   ReplaceCategoriesDto,
+  UploadLogoDto,
 } from "./institution.dto.js";
+import { InstitutionLogos, logoView } from "./institution-logos.service.js";
+import { normalizeLogo } from "./logo-image.js";
 import {
   accountCollision,
   accountExists,
@@ -55,6 +60,7 @@ const detailSelect = {
   suspendedAt: true,
   suspensionReason: true,
   edit: true,
+  logo: { select: { id: true, sha256: true, mimeType: true, width: true, height: true } },
   createdAt: true,
   user: { select: { status: true, createdAt: true, lastLoginAt: true } },
   invitations: {
@@ -107,6 +113,7 @@ function detailView(row: Detail, now: Date) {
     suspendedAt: row.suspendedAt,
     suspensionReason: row.suspensionReason,
     edit: row.edit,
+    logo: logoView(row.logo),
     createdAt: row.createdAt,
     account: row.user,
     invitation: invitation && {
@@ -148,6 +155,7 @@ export class InstitutionAdmin {
     @Inject(Sessions) private readonly sessions: Sessions,
     @Inject(Identity) private readonly identity: Identity,
     @Inject(AuthMail) private readonly mail: AuthMail,
+    @Inject(InstitutionLogos) private readonly logos: InstitutionLogos,
     @Inject(PrismaService) private readonly db: PrismaService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
@@ -373,6 +381,55 @@ export class InstitutionAdmin {
       }
       await audit(tx, req, ownerId, suspend ? "suspend" : "reactivate", id, { reason });
       return this.detail(tx, id);
+    });
+  }
+
+  /**
+   * The name shown to the institution and printed on its papers from now on. Finalized
+   * papers keep the name they were finalized with.
+   */
+  rename(req: Request, id: string, { name, expectedEdit }: RenameInstitutionDto) {
+    return this.change(req, async (tx, ownerId) => {
+      const row = await lockInstitution(tx, id);
+      if (row.edit !== expectedEdit) throw stateChanged();
+      const before = await tx.institution.findUniqueOrThrow({
+        where: { id },
+        select: { name: true },
+      });
+      if (before.name !== name) {
+        await tx.institution.update({ where: { id }, data: { name, edit: { increment: 1 } } });
+        await audit(tx, req, ownerId, "rename", id, { before: before.name, after: name });
+      }
+      return this.detail(tx, id);
+    });
+  }
+
+  /** A new current logo. The Owner is checked before the image is decoded, and again to write. */
+  async uploadLogo(req: Request, id: string, data: UploadLogoDto) {
+    await this.get(req, id);
+    const image = await normalizeLogo(data.data, data.mimeType);
+    return this.logos.storing((store) =>
+      this.change(req, async (tx, ownerId) => {
+        await lockInstitution(tx, id);
+        const logoId = await store(tx, id, ownerId, image);
+        await this.logos.choose(tx, req, ownerId, id, logoId, data.expectedEdit);
+        return this.detail(tx, id);
+      }),
+    );
+  }
+
+  removeLogo(req: Request, id: string, { expectedEdit }: BrandingEditDto) {
+    return this.change(req, async (tx, ownerId) => {
+      await lockInstitution(tx, id);
+      await this.logos.choose(tx, req, ownerId, id, null, expectedEdit);
+      return this.detail(tx, id);
+    });
+  }
+
+  logo(req: Request, id: string, logoId: string) {
+    return this.transaction(async (tx) => {
+      await this.sessions.current(tx, req, "owner");
+      return this.logos.bytes(tx, id, logoId);
     });
   }
 

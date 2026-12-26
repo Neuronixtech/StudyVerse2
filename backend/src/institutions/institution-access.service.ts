@@ -35,6 +35,11 @@ export class InstitutionAccess {
     return boundedTransaction(this.db, this.config.database.transactions, work);
   }
 
+  /** As read, for work whose separate queries must all see the same instant. */
+  snapshot<T>(work: (tx: Transaction) => Promise<T>) {
+    return boundedTransaction(this.db, this.config.database.transactions, work, "RepeatableRead");
+  }
+
   /**
    * The signed-in institution and its subscription state. Allowed while the
    * subscription is inactive: subscription information and renewal stay reachable.

@@ -1,0 +1,165 @@
+# Phase 6E: leaving out used questions, and several sets, on the synthetic 500,000-question bank.
+# PostgreSQL 18.7 (postgres:18.7-trixie, Docker Desktop on macOS, default settings), Node 22.23.5, 2026-12-25.
+# Loaders: question-bank-bench-load.sql, paper-generation-bench-load.sql, paper-history-bench-load.sql.
+# 1,129,101 uses by 200 institutions. The measured institution has 54,501 uses of 44,254 different questions,
+# out of 125,003 in its category, and used all but 20 questions of one chapter five days before.
+# 15 requests each over HTTP, one after another. "50 papers" names 50 earlier papers.
+# Papers finalized by a run were removed before the next.
+
+## Run 1
+Median / slowest ms of 15 requests, for an institution with 54,501 uses
+                                                          ALL      DAYS_30         YEAR    50 papers         USED
+Draw 10 of a chapter                                 30 /  41     27 /  32     29 /  47     27 /  34     25 /  30
+Draw 10 of a chapter with 20 unused questions        23 /  30     24 /  29     26 /  30     25 /  29     23 /  26
+Draw 90 in 3 sections                               131 / 169    151 / 166    153 / 175    159 / 172    149 / 171
+Draw 300 of the whole category                      120 / 143    137 / 151    134 / 153    144 / 162    144 / 153
+Draw 300 in 10 sections, 50 rules                   231 / 238    286 / 364    278 / 300    335 / 458    263 / 290
+Replace one of 300 questions                         31 /  52     31 /  50     32 /  42     31 /  36     31 /  47
+Counts for one chapter                                8 /  10      9 /  11     11 /  27     13 /  14     14 /  15
+Counts for the whole category                        40 /  41     43 /  47     46 /  69     47 /  50     51 /  53
+Browse a chapter, 20 a page                          11 /  17     16 /  22     14 /  16     15 /  23     12 /  13
+Browse the whole category, first page                65 /  71     90 /  98    102 / 111     97 / 102    112 / 138
+Uses of the 300 questions of a draft                 12 /  17     11 /  14     11 /  13     12 /  16     11 /  14
+10 institutions at once, 90 questions, USED      324 / 327   all done in 327 ms
+25 institutions at once, 90 questions, USED      730 / 800   all done in 801 ms
+300 questions in 4 sets: save                     55 /  79
+300 questions in 4 sets: preview                  26 /  32
+300 questions in 4 sets: shuffle                  11 /  13
+300 questions in 4 sets: finalize                 69 /  82
+
+## Run 2
+Median / slowest ms of 15 requests, for an institution with 54,501 uses
+                                                          ALL      DAYS_30         YEAR    50 papers         USED
+Draw 10 of a chapter                                 30 /  51     26 /  29     29 /  33     28 /  37     25 /  32
+Draw 10 of a chapter with 20 unused questions        23 /  28     25 /  49     26 /  30     26 /  29     24 /  25
+Draw 90 in 3 sections                               127 / 135    153 / 168    153 / 183    161 / 173    147 / 156
+Draw 300 of the whole category                      106 / 140    133 / 198    135 / 155    143 / 162    129 / 165
+Draw 300 in 10 sections, 50 rules                   230 / 247    284 / 313    284 / 320    336 / 472    258 / 280
+Replace one of 300 questions                         29 /  33     30 /  46     30 /  37     31 /  37     28 /  33
+Counts for one chapter                                8 /   9      9 /  10     11 /  16     12 /  13     14 /  23
+Counts for the whole category                        41 /  42     44 /  51     45 /  50     46 /  48     51 /  60
+Browse a chapter, 20 a page                          11 /  19     13 /  15     14 /  16     14 /  25     12 /  15
+Browse the whole category, first page                63 /  66     87 /  98    102 / 120     95 / 108    111 / 130
+Uses of the 300 questions of a draft                 11 /  18     11 /  21     12 /  15     11 /  20     10 /  14
+10 institutions at once, 90 questions, USED      315 / 318   all done in 319 ms
+25 institutions at once, 90 questions, USED      679 / 728   all done in 729 ms
+300 questions in 4 sets: save                     52 /  69
+300 questions in 4 sets: preview                  25 /  29
+300 questions in 4 sets: shuffle                  11 /  16
+300 questions in 4 sets: finalize                 65 /  75
+
+## Run 3
+Median / slowest ms of 15 requests, for an institution with 54,501 uses
+                                                          ALL      DAYS_30         YEAR    50 papers         USED
+Draw 10 of a chapter                                 28 /  44     27 /  30     29 /  33     27 /  29     24 /  29
+Draw 10 of a chapter with 20 unused questions        22 /  27     24 /  27     26 /  33     26 /  28     22 /  26
+Draw 90 in 3 sections                               129 / 146    154 / 157    157 / 174    157 / 174    150 / 172
+Draw 300 of the whole category                      108 / 120    130 / 148    141 / 165    135 / 156    135 / 161
+Draw 300 in 10 sections, 50 rules                   233 / 286    279 / 298    279 / 342    326 / 389    260 / 369
+Replace one of 300 questions                         29 /  41     29 /  35     32 /  34     30 /  34     29 /  49
+Counts for one chapter                                9 /  13     10 /  11     11 /  13     12 /  13     13 /  16
+Counts for the whole category                        41 /  44     43 /  49     44 /  48     45 /  49     50 /  53
+Browse a chapter, 20 a page                          11 /  15     13 /  26     20 /  40     14 /  15     12 /  14
+Browse the whole category, first page                64 /  68     88 /  96    101 / 107     96 / 106    111 / 115
+Uses of the 300 questions of a draft                 12 /  22     11 /  12     12 /  18     11 /  14     11 /  13
+10 institutions at once, 90 questions, USED      318 / 323   all done in 324 ms
+25 institutions at once, 90 questions, USED      731 / 812   all done in 813 ms
+300 questions in 4 sets: save                     52 /  65
+300 questions in 4 sets: preview                  25 /  29
+300 questions in 4 sets: shuffle                  10 /  14
+300 questions in 4 sets: finalize                 64 /  73
+
+## Query plans (application indexes only; Phase 6E adds none)
+== Candidates of a chapter with 20 unused questions, used before
+Limit  (cost=309.52..309.56 rows=14 width=52) (actual time=0.674..0.675 rows=0.00 loops=1)
+  Buffers: shared hit=832 read=1
+  ->  Sort  (cost=309.52..309.56 rows=14 width=52) (actual time=0.674..0.674 rows=0.00 loops=1)
+        Sort Key: s.sample_key
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=832 read=1
+        ->  Nested Loop Anti Join  (cost=0.85..309.25 rows=14 width=52) (actual time=0.672..0.673 rows=0.00 loops=1)
+              Buffers: shared hit=832 read=1
+              ->  Index Scan using question_search_category_id_syllabus_version_id_offering_id_idx on question_search s  (cost=0.42..238.07 rows=16 width=52) (actual time=0.031..0.161 rows=251.00 loops=1)
+                    Index Cond: ((category_id = ANY ('{88628622-5afb-4669-a4b0-5a003bbe044c}'::uuid[])) AND (syllabus_version_id = '4e257cfd-3f45-43d1-8e00-277dbeb67db4'::uuid) AND (chapter_id = ANY ('{a5a8f507-d6ce-40bf-b56c-dd8c9508809a}'::uuid[])))
+                    Filter: ((passage_id IS NULL) AND (sample_key >= 1000000000))
+                    Rows Removed by Filter: 270
+                    Index Searches: 13
+                    Buffers: shared hit=78 read=1
+              ->  Index Only Scan using question_usages_institution_id_item_id_used_at_idx on question_usages u  (cost=0.43..4.45 rows=1 width=16) (actual time=0.002..0.002 rows=1.00 loops=251)
+                    Index Cond: ((institution_id = '8f61fa1c-1150-eb44-733a-068854afad97'::uuid) AND (item_id = s.item_id))
+                    Heap Fetches: 0
+                    Index Searches: 251
+                    Buffers: shared hit=754
+Planning:
+  Buffers: shared hit=136 read=15
+Planning Time: 0.280 ms
+Execution Time: 0.685 ms
+== Candidates of a whole category, used before
+Limit  (cost=36414.98..36418.83 rows=1540 width=52) (actual time=40.154..40.246 rows=1540.00 loops=1)
+  Buffers: shared hit=5850 read=3396 written=26
+  ->  Sort  (cost=36414.98..36449.99 rows=14006 width=52) (actual time=40.153..40.190 rows=1540.00 loops=1)
+        Sort Key: s.sample_key
+        Sort Method: top-N heapsort  Memory: 281kB
+        Buffers: shared hit=5850 read=3396 written=26
+        ->  Hash Right Anti Join  (cost=32831.95..35603.42 rows=14006 width=52) (actual time=35.554..37.656 rows=37934.00 loops=1)
+              Hash Cond: (u.item_id = s.item_id)
+              Buffers: shared hit=5850 read=3396 written=26
+              ->  Index Only Scan using question_usages_institution_id_item_id_used_at_idx on question_usages u  (cost=0.43..2561.71 rows=54702 width=16) (actual time=0.012..2.841 rows=60501.00 loops=1)
+                    Index Cond: (institution_id = '8f61fa1c-1150-eb44-733a-068854afad97'::uuid)
+                    Heap Fetches: 0
+                    Index Searches: 1
+                    Buffers: shared hit=561
+              ->  Hash  (cost=32634.94..32634.94 rows=15727 width=52) (actual time=28.478..28.479 rows=61728.00 loops=1)
+                    Buckets: 65536 (originally 16384)  Batches: 1 (originally 1)  Memory Usage: 4612kB
+                    Buffers: shared hit=5289 read=3396 written=26
+                    ->  Bitmap Heap Scan on question_search s  (cost=565.29..32634.94 rows=15727 width=52) (actual time=2.787..23.082 rows=61728.00 loops=1)
+                          Recheck Cond: ((category_id = ANY ('{88628622-5afb-4669-a4b0-5a003bbe044c}'::uuid[])) AND (syllabus_version_id = '4e257cfd-3f45-43d1-8e00-277dbeb67db4'::uuid))
+                          Filter: ((passage_id IS NULL) AND (sample_key >= 1000000000))
+                          Rows Removed by Filter: 63275
+                          Heap Blocks: exact=8446
+                          Buffers: shared hit=5289 read=3396 written=26
+                          ->  Bitmap Index Scan on question_search_category_id_syllabus_version_id_offering_id_idx  (cost=0.00..561.36 rows=31694 width=0) (actual time=2.122..2.122 rows=125003.00 loops=1)
+                                Index Cond: ((category_id = ANY ('{88628622-5afb-4669-a4b0-5a003bbe044c}'::uuid[])) AND (syllabus_version_id = '4e257cfd-3f45-43d1-8e00-277dbeb67db4'::uuid))
+                                Index Searches: 1
+                                Buffers: shared hit=201 read=38
+Planning:
+  Buffers: shared hit=8
+Planning Time: 0.088 ms
+Execution Time: 40.414 ms
+== Counting a whole category, used in the last 30 days
+Aggregate  (cost=15824.64..15824.65 rows=1 width=8) (actual time=22.163..22.164 rows=1.00 loops=1)
+  Buffers: shared hit=29318 read=2555 written=91
+  ->  Nested Loop  (cost=2175.10..15824.35 rows=118 width=0) (actual time=1.744..21.916 rows=7828.00 loops=1)
+        Buffers: shared hit=29318 read=2555 written=91
+        ->  HashAggregate  (cost=2174.68..2193.13 rows=1845 width=16) (actual time=1.732..2.377 rows=7828.00 loops=1)
+              Group Key: u.item_id
+              Batches: 1  Memory Usage: 537kB
+              Buffers: shared hit=561
+              ->  Index Only Scan using question_usages_institution_id_item_id_used_at_idx on question_usages u  (cost=0.43..2170.03 rows=1858 width=16) (actual time=0.009..1.018 rows=7941.00 loops=1)
+                    Index Cond: ((institution_id = '8f61fa1c-1150-eb44-733a-068854afad97'::uuid) AND (used_at >= (now() - '30 days'::interval)))
+                    Heap Fetches: 0
+                    Index Searches: 1
+                    Buffers: shared hit=561
+        ->  Index Scan using question_search_pkey on question_search s  (cost=0.42..7.41 rows=1 width=16) (actual time=0.002..0.002 rows=1.00 loops=7828)
+              Index Cond: (item_id = u.item_id)
+              Filter: ((category_id = ANY ('{88628622-5afb-4669-a4b0-5a003bbe044c}'::uuid[])) AND (syllabus_version_id = '4e257cfd-3f45-43d1-8e00-277dbeb67db4'::uuid))
+              Index Searches: 7828
+              Buffers: shared hit=28757 read=2555 written=91
+Planning:
+  Buffers: shared hit=27 read=1
+Planning Time: 0.153 ms
+Execution Time: 22.179 ms
+== Uses of the 300 questions of a draft
+GroupAggregate  (cost=0.43..1315.13 rows=141 width=32) (actual time=0.026..0.058 rows=128.00 loops=1)
+  Group Key: item_id
+  Buffers: shared hit=5
+  ->  Index Only Scan using question_usages_institution_id_item_id_used_at_idx on question_usages u  (cost=0.43..1312.66 rows=141 width=24) (actual time=0.012..0.023 rows=158.00 loops=1)
+        Index Cond: ((institution_id = '8f61fa1c-1150-eb44-733a-068854afad97'::uuid) AND (item_id = ANY ('{000066c0-be3c-4105-adf1-84ea11ad0059,0000fccd-e892-4894-9e02-eace6de5fb05,000148cc-47d4-4b34-ab0f-e1396f30d103,0001bb6b-f589-495d-8fda-50f1eb0c5343,00022573-c931-459f-bd95-19284e0dcd99,00030708-6f82-4813-82e9-a798b2406eed,00034378-9bb2-4261-95d2-9db93ebad645,000344cb-030d-4118-a7cf-5c41aa54dbc0,0003c848-8175-4ba0-8fb1-ec070316074f,00042bff-01b4-458b-8fae-910b4f7a03ab,00044cbb-f8cb-4d44-aebe-e0b7d9795bde,0004687b-3b26-4021-bc2a-ba00b591ab81,0004a50b-fcd2-4816-820b-cf86ace25469,00055357-dd02-4735-afc4-e3fc24cc3975,00056b9e-6757-4e1d-a7c4-d627efeacae7,00059750-d8f1-40f5-9e27-292cc34ebc30,0006d44d-d383-49b7-be61-2992af5bea73,0007bf06-8a3d-4732-948e-674352a5a08a,00084dd4-bd73-43c9-a82e-9b5710e73455,000940aa-ad3c-4dd6-a514-222721502fc3,00094a68-3906-40c7-874b-0497998b3baf,000a5fb2-4a2e-457b-9d9b-7b9c3b949a05,000b61e1-54ec-4c78-9532-78bfc7028311,000c9223-65c4-4884-805d-55228347bb3b,000d451d-3491-4896-8451-06fe42407797,000db1fb-c1f1-4c63-bdfc-bf42aacadccd,000dc06b-f516-4f26-99d7-f9b1d0ca5539,000e5e19-e62e-4c59-8e48-14f4ce074765,000eaf48-01b5-4950-965f-2d34c7a8b3d1,000ef8bb-e4ce-48ad-b845-ace8b33d18f5,000fe300-29ea-4b0e-9634-752ae469683f,001051bf-2bed-4abe-a3b4-a6483d04e2fd,001097a2-ac83-46b8-a743-ea6809f7bcb9,0010fb63-9d72-41c7-bd03-b0feefd173b1,0011b17f-dbd7-40ea-b336-e995820d4c58,0011d0c2-c877-4d26-b19d-639ba9274e19,0011e1dd-b85a-4fa0-bbb5-ed7e69ae8cec,0011ef48-a1b0-4e33-961e-64476ddcbe76,00124b13-a861-4e98-a8ce-074e57c09ca6,0012c103-4812-4333-a630-5c3e30bb1bb6,0012f0bc-f4aa-40f0-8b4e-cebbdad70802,001382a6-4731-491d-9194-a43bfc11a535,0014089e-8003-4c0d-9d63-f4357bf4bee8,0015ff11-10e2-4423-9cc1-0d2c2b6ab58d,00164c63-192b-4af6-b602-410c1afe83f4,001829a5-9820-4142-8b76-c7436e9d5d3c,00190c43-2c27-49c5-b839-a493ef1c93cf,0019b95c-29a8-4dfe-924d-e75936932cb4,001a0fd2-d167-460b-bb6d-6fdeb5abc2c3,001a6528-583e-4b11-aec6-6a854d02a868,001ac19b-442d-449f-a6dc-19aba358f8ce,001b2289-1af5-4ec6-99fc-e217ba388d0d,001bf830-6c30-404d-90b3-f96169aa4598,001c06e1-5bff-4fe9-beab-c190eebda247,001d4830-0241-4ed3-a963-49ad178b55c9,001d9d4a-cf65-4adc-8c7d-cb191859b178,001de89b-21fc-4344-9921-9d86f9b51a67,001dfa3c-d41e-4d56-b447-74058951e4cd,001e5cbe-20aa-4eff-aef3-d08119e69ae0,001ec844-9ddd-42d9-9161-8b3e143e038b,001fe054-f26b-44cc-87fc-579a36328c4d,00207e1f-86f0-4a6a-b507-0461dce78396,0020a2b1-14be-443d-bbc5-4c7dd47b59f0,0020b3ad-f15c-4786-aa3f-0d4c4408d73d,0020c13c-b6b5-4ed7-b9b5-2c3e77f7e688,0021173f-629a-4582-9e9b-3bf5f891366e,002177bd-e95a-4b85-91ba-83d0218f44f4,0021a8d2-15b2-4ea4-bf39-a04ca157fc9a,0022067c-5519-480b-96dd-6be96d02581a,00222770-dc82-40e5-90b0-8a7504c92dc1,0022b99d-6838-4cb7-b8a3-f3199f557d85,0022bb06-4ca9-4854-acaa-a52ce1e84cb3,0022c41d-1dd8-494a-8601-93aa3cbd7721,0023381b-6368-4a81-81e5-e0deccad2364,00236ee5-8c98-45b5-a2aa-ad1f6e8c7939,00237804-6e82-42ce-81d3-961401fb34f4,00249069-1ab2-42f5-bebf-a1384ed9f8ab,002499e5-1aa8-4208-8a5d-f6f8bc16e367,0024e14c-a9d2-46dd-9225-74d6f20c0eb7,00253ce5-804a-4ef4-91ca-9b60bc186c97,0025713c-fb9b-4e76-917c-e8a68bfae40a,00265e38-785f-401f-af90-a233fd999522,0026975f-9e3b-4db0-9544-89f54a2d65d4,00277168-8d5f-4d47-b8cc-7864fec6515c,00279773-6d35-4a24-be78-25b25ab98ad6,0027996d-fcca-4519-9aab-65c5fc1f42f4,0027b8ca-f172-4680-af03-846eee06b860,00293b1e-1dc8-4c50-9d76-027b152040ae,00295ce0-17f7-49a5-adba-2637560df2d8,00295e96-8f5f-4c5c-91cb-6b5c65c70266,0029a3f9-5bc3-4cb0-85a3-3b7aa718f6b8,002a16fe-bff3-40e7-92bb-f3d30086135a,002a92c1-eb85-4198-add1-219d2f589b84,002abe0b-7e7d-4254-ba33-82d567d04895,002af49b-8c6f-44c0-a064-b2c080e7c467,002b2c5e-0f35-4bd0-aa10-d8663f318c55,002b3fa0-7978-4c42-aa82-b9433ba39c32,002b5404-2bbd-4006-8ce8-bc75abb6f157,002bf97f-0757-4692-95a4-f6d90a2eb716,002c59b9-ccd5-4a7a-82ba-570159e8267e,002ce072-ca76-41f0-9d09-4455c5031199,002db6b8-d29a-45e8-9639-8bc511058a6b,002dce04-4950-4d5b-9c88-4f15329fca0d,002de3c6-3ff2-4b36-bce6-2e8beea2bed0,002e0373-7024-4315-ba67-5cd33ba56abb,002e3c00-b04b-49ca-9c22-0f60207c1438,002e63b4-0f65-4d26-9954-533f640fa50b,002ec103-2c40-45bc-8770-d2b35aa09759,002f3bb7-f8c7-4f8e-b8d6-66eb86a63be1,00301e74-b507-464d-baa1-6b873e71f95e,003131be-4d6b-409e-b0e1-6e48a9bff915,0031a267-9e9f-406d-8ad8-376736bf4c3f,0031c9d7-48a3-44b9-b6fc-f90b83334d93,003325b3-cec3-4485-90a1-7738b496c6ef,00341465-37bb-4ed4-8e45-36a054c9228a,003424a0-82c9-400e-85ce-19f213ae5bd6,00346a10-5ac5-4963-863b-3ad31596d94e,0035a21a-daaf-4b07-a787-5ebd74a06336,0035d07a-6200-4d58-9349-be52a912ed1a,00362354-0587-469e-8abd-1cea380c356b,003651ff-321e-46fb-94dc-8ddc58a76e9c,0036aefd-c4ea-4d8c-819c-6a8c4676f141,003747f2-d085-49f1-8dbb-930b516a59fc,0037daa5-0d52-497a-ab3a-a46825bb2264,0037fc04-800d-4497-bd42-e8b11698e98b,0038452d-b4ea-4780-afaf-12d5957f8722,00386c06-0913-49ec-ba1d-0503d9a397d9,0038f7af-699c-4aac-8773-3f370edc1bb2,0038f9be-0297-41ed-98cc-6becae049286,00393d9c-269d-426d-9aa0-56cee742b20b,0039d65f-6fae-4766-a3f3-9d477b9b26e4,003a529c-b86c-49f7-ad17-239a84ac9295,003ad946-a708-4c4f-a3d9-2d742385e02d,003b02c9-2fb6-4b3d-a07c-d5e8815c1c89,003b92a3-250b-4016-a297-3300509a44b0,003c60f4-a4eb-4d58-bf7a-d22bf0d35ff4,003ddab7-6bae-474e-b82a-b5985592708f,003e0639-1c21-4c6f-95d1-d8e854d3d35d,003ef6a2-c67b-421b-8bb1-151551c16cf5,003f5e7e-9642-475d-af8e-5a6d5bfcf722,003f8f1b-f12b-4f1f-81e7-0508a31fe16c,003fae70-3587-44f0-89e7-1d8b82c9ba0a,0040160e-801e-44e0-8843-7913b3ce5896,00409a5d-1527-41df-9b74-d82ae1357fb8,0040bc23-6321-472e-8d4a-5d251cd615bc,004100e9-d1dc-4bb1-899b-f141dbffb170,00413248-a4e0-424f-9455-7c6cd8a3e04e,00422fe9-c2f0-43b8-bb44-0362407e844c,00425899-e8d3-4511-a2a0-fdfe95fc4ea6,00434577-acd6-4ead-8417-02ee5c89bd60,0043e2a1-ff1b-4e6e-b641-3bbfcbb4142a,0043e38e-dc0e-4b55-b762-de2f1304c226,00448d64-a68e-4d0b-abf4-c7edbbd960a8,00454985-958c-4cf0-acb4-e7949a27c98f,00458310-2194-4811-bb09-3270f3ac9296,0045ec34-0108-4d88-a9e1-b4822a17f605,00463d36-0c83-4395-8dd2-70bc7fe742aa,00465edd-2bcb-443f-b5dd-448be78ff90e,00475d29-231a-4647-8e30-788cc257fb12,0047690b-a03c-49fa-8016-ecc8334fd1b5,0048a5e9-8fc0-46f1-9229-3482221372a7,00495b1c-baca-419a-8d2b-065fafc3df0f,004a0b68-19ba-4ac4-921e-8ab54ba0ad1f,004b9a32-5f2a-4aa4-96ec-93338bfb9529,004cac6d-6a22-49c5-ac81-18b8de87362e,004d0269-786a-49fb-be10-9660b957ad70,004e59cd-685c-46c0-b095-d95b9e1d3475,004ea0ce-f23a-4660-bce9-f532c78e9d84,004eb966-f9c0-476a-ae70-de895b90795e,004ec22b-c82c-4915-9c94-98117307d5c7,004ed7ca-6ed8-4e21-9dd3-ffe72259c0b2,004f371e-ecd3-4836-8be6-ff7fc8e5b5be,0050d044-f8d0-40e9-b585-ea4ff8337f50,0051da29-dc62-4e25-b7fc-fe8d11329200,00523b8e-0c9b-4888-a9bd-4b8ff235cb5b,0052a9f7-85b6-4191-929b-e97b3296d09d,0052cecc-cd10-40b5-95ce-db93ec6fdd58,0054331d-dc12-4c17-81ba-f14c5765ab14,00545eab-a14f-4cac-b5c0-20222a592ff8,00553a28-9c79-4bfa-ad75-2d8ab672bce5,0055bbf9-4451-48a0-a4f4-068c48763ea3,0055e624-e20d-4423-a498-bb11a372d677,005617bd-a4c3-4228-b7dc-3c1461f9da94,00565137-f502-44a5-aeea-75c5f162e042,00568237-3577-4601-a4d6-d80126550ec7,0057647d-2610-482d-a941-fce9a8458d79,0057c1de-0eb0-48ef-a52f-9f1a6f305530,0058314c-dbe1-45c6-89be-b92462669203,0059c6db-217a-4dd9-8772-9b2b2fda1443,005a72d4-8236-4817-b1dd-91de5078c516,005b1916-6e04-431d-a7f5-9c017de13032,005b580e-46cc-42aa-b4ac-ff4bf3493085,005bacdb-0013-4b3d-bf7a-7f21b495d439,005bffb4-4885-4cd0-8aa9-1fe06b610bc6,005ed3bf-0780-4b2e-a20d-45a367610457,005ee8fe-ead4-4d96-be76-988f3d1e3fd1,005eee81-576c-4813-b691-6dcc5012728f,005f0c04-8f91-459a-8998-580d65387af4,005f9d10-16f2-47b7-bd4a-c3f44a1c462e,005faad6-2d27-4fcc-be01-dc112340bdf7,00605c79-24c0-4414-84ae-14349cc83837,006126b9-e112-4bba-a1dc-556bc144975d,006214ed-45bc-4605-a4e4-3f450c9649e4,006258da-3148-4f34-ac7a-8311d6d1d592,0062ee1a-630e-47b4-b62a-a3e8e2cb9acc,00633f8a-9c6f-41d9-842f-d3123141d2f4,006364a2-447e-4490-bfa8-37517bf19ba7,006390dc-015e-42f1-855c-d2ed390725a6,00647866-429e-4520-9185-bf2da4352a79,00649be8-867a-4620-b571-b5d79e7cd564,006540ea-0209-4969-b95b-7592713898bc,00655996-c1fc-4e44-bc26-0c70de7bf09f,0065be99-d837-4199-b464-64cbefa132c7,006687ae-3e6b-4ef6-b86b-59e7e6a6f694,006691ac-8237-4a25-8343-b8ed8514f492,0067fe08-46e2-4ca6-82f2-b2b857d9f475,00685cbf-979e-4e29-b987-7bdd1d4ef748,0068b46f-7643-423e-a8f9-1feaf7ecde81,0068f505-0c22-47d4-bc54-8da2b7d0f7db,006ab84c-e08e-4be1-9f53-b3b5d63e9e43,006cf632-4475-4898-87b8-06f0ad790124,006cf729-3b60-4a5b-b0ad-b3bbca025184,006d07d8-73ad-405a-875b-bebc24709913,006d3fef-9b5d-4665-a1dd-70fcc25dedef,006dce45-33aa-44d2-8fdd-71b98bd29073,006e1ffc-5321-4fbc-b3d9-7d2bd9cdfe38,006e89c5-3cc7-4040-ab3d-579a8685e6a3,006ed450-b6ab-4942-8ca6-ddf12b8c1f52,006f0f07-ecf9-45a3-a043-2b5bdc5611f7,006f4e2d-9e61-4a3e-b0d2-7721692eb324,006fa521-342e-457b-aad5-46139aac99d6,00707264-9c1b-4390-b7b2-f703a0ee9c86,007108e2-6f1c-4733-a2e3-4758feebe0b3,00723892-2399-46d9-a2d6-ca39373f4484,0072cbad-236a-4a34-803a-1efedd50c117,00732447-e831-4928-8d47-2d07079bae6b,00742d3b-d2ff-48a6-9644-2086382cba87,0074b07e-4fa6-4196-99b1-88c36d385608,0074b25b-267f-4bff-bd09-76609dadbcf4,0075a8b7-de00-4c90-8705-8f6ee8bf51fc,0075ba26-3490-41fc-a685-7f69c13ea019,0075f2e6-1f95-4c8d-997a-42928cc93cdd,0076f6e9-8f3a-4e47-99a7-a49b6fc621b6,007814bf-8e41-4e12-9844-caa5887d8642,00781c3e-27dd-44ca-aadf-8b0fd6d3c5f9,007996a6-0358-4023-8a92-4b07f0396df1,0079c2c8-bb79-43db-9177-07ced7bd77fd,007a2aa6-c528-4bf2-9676-a9c23ca50b61,007a5395-e6dd-4968-836e-dcae06fc482f,007ab53d-c4a5-4a13-ba33-878aa2b645ed,007ac283-8150-4258-8a51-c2e92da24b48,007b4663-1c37-4a89-a343-8004f3db4635,007bb323-ae3b-45e9-8bc5-a2f04637bdfa,007c054c-1b59-4c12-9523-e21bb085f346,007c67c1-c362-4d24-868c-f54cbd24b7c8,007cb343-d9ee-48ed-9a7c-3709af069161,007cf673-334a-4a86-bda1-1f8f0d65da32,007d5736-d165-41ac-8b8e-57bb7a1b6bf1,007fa059-4324-4a95-aef3-f71b63b640e7,008068b6-fd44-493d-ae51-651d5de5dbe6,0080e0f2-e3c1-43a6-a37c-9396e119714f,00812a84-c01c-4e9c-9388-69e7be368a04,008268be-5066-4fb2-a1fa-d34933f8d104,0082e2da-e3bf-4429-94a4-2f97e38aae13,00844b6d-87b7-4f75-a18f-c26b3e106e56,0085c848-8ef9-40c8-9e70-fc4b27380aa1,0086c64f-96d0-4132-afc7-2047bbd6a31e,0086ee45-75f9-4951-967c-c1f63c8ec7b5,0087bd10-315a-4db0-b56d-d87e67a7e5cc,008814bc-3864-4fd2-be3d-8c16291743fb,0088250d-0372-4a1b-a5d3-541ee9a75d50,008855c4-5281-46cd-9911-73c0d8d4ee98,0088a764-c27f-44c1-88c6-44bfce7ecaf0,00894160-1ff9-4819-ba1a-ff3ae147ad34,0089b9f0-1ad7-4a4a-967d-515685121dee,0089c08e-0268-4930-9028-74e106c94b79,0089dc66-19ab-4117-8d86-a7483f938974,008a4bad-f8bf-4316-b028-350946f0f052,008a5a55-39ce-432d-977f-bf84709f7c96,008b11ca-b11e-4d2c-b70c-6e9f46e248a3,008c61e3-65eb-4c68-b543-a992a143a441,008c7be7-2e73-4efe-b418-f947836dcc76,008c94a1-d6cd-4222-a371-79b48c92ddc3,008d5d6b-79aa-4f5f-af1e-5cb01af42d4f,008d8756-5337-4dff-881b-710c4c14e689,008de43d-02a2-4843-9d46-defca85a809b,008e2f89-4d8c-4609-b9dd-f4fd804d70b2,008e4d07-17ab-4909-afcb-cb4a6d22c98d,008e6943-86ef-4d5b-8701-80f9a3eb008f,008eec2e-51e6-4393-be64-1a906ceb3ac6,008f1e87-ed7c-46bc-b528-8f8e6a6e69c9,008f4236-860a-4622-9a5d-5820ec2a1e4d,008f4d65-7f64-4a92-b106-578cda61c7e1,008fe7f0-5de2-4783-a30a-dff3a02d8dc6,008ff4d8-2430-4a4a-8323-63ff48e36065,009058c6-0643-42dd-8b43-ca157e18e32b,00910378-3746-44c3-a107-6945dac248e2,00926edf-2836-4169-a5a9-a12aa3226611,00931e60-4321-4b7c-b4ec-f8c8098ed666,00932754-1cf3-4daf-88c3-7ab21dec5932}'::uuid[])))
+        Heap Fetches: 0
+        Index Searches: 1
+        Buffers: shared hit=5
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.083 ms
+Execution Time: 0.069 ms
+question_usages: 1135101 rows, table 110 MB, indexes 132 MB

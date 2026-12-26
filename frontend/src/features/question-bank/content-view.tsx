@@ -41,7 +41,7 @@ export function MathView({ latex, display = false }: { latex: string; display?: 
     );
   // KaTeX escapes every character of the expression; with trust:false it emits no links or raw HTML.
   const Tag = display ? "div" : "span";
-  return <Tag className={display ? "my-2 overflow-x-auto" : undefined} dangerouslySetInnerHTML={{ __html: rendered.html ?? "" }} />;
+  return <Tag className={display ? "my-2 overflow-x-auto overflow-y-hidden py-1" : undefined} dangerouslySetInnerHTML={{ __html: rendered.html ?? "" }} />;
 }
 
 function InlineView({ nodes, blankLabel }: { nodes: Inline[]; blankLabel?: (id: string) => ReactNode }) {
@@ -74,7 +74,8 @@ function BlockView({ block, imageSrc, blankLabel }: { block: Block; imageSrc: (a
   switch (block.kind) {
     case "paragraph":
       return (
-        <p className="whitespace-pre-wrap">
+        // A formula wider than the page scrolls inside its own paragraph.
+        <p className={cn("whitespace-pre-wrap", block.children.some((n) => n.kind === "math") && "-my-1 overflow-x-auto overflow-y-hidden py-1")}>
           <InlineView nodes={block.children} blankLabel={blankLabel} />
         </p>
       );
@@ -144,7 +145,7 @@ export function ContentView({
 }) {
   if (!doc?.blocks.length) return null;
   return (
-    <div className={cn("space-y-2 leading-relaxed", className)} lang={lang}>
+    <div className={cn("min-w-0 space-y-2 leading-relaxed wrap-anywhere", className)} lang={lang}>
       {doc.blocks.map((block, i) => (
         <BlockView key={i} block={block} imageSrc={imageSrc} blankLabel={blankLabel} />
       ))}

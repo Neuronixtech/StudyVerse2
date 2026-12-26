@@ -9,8 +9,8 @@ import type {
   CreateOfferingDto,
   CreateSyllabusDto,
   RelabelOfferingDto,
-  TaxonomyRenameDto,
   SyllabusQuery,
+  UpdateSyllabusDto,
   UpdateTaxonomyEntryDto,
 } from "./taxonomy.dto.js";
 import { TaxonomyBase, statusWhere } from "./taxonomy.base.js";
@@ -27,6 +27,8 @@ import {
   invalidOrder,
   invalidTransition,
   limitReached,
+  invalidPeriod,
+  lockList,
   lockRow,
   notFound,
   sameSet,
@@ -46,6 +48,8 @@ const syllabusCore = {
   id: true,
   name: true,
   academicYear: true,
+  startsOn: true,
+  endsOn: true,
   isActive: true,
   edit: true,
   createdAt: true,
@@ -78,6 +82,54 @@ const offeringView = {
   subject: { select: { id: true, name: true, isActive: true } },
   _count: { select: { chapters: true } },
 } as const;
+
+/** A whole day as the database keeps it, and as everybody reads it: YYYY-MM-DD. */
+const day = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null;
+const syllabusOut = <T extends { startsOn: Date | null; endsOn: Date | null }>(row: T) => ({
+  ...row,
+  startsOn: day(row.startsOn),
+  endsOn: day(row.endsOn),
+});
+
+type Period = { startsOn?: string | null; endsOn?: string | null };
+const LONGEST_YEAR = 731;
+/**
+ * The dates of an academic year to store, or nothing when none are given. Two syllabi of
+ * a programme never claim the same day, so "the current academic year" is one answer.
+ */
+async function periodData(
+  tx: Transaction,
+  { startsOn, endsOn }: Period,
+  programmeId: string,
+  self?: string,
+): Promise<{ startsOn?: Date | null; endsOn?: Date | null }> {
+  if (startsOn === undefined && endsOn === undefined) return {};
+  if (!startsOn && !endsOn) return { startsOn: null, endsOn: null };
+  if (!startsOn || !endsOn)
+    throw invalidPeriod("Enter both the first and the last day of the academic year, or neither.");
+  const [from, to] = [new Date(startsOn), new Date(endsOn)];
+  if (to <= from) throw invalidPeriod("The academic year must end after it starts.");
+  if (to.getTime() - from.getTime() > LONGEST_YEAR * 86_400_000)
+    throw invalidPeriod("An academic year can last at most two years. Check the dates.");
+  await lockList(tx, `periods:${programmeId}`);
+  const other = await tx.syllabus.findFirst({
+    where: {
+      programmeId,
+      ...(self ? { id: { not: self } } : {}),
+      startsOn: { lte: to },
+      endsOn: { gte: from },
+    },
+    select: { name: true, academicYear: true },
+  });
+  if (other)
+    throw invalidPeriod(
+      `These dates overlap the academic year ${other.academicYear} of “${other.name}”.`,
+    );
+  return { startsOn: from, endsOn: to };
+}
+/** The dates that a change set, for its audit entry. */
+const datesOf = ({ startsOn, endsOn }: { startsOn?: Date | null; endsOn?: Date | null }) =>
+  startsOn === undefined ? {} : { startsOn: day(startsOn), endsOn: day(endsOn ?? null) };
 
 type Counted<T> = T & { _count: Record<string, number> };
 const withCount = <T extends object>(
@@ -120,8 +172,8 @@ export class TaxonomySyllabi extends TaxonomyBase {
     return this.paged(
       query,
       (tx) => tx.syllabus.count({ where }),
-      (tx, take, skip) =>
-        tx.syllabus.findMany({
+      async (tx, take, skip) => {
+        const rows = await tx.syllabus.findMany({
           where,
           take,
           skip,
@@ -131,7 +183,9 @@ export class TaxonomySyllabi extends TaxonomyBase {
             // The current draft and active editions come first; the list shows at most 5.
             versions: { select: versionSummary, orderBy: { edition: "desc" }, take: 5 },
           },
-        }),
+        });
+        return rows.map(syllabusOut);
+      },
     );
   }
 
@@ -149,7 +203,7 @@ export class TaxonomySyllabi extends TaxonomyBase {
         },
       });
       if (!found) throw notFound("Syllabus");
-      return found;
+      return syllabusOut(found);
     });
   }
 
@@ -164,32 +218,45 @@ export class TaxonomySyllabi extends TaxonomyBase {
       const where = { programmeId: data.programmeId, academicYear: data.academicYear };
       if (await tx.syllabus.findFirst({ where, select: { id: true } }))
         throw duplicate("A syllabus for this programme and year");
+      const period = await periodData(tx, data, data.programmeId);
       const created = await tx.syllabus.create({
-        data: { ...where, categoryId: programme.category_id ?? "", name: data.name },
+        data: {
+          ...where,
+          ...period,
+          categoryId: programme.category_id ?? "",
+          name: data.name,
+        },
         select: { ...syllabusCore, versions: { select: versionSummary } },
       });
       await audit(tx, req, actor.userId, "syllabus.create", "Syllabus", created.id, {
         programmeId: data.programmeId,
         academicYear: data.academicYear,
         name: data.name,
+        ...datesOf(period),
       });
-      return created;
+      return syllabusOut(created);
     });
   }
 
-  renameSyllabus(req: Request, id: string, data: TaxonomyRenameDto) {
+  /** Its name and the dates of its academic year: settings, not its content. */
+  updateSyllabus(req: Request, id: string, data: UpdateSyllabusDto) {
     return this.write(req, "This syllabus", async (tx, actor) => {
-      checkEdit(await lockRow(tx, "syllabi", id, "Syllabus"), data.expectedEdit);
+      const row = await lockRow(tx, "syllabi", id, "Syllabus");
+      checkEdit(row, data.expectedEdit);
+      const period = await periodData(tx, data, row.programme_id ?? "", id);
       const updated = await tx.syllabus.update({
         where: { id },
-        data: { name: data.name, edit: { increment: 1 } },
+        data: { name: data.name, ...period, edit: { increment: 1 } },
         select: {
           ...syllabusCore,
           versions: { select: versionSummary, orderBy: { edition: "desc" }, take: 5 },
         },
       });
-      await audit(tx, req, actor.userId, "syllabus.rename", "Syllabus", id, { name: data.name });
-      return updated;
+      await audit(tx, req, actor.userId, "syllabus.rename", "Syllabus", id, {
+        name: data.name,
+        ...datesOf(period),
+      });
+      return syllabusOut(updated);
     });
   }
 
@@ -231,7 +298,7 @@ export class TaxonomySyllabi extends TaxonomyBase {
         "Syllabus",
         id,
       );
-      return updated;
+      return syllabusOut(updated);
     });
   }
 
@@ -394,7 +461,11 @@ export class TaxonomySyllabi extends TaxonomyBase {
       },
     });
     if (!found) throw notFound("Syllabus edition");
-    return { ...found, offerings: found.offerings.map(offeringOut) };
+    return {
+      ...found,
+      syllabus: syllabusOut(found.syllabus),
+      offerings: found.offerings.map(offeringOut),
+    };
   }
 
   /**

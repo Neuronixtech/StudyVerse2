@@ -466,6 +466,14 @@ model User {
   questionRevisionsPublished   QuestionRevision[]         @relation("QuestionRevisionPublisher")
   questionPassagesCreated      QuestionPassage[]          @relation("QuestionPassageCreator")
   questionMediaUploaded        MediaAsset[]               @relation("MediaUploader")
+  uploadedLogos                InstitutionLogo[]          @relation("LogoUploader")
+  paperGenerations             PaperGeneration[]
+  papersFinalized              ExamPaper[]
+  blueprintsCreated            ExamBlueprint[]
+  blueprintVersionsCreated     BlueprintVersion[]         @relation("BlueprintVersionCreator")
+  blueprintVersionsEdited      BlueprintVersion[]         @relation("BlueprintVersionEditor")
+  blueprintVersionsPublished   BlueprintVersion[]         @relation("BlueprintVersionPublisher")
+  blueprintVersionsRetired     BlueprintVersion[]         @relation("BlueprintVersionRetirer")
   questionEvents               QuestionEvent[]            @relation("QuestionEventActor")
 
   @@index([status, createdAt])
@@ -746,6 +754,7 @@ model ExamCategory {
   questionPassages  QuestionPassage[]
   mediaAssets       MediaAsset[]
   questionSearch    QuestionSearch[]
+  blueprints        ExamBlueprint[]
 
   @@map("exam_categories")
 }
@@ -834,15 +843,18 @@ model AcademicProgramme {
 }
 
 model Syllabus {
-  id           String   @id @default(uuid()) @db.Uuid
-  programmeId  String   @map("programme_id") @db.Uuid
-  categoryId   String   @map("category_id") @db.Uuid
-  academicYear String   @map("academic_year") @db.VarChar(64)
-  name         String   @db.VarChar(160)
-  isActive     Boolean  @default(true) @map("is_active")
-  edit         Int      @default(0)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id           String    @id @default(uuid()) @db.Uuid
+  programmeId  String    @map("programme_id") @db.Uuid
+  categoryId   String    @map("category_id") @db.Uuid
+  academicYear String    @map("academic_year") @db.VarChar(64)
+  // The first and last day of that academic year, when an administrator entered them.
+  startsOn     DateTime? @map("starts_on") @db.Date
+  endsOn       DateTime? @map("ends_on") @db.Date
+  name         String    @db.VarChar(160)
+  isActive     Boolean   @default(true) @map("is_active")
+  edit         Int       @default(0)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   programme AcademicProgramme @relation(fields: [programmeId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
   category  ExamCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -876,6 +888,10 @@ model SyllabusVersion {
   offerings Offering[]
 
   questionRevisions QuestionRevision[]
+
+  papers            ExamPaper[]
+  paperGenerations  PaperGeneration[]
+  blueprintVersions BlueprintVersion[]
 
   @@unique([syllabusId, edition])
   @@unique([id, categoryId])
@@ -1254,8 +1270,10 @@ model Institution {
   status                 InstitutionStatus @default(ACTIVE)
   suspendedAt            DateTime?         @map("suspended_at") @db.Timestamptz(6)
   suspensionReason       String?           @map("suspension_reason") @db.VarChar(160)
-  // Optimistic-concurrency counter for category assignments.
+  // Optimistic-concurrency counter for category assignments and branding.
   edit                   Int               @default(0)
+  // The logo printed on papers that are not finalized yet. Null: papers show the name alone.
+  logoId                 String?           @map("logo_id") @db.Uuid
   createdById            String            @map("created_by_id") @db.Uuid
   createdAt              DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1265,10 +1283,44 @@ model Institution {
   invitations InstitutionInvitation[]
   periods     InstitutionSubscription[]
   grants      InstitutionCategoryGrant[]
+  logo        InstitutionLogo?           @relation("CurrentLogo", fields: [logoId, id], references: [id, institutionId], onDelete: Restrict, onUpdate: Restrict)
+  logos       InstitutionLogo[]          @relation("LogoVersions")
+
+  papers           ExamPaper[]
+  paperGenerations PaperGeneration[]
+  questionUsages   QuestionUsage[]
+  paperCopies      PaperCopy[]
 
   @@index([status, name])
   @@index([createdById])
+  @@index([logoId, id])
   @@map("institutions")
+}
+
+// Every logo an institution has had. A row and its file are never changed or deleted: a
+// finalized paper names the exact version it was printed with. The bytes are in media
+// storage, normalized to PNG by the API before they are stored.
+model InstitutionLogo {
+  id            String   @id @default(uuid()) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  sha256        String   @db.Char(64)
+  mimeType      String   @map("mime_type") @db.VarChar(32)
+  byteSize      Int      @map("byte_size")
+  width         Int
+  height        Int
+  storageKey    String   @unique @map("storage_key") @db.VarChar(200)
+  uploadedById  String   @map("uploaded_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  institution Institution     @relation("LogoVersions", fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  uploadedBy  User            @relation("LogoUploader", fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  currentFor  Institution[]   @relation("CurrentLogo")
+  snapshots   PaperSnapshot[]
+
+  @@unique([id, institutionId])
+  @@unique([institutionId, sha256])
+  @@index([uploadedById])
+  @@map("institution_logos")
 }
 
 // Single-use, expiring password-setup invitation for the institution's account. Only
@@ -1787,6 +1839,9 @@ model QuestionRevision {
   events      QuestionEvent[]
   searchEntry QuestionSearch?
 
+  placements PaperPlacement[]
+  usages     QuestionUsage[]
+
   @@unique([itemId, number])
   @@unique([id, itemId])
   @@unique([id, categoryId])
@@ -1973,6 +2028,10 @@ model QuestionSearch {
   language          String   @db.VarChar(8)
   // exam:<name>, year:<yyyy> and pair:<name>|<yyyy> keys of PYQ sources (lower case name).
   pyqKeys           String[] @default([]) @map("pyq_keys")
+  // The kinds of source cited (PYQ, TEXTBOOK, ...). Never the reference itself.
+  sourceKinds       String[] @default([]) @map("source_kinds")
+  // The pinned passage version, so random selection can keep its questions together.
+  passageId         String?  @map("passage_id") @db.Uuid
   searchText        String   @default("") @map("search_text")
   // A random sort key for constrained random selection (Phase 6).
   sampleKey         Int      @map("sample_key")
@@ -1987,6 +2046,7 @@ model QuestionSearch {
   @@index([categoryId, syllabusVersionId, offeringId, chapterId, topicId])
   @@index([categoryId, difficulty, format])
   @@index([categoryId, sampleKey])
+  @@index([passageId])
   @@index([structures], map: "question_search_structures_idx", type: Gin)
   @@index([pyqKeys], map: "question_search_pyq_idx", type: Gin)
   @@map("question_search")
@@ -2596,4 +2656,279 @@ model IdempotencyRecord {
   @@unique([operation, actorKey, idempotencyKey])
   @@index([expiresAt])
   @@map("idempotency_records")
+}
+
+// A Photon Expert examination template: a name that stays the same over its numbered
+// versions. Only Photon staff create one; institutions copy a published version into
+// a paper of their own.
+model ExamBlueprint {
+  id          String             @id @default(uuid()) @db.Uuid
+  categoryId  String             @map("category_id") @db.Uuid
+  name        String             @db.VarChar(160)
+  isActive    Boolean            @default(true) @map("is_active")
+  edit        Int                @default(0)
+  createdById String             @map("created_by_id") @db.Uuid
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  category    ExamCategory       @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User               @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  versions    BlueprintVersion[]
+
+  @@unique([categoryId, name])
+  @@unique([id, categoryId])
+  @@index([createdById])
+  @@map("exam_blueprints")
+}
+
+// DRAFT -> PUBLISHED -> RETIRED. One draft and one published version at a time. A
+// published or retired version, with its sections, never changes; the database refuses.
+model BlueprintVersion {
+  id            String    @id @default(uuid()) @db.Uuid
+  blueprintId   String    @map("blueprint_id") @db.Uuid
+  categoryId    String    @map("category_id") @db.Uuid
+  // The syllabus edition it is written for.
+  versionId     String    @map("version_id") @db.Uuid
+  number        Int
+  state         String    @default("DRAFT") @db.VarChar(16)
+  // Shown to institutions.
+  description   String    @default("")
+  // Where the pattern comes from. For Photon staff only; required to publish.
+  source        String    @default("")
+  subjects      String[]  @db.Uuid
+  minutes       Int?
+  instructions  String    @default("")
+  // The maximum marks the author expects; must equal the computed total to publish.
+  maximum       Int?
+  presented     Int       @default(0)
+  toAnswer      Int       @default(0) @map("to_answer")
+  total         Int       @default(0)
+  edit          Int       @default(1)
+  digest        String?   @db.VarChar(64)
+  /// Choices without a counterpart in the edition this draft was copied to.
+  unresolved    Json      @default("[]")
+  createdById   String    @map("created_by_id") @db.Uuid
+  editedById    String    @map("edited_by_id") @db.Uuid
+  publishedById String?   @map("published_by_id") @db.Uuid
+  retiredById   String?   @map("retired_by_id") @db.Uuid
+  retireReason  String?   @map("retire_reason") @db.VarChar(1000)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
+  retiredAt     DateTime? @map("retired_at") @db.Timestamptz(6)
+
+  blueprint   ExamBlueprint      @relation(fields: [blueprintId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  version     SyllabusVersion    @relation(fields: [versionId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User               @relation("BlueprintVersionCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  editedBy    User               @relation("BlueprintVersionEditor", fields: [editedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  publishedBy User?              @relation("BlueprintVersionPublisher", fields: [publishedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  retiredBy   User?              @relation("BlueprintVersionRetirer", fields: [retiredById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sections    BlueprintSection[]
+  papers      ExamPaper[]
+
+  @@unique([blueprintId, number])
+  @@unique([id, categoryId, versionId])
+  @@index([state, categoryId, publishedAt])
+  @@index([versionId, categoryId])
+  @@index([createdById])
+  @@index([editedById])
+  @@index([publishedById])
+  @@index([retiredById])
+  @@map("blueprint_versions")
+}
+
+// A section as a paper has it, without questions. How many it presents is the sum of
+// its rules, in the same form as paper_sections.rules.
+model BlueprintSection {
+  blueprintVersionId String           @map("blueprint_version_id") @db.Uuid
+  position           Int
+  title              String           @db.VarChar(160)
+  instructions       String
+  offeringId         String?          @map("offering_id") @db.Uuid
+  format             String?          @db.VarChar(16)
+  marks              Int
+  negative           Int
+  answerCount        Int?             @map("answer_count")
+  rules              Json
+  blueprintVersion   BlueprintVersion @relation(fields: [blueprintVersionId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([blueprintVersionId, position])
+  @@map("blueprint_sections")
+}
+
+// Programme, board and academic level are determined by the pinned syllabus edition.
+model ExamPaper {
+  id                 String            @id @default(uuid()) @db.Uuid
+  institutionId      String            @map("institution_id") @db.Uuid
+  categoryId         String            @map("category_id") @db.Uuid
+  versionId          String            @map("version_id") @db.Uuid
+  title              String            @db.VarChar(200)
+  subtitle           String            @default("") @db.VarChar(240)
+  instructions       String            @default("")
+  examDate           String?           @map("exam_date") @db.VarChar(10)
+  minutes            Int?
+  // Unused: `total` is the maximum. Drafts saved before Phase 6D may still hold a number.
+  maximum            Int?
+  subjects           String[]          @db.Uuid
+  // MANUAL, RANDOM or MIXED by how the questions were chosen; EXPERT when it started
+  // from a Photon Expert template.
+  method             String            @default("MANUAL")
+  // The published template version this paper was copied from. Never changes.
+  blueprintVersionId String?           @map("blueprint_version_id") @db.Uuid
+  // What now differs from that template, derived on every save. Not empty: Customized.
+  changes            String[]          @default([])
+  // DRAFT, then FINAL for good. A final paper can be ARCHIVED and restored. Everything
+  // but this status is frozen by finalization.
+  status             String            @default("DRAFT") @db.VarChar(16)
+  finalizedAt        DateTime?         @map("finalized_at") @db.Timestamptz(6)
+  finalizedById      String?           @map("finalized_by_id") @db.Uuid
+  archivedAt         DateTime?         @map("archived_at") @db.Timestamptz(6)
+  // How many sets, A to D, the paper is printed in. The orders of B to D follow from the
+  // seed and the sections, so a preview shows what finalizing stores in the snapshot.
+  setCount           Int               @default(1) @map("set_count") @db.SmallInt
+  setSeed            String            @default(dbgenerated("gen_random_uuid()")) @map("set_seed") @db.Uuid
+  // Which earlier uses rule a question out: ALL (none do), DAYS_30, DAYS_90, YEAR, PAPERS
+  // (those named beside it, and only then) or USED (any use).
+  reusePolicy        String            @default("ALL") @map("reuse_policy") @db.VarChar(16)
+  reusePaperIds      String[]          @default([]) @map("reuse_paper_ids") @db.Uuid
+  edit               Int               @default(1)
+  presented          Int               @default(0)
+  total              Int               @default(0)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  institution        Institution       @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  version            SyllabusVersion   @relation(fields: [versionId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  blueprintVersion   BlueprintVersion? @relation(fields: [blueprintVersionId, categoryId, versionId], references: [id, categoryId, versionId], onDelete: Restrict, onUpdate: Restrict)
+  finalizedBy        User?             @relation(fields: [finalizedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sections           PaperSection[]
+  snapshot           PaperSnapshot?
+  usages             QuestionUsage[]
+
+  @@index([institutionId, updatedAt, id])
+  @@index([blueprintVersionId])
+  @@index([finalizedById])
+  @@map("exam_papers")
+}
+
+// Everything a finalized paper shows, as it was confirmed. Written once, with the
+// paper's finalization, and never changed. Holds no answers or solutions: those belong
+// to the immutable question revisions it names.
+model PaperSnapshot {
+  paperId   String           @id @map("paper_id") @db.Uuid
+  // The canonical content's SHA-256, which the institution confirmed.
+  digest    String           @db.VarChar(64)
+  content   Json
+  // The logo version the content names, so that it can never be removed.
+  logoId    String?          @map("logo_id") @db.Uuid
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  paper     ExamPaper        @relation(fields: [paperId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  logo      InstitutionLogo? @relation(fields: [logoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([logoId])
+  @@map("paper_snapshots")
+}
+
+// Which draft a request to duplicate made. The institution's client chooses the key, so
+// repeating a request whose answer was lost finds the first copy. Append-only; it names
+// papers without a foreign key, because either draft may be discarded later.
+model PaperCopy {
+  institutionId   String      @map("institution_id") @db.Uuid
+  requestKey      String      @map("request_key") @db.Uuid
+  sourceId        String      @map("source_id") @db.Uuid
+  copyId          String      @map("copy_id") @db.Uuid
+  templateDropped Boolean     @map("template_dropped")
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  institution     Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([institutionId, requestKey])
+  @@map("paper_copies")
+}
+
+// A question an institution has used: one row for each question of each finalized
+// paper, whatever revision it was and however many sets the paper has. Append-only.
+model QuestionUsage {
+  paperId       String           @map("paper_id") @db.Uuid
+  itemId        String           @map("item_id") @db.Uuid
+  revisionId    String           @map("revision_id") @db.Uuid
+  institutionId String           @map("institution_id") @db.Uuid
+  usedAt        DateTime         @map("used_at") @db.Timestamptz(6)
+  paper         ExamPaper        @relation(fields: [paperId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revision      QuestionRevision @relation(fields: [revisionId, itemId], references: [id, itemId], onDelete: Restrict, onUpdate: Restrict)
+  institution   Institution      @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([paperId, itemId])
+  @@index([institutionId, itemId, usedAt])
+  @@index([revisionId, itemId])
+  @@map("question_usages")
+}
+
+model PaperSection {
+  paperId      String           @map("paper_id") @db.Uuid
+  position     Int
+  title        String           @db.VarChar(160)
+  instructions String
+  offeringId   String?          @map("offering_id") @db.Uuid
+  format       String?          @db.VarChar(16)
+  marks        Int
+  negative     Int
+  answerCount  Int?             @map("answer_count")
+  // The section's random selection rules, kept so it can be drawn again.
+  rules        Json?
+  paper        ExamPaper        @relation(fields: [paperId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  placements   PaperPlacement[]
+
+  @@id([paperId, position])
+  @@map("paper_sections")
+}
+
+model PaperPlacement {
+  paperId         String           @map("paper_id") @db.Uuid
+  sectionPosition Int              @map("section_position")
+  position        Int
+  revisionId      String           @map("revision_id") @db.Uuid
+  itemId          String           @map("item_id") @db.Uuid
+  marks           Int?
+  // The random selection that chose this question; null for one picked by hand.
+  generationId    String?          @map("generation_id") @db.Uuid
+  section         PaperSection     @relation(fields: [paperId, sectionPosition], references: [paperId, position], onDelete: Cascade, onUpdate: Restrict)
+  generation      PaperGeneration? @relation(fields: [generationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revision        QuestionRevision @relation(fields: [revisionId, itemId], references: [id, itemId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([paperId, itemId])
+  @@unique([paperId, position])
+  @@index([revisionId, itemId])
+  @@index([generationId])
+  @@map("paper_placements")
+}
+
+// One random selection for one institution: what was asked, how it was drawn and what
+// came out. Immutable. Rows no saved paper refers to are removed after a while.
+model PaperGeneration {
+  id             String           @id @default(uuid()) @db.Uuid
+  institutionId  String           @map("institution_id") @db.Uuid
+  createdById    String           @map("created_by_id") @db.Uuid
+  // Chosen by the client. Repeating a request returns the outcome already recorded.
+  requestKey     String           @map("request_key") @db.Uuid
+  requestHash    String           @map("request_hash") @db.VarChar(64)
+  categoryId     String           @map("category_id") @db.Uuid
+  versionId      String           @map("version_id") @db.Uuid
+  criteria       Json
+  algorithm      String           @db.VarChar(32)
+  seed           String           @db.VarChar(64)
+  candidatesHash String           @map("candidates_hash") @db.VarChar(64)
+  // SELECTED, INFEASIBLE (proven) or EXHAUSTED (the search limit was reached).
+  state          String           @db.VarChar(16)
+  // The chosen revisions, in order. Empty unless SELECTED.
+  revisionIds    String[]         @map("revision_ids") @db.Uuid
+  // The rule and difficulty each question fills, or the shortages found.
+  result         Json
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  institution    Institution      @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy      User             @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  version        SyllabusVersion  @relation(fields: [versionId, categoryId], references: [id, categoryId], onDelete: Restrict, onUpdate: Restrict)
+  placements     PaperPlacement[]
+
+  @@unique([institutionId, requestKey])
+  @@index([institutionId, createdAt])
+  @@index([createdById])
+  @@map("paper_generations")
 }

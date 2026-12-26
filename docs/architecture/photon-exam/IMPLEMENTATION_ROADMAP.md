@@ -54,6 +54,8 @@ Use the same authorized examples for question, key, solution and classroom PDF t
 
 ## 6. Manual builder and My Exam Papers
 
+> For institutional papers this step was built in Phases 6A to 6E of the approved [delivery brief](CLAUDE_IMPLEMENTATION.md). Finalizing, archiving, copying and the library filters are in [Phase 6D](PAPER_FINALIZATION_PHASE_6D_REPORT.md). Several sets of one paper are in [Phase 6E](PAPER_SETS_AND_HISTORY_PHASE_6E_REPORT.md). Scored online delivery is not included.
+
 **FR-02, FR-03, FR-08, FR-14, FR-17, FR-19–FR-21.** Depends on Phase 5.
 
 - Deliver filtered manual selection, ordering, section and basic marking settings, library search, save, freeze, archive and traced clone. Demonstrate retrieval of the identical frozen version after a bank correction.
@@ -78,6 +80,8 @@ Use the same authorized examples for question, key, solution and classroom PDF t
 
 ## 9. Advanced blueprints and Random
 
+> Random selection for institutional drafts was built in Phase 6B of the approved [delivery brief](CLAUDE_IMPLEMENTATION.md), ahead of this step. See the [Phase 6B report](RANDOM_GENERATION_PHASE_6B_REPORT.md). Blueprints followed in [Phase 6C](PHOTON_EXPERT_PHASE_6C_REPORT.md). [Phase 6D](PAPER_FINALIZATION_PHASE_6D_REPORT.md) records which questions an institution has used, and [Phase 6E](PAPER_SETS_AND_HISTORY_PHASE_6E_REPORT.md) leaves them out on request. Reservation and approved examination patterns remain here.
+
 **FR-02, FR-07, FR-08, FR-10, FR-12, FR-15, FR-17–FR-21.** Depends on Phases 4–8 and approved patterns.
 
 - Deliver versioned board and competitive patterns, quotas, no-repeat scopes, atomic history reservation where required, constrained selection and shortage explanations. Verify presented and required totals against approved examples.
@@ -85,6 +89,8 @@ Use the same authorized examples for question, key, solution and classroom PDF t
 - Resolve RQ-04, RQ-05, RQ-09, RQ-12 and RQ-22. Done when a feasible request yields a valid frozen selection and an infeasible request explains the shortage without silently relaxing criteria.
 
 ## 10. Photon Expert
+
+> Phase 6C of the approved delivery brief built Photon Expert on published blueprints: authoring, publication, withdrawal, and independent institution copies with source lineage. See the [Phase 6C report](PHOTON_EXPERT_PHASE_6C_REPORT.md). Institutional papers can be finalized since [Phase 6D](PAPER_FINALIZATION_PHASE_6D_REPORT.md). Endorsing complete papers by Photon Educare remains here.
 
 **FR-02, FR-03, FR-16, FR-17, FR-19–FR-21.** Depends on the frozen library and Phase 9 pattern validation.
 
@@ -96,6 +102,9 @@ Use the same authorized examples for question, key, solution and classroom PDF t
 
 **FR-03, FR-04, FR-06, FR-09, FR-12, FR-17, FR-20–FR-25, FR-28.** Depends on Phases 5–6, Phase 8 release controls and rendering feasibility. Accept all supported creation modes.
 
+- **Institution logos and branding: built and approved.** Institutions have an optional logo that is checked, stored privately and versioned. Finalization freezes the name, the logo version and the footer. See the [branding report](INSTITUTION_BRANDING_REPORT.md).
+- **Phase 7A readiness.** The [assessment](PHASE_7A_READINESS.md) lists what is ready and what has to be built first. The samples are supplied and Chromium is approved as the renderer. The [approach](CLAUDE_IMPLEMENTATION.md#phase-7a-approach--approved-26-december-2026) is approved. Work starts once Phase 6 and the branding are merged into develop.
+- **Prerequisite for answer keys and solutions.** Institutions have no way to read answers today, and only Staff with `question.answers.read` do. Phase 7 needs its own authorized and audited operation, limited to the institution's finalized papers. It must read the exact revisions a paper names, and take the numbers from the paper's stored sets.
 - Deliver four PDF variants, exact preview, approved page and classroom controls, private jobs, durable downloads and regeneration. Preserve immutable output manifests, object checksums and explicit deletion history.
 - Validate numbering, answer mapping, math, long options, figures, scripts and page breaks against approved specimens. Test revoked jobs, restricted previews, stale worker completion, embargoes, restoration, independent file removal and retrieval without automatic expiry.
 - Resolve RQ-06, RQ-14–RQ-21. Done when reviewers accept all four authorized outputs from a single frozen version and unauthorized delivery fails across variants.

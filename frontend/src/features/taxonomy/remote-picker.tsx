@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { accessLost, problemOf, type Page, type Problem } from "@/lib/taxonomy-client";
@@ -27,6 +27,8 @@ export function RemotePicker<T extends { id: string }>({
   none,
   scope = "",
   exclude,
+  emptyContent,
+  exhaustedContent,
   required,
   disabled,
   error,
@@ -44,6 +46,10 @@ export function RemotePicker<T extends { id: string }>({
   scope?: string;
   /** Entries to leave out, for example subjects already added. */
   exclude?: ReadonlySet<string>;
+  /** Offered only when an unfiltered list loads successfully with zero entries. */
+  emptyContent?: ReactNode;
+  /** Shown when there are entries and `exclude` leaves out all of them. */
+  exhaustedContent?: ReactNode;
   required?: boolean;
   disabled?: boolean;
   error?: string;
@@ -158,6 +164,8 @@ export function RemotePicker<T extends { id: string }>({
           )}
         </div>
       )}
+      {current && !current.problem && !current.total && !text && !search && emptyContent}
+      {current && !current.problem && !!current.total && !partial && !visible.length && !text && !search && exhaustedContent}
       <LoadProblem problem={current?.problem} onRetry={() => setRound((r) => r + 1)} what={label} />
     </div>
   );

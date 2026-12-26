@@ -36,7 +36,7 @@ const page = <T,>(items: T[], total = items.length, offset = 0) => ({ items, tot
 const CATEGORY = { id: "cat-1", name: "JEE Main", slug: "jee-main", description: null, isActive: true, ...stamp };
 const PROGRAMME = { id: "prog-1", isActive: true, category: ref("cat-1", "JEE Main"), board: null, level: null, ...stamp };
 const DRAFT = { id: "ver-1", edition: 1, state: "DRAFT", edit: 0, activatedAt: null, retiredAt: null, createdAt: stamp.createdAt };
-const SYLLABUS = { id: "syl-1", name: "JEE Main 2026-27", academicYear: "2026-27", isActive: true, programme: PROGRAMME, versions: [DRAFT], ...stamp };
+const SYLLABUS = { id: "syl-1", name: "JEE Main 2026-27", academicYear: "2026-27", startsOn: null, endsOn: null, isActive: true, programme: PROGRAMME, versions: [DRAFT], ...stamp };
 const OFFERING = { id: "off-1", syllabusVersionId: "ver-1", label: "Physics", position: 0, subject: ref("sub-1", "Physics"), chapterCount: 1, ...stamp };
 const VERSION = { ...DRAFT, syllabusId: "syl-1", syllabus: SYLLABUS, labels: null, offerings: [OFFERING] };
 const TOPIC = { id: "top-1", code: "T1", name: "Motion in a line", position: 0, chapterId: "ch-1", ...stamp };
@@ -165,12 +165,57 @@ describe("TAXONOMY syllabi", () => {
     const form = screen.getByRole("form", { name: "Create syllabus" });
     const programme = within(form).getByLabelText(/Programme/);
     expect(programme).toBeDisabled();
-    await waitFor(() => expect(within(form).getByRole("option", { name: "JEE Main" })).toBeInTheDocument());
-    await user.selectOptions(within(form).getByLabelText(/Exam category/), "cat-1");
+    await user.type(within(form).getByLabelText(/Exam category/), "JEE");
+    await user.click(await within(form).findByRole("button", { name: "JEE Main" }));
     await waitFor(() => expect(programme).toBeEnabled());
     const request = sent("GET", "admin/taxonomy/programmes").at(-1);
     expect(new URL(request?.url ?? "", "http://x").searchParams.get("categoryId")).toBe("cat-1");
     expect(within(programme).getByRole("option", { name: "JEE Main · Any board · All levels" })).toBeInTheDocument();
+  });
+
+  it("lets staff find a category by keyboard and clears its programme when the name changes", async () => {
+    identity.principal = STAFF(["taxonomy.manage"]);
+    const user = userEvent.setup();
+    render(<TaxonomyAdmin />);
+    const form = within(screen.getByRole("form", { name: "Create syllabus" }));
+    const category = form.getByLabelText(/Exam category/);
+    await user.type(category, "JEE");
+    await form.findByRole("button", { name: "JEE Main" });
+    expect(form.queryByRole("button", { name: /Add “/ })).not.toBeInTheDocument();
+    await user.tab();
+    await user.keyboard("{Enter}");
+    expect(category).toHaveValue("JEE Main");
+    await user.selectOptions(form.getByLabelText(/Programme/), "prog-1");
+    await user.clear(category);
+    expect(form.getByLabelText(/Programme/)).toBeDisabled();
+    expect(form.getByLabelText(/Programme/)).toHaveValue("");
+  });
+
+  it("creates a syllabus from an empty catalogue and retains the draft after a category conflict", async () => {
+    on("GET admin/taxonomy/categories", json(page([])));
+    on("GET admin/taxonomy/programmes", () => json(page(sent("POST", "admin/taxonomy/programmes").length ? [PROGRAMME] : [])));
+    on("POST admin/taxonomy/categories", problem(409, "This slug already exists.", "duplicate"));
+    on("POST admin/taxonomy/programmes", json(PROGRAMME, 201));
+    on("POST admin/taxonomy/syllabi", json(SYLLABUS, 201));
+    const user = userEvent.setup();
+    render(<TaxonomyAdmin />);
+    const form = within(screen.getByRole("form", { name: "Create syllabus" }));
+    await user.type(form.getByLabelText(/Academic year/), "2026-27");
+    await user.type(form.getByLabelText(/^Name/), "Entrance syllabus");
+    await user.type(form.getByLabelText(/Exam category/), "JEE Main");
+    await user.click(await form.findByRole("button", { name: "Add “JEE Main”" }));
+    expect(await form.findByText("This slug already exists.")).toBeInTheDocument();
+    on("POST admin/taxonomy/categories", json(CATEGORY, 201));
+    await user.click(await form.findByRole("button", { name: "Add “JEE Main”" }));
+    expect(sent("POST", "admin/taxonomy/categories").at(-1)?.body).toEqual({ name: "JEE Main", slug: "jee-main" });
+    await user.click(await form.findByRole("button", { name: "Add programme" }));
+    expect(sent("POST", "admin/taxonomy/programmes")[0]?.body).toEqual({ categoryId: "cat-1" });
+    await waitFor(() => expect(form.getByLabelText(/Programme/)).toHaveValue("prog-1"));
+    await user.click(form.getByRole("button", { name: "Create syllabus" }));
+    expect(sent("POST", "admin/taxonomy/syllabi")[0]?.body).toEqual({
+      programmeId: "prog-1", academicYear: "2026-27", name: "Entrance syllabus",
+    });
+    expect(await screen.findByRole("heading", { name: "Edition 1 Draft" })).toBeInTheDocument();
   });
 
   it("TAXONOMY validates a new syllabus before sending, then opens it once the server confirms", async () => {
@@ -182,8 +227,8 @@ describe("TAXONOMY syllabi", () => {
     expect(within(form).getByText("Choose a programme.")).toBeInTheDocument();
     expect(sent("POST", "admin/taxonomy/syllabi")).toHaveLength(0);
 
-    await waitFor(() => expect(within(form).getByRole("option", { name: "JEE Main" })).toBeInTheDocument());
-    await user.selectOptions(within(form).getByLabelText(/Exam category/), "cat-1");
+    await user.type(within(form).getByLabelText(/Exam category/), "JEE");
+    await user.click(await within(form).findByRole("button", { name: "JEE Main" }));
     await waitFor(() => expect(within(form).getByLabelText(/Programme/)).toBeEnabled());
     await user.selectOptions(within(form).getByLabelText(/Programme/), "prog-1");
     await user.type(within(form).getByLabelText(/Academic year/), "2026-27");
@@ -195,6 +240,34 @@ describe("TAXONOMY syllabi", () => {
       name: "JEE Main 2026-27",
     });
     expect(await screen.findByRole("heading", { name: "Edition 1 Draft" })).toBeInTheDocument();
+  });
+
+  it("TAXONOMY enters the dates of the academic year, both or neither, without renaming the syllabus", async () => {
+    let syllabus: object = SYLLABUS;
+    on("GET admin/taxonomy/syllabi/syl-1", () => json(syllabus));
+    on("PATCH admin/taxonomy/syllabi/syl-1", (_, body) => {
+      syllabus = { ...SYLLABUS, ...(body as object), edit: 1 };
+      return json(syllabus);
+    });
+    const user = userEvent.setup();
+    render(<TaxonomyAdmin />);
+    await user.click(await screen.findByText("JEE Main 2026-27"));
+    // Nothing is taken from the name of the year.
+    expect(await screen.findByText(/^The dates of the academic year are not entered/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enter dates" }));
+    const form = within(screen.getByRole("form", { name: "Academic year dates" }));
+    await user.type(form.getByLabelText("Year starts on"), "2026-06-01");
+    await user.click(form.getByRole("button", { name: "Save dates" }));
+    expect(form.getByText("Enter both days, or neither.")).toBeInTheDocument();
+    await user.type(form.getByLabelText("Year ends on"), "2026-05-31");
+    await user.click(form.getByRole("button", { name: "Save dates" }));
+    expect(form.getByText("The year must end after it starts.")).toBeInTheDocument();
+    expect(sent("PATCH", "admin/taxonomy/syllabi/syl-1")).toHaveLength(0);
+    await user.clear(form.getByLabelText("Year ends on"));
+    await user.type(form.getByLabelText("Year ends on"), "2027-05-31");
+    await user.click(form.getByRole("button", { name: "Save dates" }));
+    expect(sent("PATCH", "admin/taxonomy/syllabi/syl-1")[0]?.body).toEqual({ name: "JEE Main 2026-27", startsOn: "2026-06-01", endsOn: "2027-05-31", expectedEdit: 0 });
+    expect(await screen.findByText("Academic year: 1 Jun 2026 to 31 May 2027")).toBeInTheDocument();
   });
 
   it("TAXONOMY edits a draft edition's chapters and keeps the form when the server rejects a duplicate", async () => {
@@ -211,6 +284,33 @@ describe("TAXONOMY syllabi", () => {
     expect(sent("POST", "admin/taxonomy/offerings/off-1/chapters")[0]?.body).toEqual({ code: "CH-1", name: "Again" });
     expect(await screen.findByText("A chapter with this code already exists.")).toBeInTheDocument();
     expect(within(add).getByLabelText("New chapter name")).toHaveValue("Again");
+  });
+
+  it("lets the Owner create a missing subject in place, and tells Staff whom to ask", async () => {
+    on("GET admin/taxonomy/subjects", json(page([])));
+    const { unmount } = render(<TaxonomyAdmin />);
+    const user = userEvent.setup();
+    const openEdition = async () => {
+      await user.click(await screen.findByRole("button", { name: new RegExp(SYLLABUS.name) }));
+      return screen.findByRole("form", { name: "Add subject to edition" });
+    };
+    let form = await openEdition();
+    expect(await within(form).findByText(/No subjects exist yet\. Create the first one below\./)).toBeInTheDocument();
+    on("POST admin/taxonomy/subjects", json({ id: "sub-9", name: "Earth Science", slug: "earth-science", isActive: true, ...stamp }, 201));
+    on("POST admin/taxonomy/versions/ver-1/offerings", json({ ...OFFERING, id: "off-9", label: "Earth Science", subject: ref("sub-9", "Earth Science") }, 201));
+    await user.click(within(form).getByRole("button", { name: "Create a new subject" }));
+    await user.type(within(form).getByLabelText(/New subject name/), "Earth Science");
+    await user.click(within(form).getByRole("button", { name: "Create and add" }));
+    await waitFor(() => expect(sent("POST", "admin/taxonomy/versions/ver-1/offerings")).toHaveLength(1));
+    expect(sent("POST", "admin/taxonomy/subjects")[0].body).toEqual({ name: "Earth Science", slug: "earth-science" });
+    expect(sent("POST", "admin/taxonomy/versions/ver-1/offerings")[0].body).toEqual({ subjectId: "sub-9" });
+    unmount();
+
+    identity.principal = STAFF(["taxonomy.manage"]);
+    render(<TaxonomyAdmin />);
+    form = await openEdition();
+    expect(await within(form).findByText(/Ask the Owner to add the subject/)).toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "Create a new subject" })).toBeNull();
   });
 
   it("TAXONOMY reorders chapters by sending the complete sibling list", async () => {

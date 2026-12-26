@@ -70,7 +70,7 @@ class PyqView {
 }
 
 /** Safe content shared by every audience: no answer, no solution. */
-class QuestionContent {
+export class QuestionContent {
   @ApiProperty({ enum: FORMATS }) format!: string;
   @ApiProperty({ enum: STRUCTURES, isArray: true }) structures!: string[];
   @ApiProperty({ enum: DIFFICULTIES, nullable: true }) difficulty!: string | null;
@@ -257,8 +257,25 @@ export class BankQuestion extends QuestionContent {
   @ApiProperty({ type: QuestionPlacement }) placement!: QuestionPlacement;
   @ApiProperty({ type: [PyqView] }) pyq!: PyqView[];
 }
+class UsedIn {
+  @ApiProperty(uuid) id!: string;
+  @ApiProperty({ type: String }) title!: string;
+  @ApiProperty({ type: String, enum: ["FINAL", "ARCHIVED"] }) status!: string;
+  @ApiProperty(time) usedAt!: string;
+}
+/** The institution's own use of a question, in papers it finalized. */
+export class QuestionUsage {
+  @ApiProperty({ type: Number, description: "Finalized and archived papers that hold it." })
+  uses!: number;
+  @ApiProperty(time) lastUsedAt!: string;
+  @ApiProperty({ type: Boolean, description: "The policy asked about leaves it out." })
+  excluded!: boolean;
+  @ApiProperty({ type: [UsedIn], description: "At most the latest five." }) papers!: UsedIn[];
+}
 class BankQuestionRow extends BankQuestion {
   @ApiProperty({ type: String }) excerpt!: string;
+  @ApiProperty({ type: QuestionUsage, nullable: true, description: "Null when never used." })
+  usage!: QuestionUsage | null;
 }
 class BankCounts {
   @ApiProperty({ type: "object", additionalProperties: { type: "number" } }) difficulty!: Record<
@@ -273,6 +290,18 @@ class BankCounts {
 export class BankQuestionPage extends Paged {
   @ApiProperty({ type: [BankQuestionRow] }) items!: BankQuestionRow[];
   @ApiProperty({ type: BankCounts }) counts!: BankCounts;
+  @ApiProperty({
+    type: Number,
+    description: "Matching questions that the policy leaves out, listed or not.",
+  })
+  excluded!: number;
+  @ApiProperty({
+    type: String,
+    format: "date",
+    nullable: true,
+    description: "The first day (Asia/Kolkata) whose uses count, for a policy with a period.",
+  })
+  since!: string | null;
 }
 class BankEdition {
   @ApiProperty(uuid) versionId!: string;

@@ -195,6 +195,7 @@ describe("Institution edition — the institution's page", () => {
       "institution/account": () =>
         overview({ ...none, state: "active", current: period("2026-12-01", "2027-03-31"), accessEndDate: "2027-03-31" }),
       "institution/categories": () => ({ items: [neet] }),
+      "institution/branding": () => ({ name: "Sunrise Academy", logo: null, edit: 0 }),
     });
     render(<InstitutionPortal />);
     expect(await screen.findByRole("heading", { name: "Sunrise Academy" })).toBeInTheDocument();
@@ -250,6 +251,7 @@ describe("Institution edition — the Owner's institution page", () => {
     suspendedAt: null,
     suspensionReason: null,
     edit: 3,
+    logo: null,
     createdAt: "2026-12-01T00:00:00Z",
     account: null,
     invitation: null,

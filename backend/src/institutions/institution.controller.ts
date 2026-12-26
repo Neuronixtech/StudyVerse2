@@ -10,24 +10,30 @@ import {
   Put,
   Query,
   Req,
+  Res,
 } from "@nestjs/common";
-import { ApiBody, ApiResponse, ApiTags } from "@nestjs/swagger";
-import type { Request } from "express";
+import { ApiBody, ApiProduces, ApiResponse, ApiTags } from "@nestjs/swagger";
+import type { Request, Response } from "express";
 import { createValidationPipe } from "../common/errors/validation.js";
 import { BrowserRoute } from "../identity/auth.guard.js";
+import { image } from "../questions/image-response.js";
 import { InstitutionAdmin } from "./institution-admin.service.js";
 import { InstitutionEnrollment } from "./institution-enrollment.service.js";
 import { InstitutionPortal } from "./institution-portal.service.js";
 import {
   AcceptInstitutionDto,
   AddPeriodDto,
+  BrandingEditDto,
   CancelPeriodDto,
   CreateInstitutionDto,
   InstitutionListQuery,
   InstitutionReasonDto,
+  RenameInstitutionDto,
   ReplaceCategoriesDto,
+  UploadLogoDto,
 } from "./institution.dto.js";
 import {
+  InstitutionBrandingView,
   InstitutionCategoryDetail,
   InstitutionCategoryList,
   InstitutionDetail,
@@ -37,6 +43,12 @@ import {
 
 const id = new ParseUUIDPipe();
 const valid = createValidationPipe;
+const INVALID_LOGO = { status: 400, description: "invalid_image: not a usable logo." } as const;
+const LOGO_CONFLICT = { status: 409, description: "edit_conflict or logo_limit" } as const;
+const LOGO_DAMAGED = {
+  status: 409,
+  description: "logo_unavailable: the stored file is missing or damaged. Never replaced silently.",
+} as const;
 
 /**
  * Institution management: the platform Owner only (no Staff permission opens it).
@@ -149,6 +161,58 @@ export class InstitutionAdminController {
   ) {
     return this.admin.replaceCategories(req, key, data);
   }
+
+  @Put(":id/name")
+  @ApiBody({ type: RenameInstitutionDto })
+  @ApiResponse({ status: 200, type: InstitutionDetail })
+  @ApiResponse({ status: 409, description: "edit_conflict" })
+  renameInstitution(
+    @Req() req: Request,
+    @Param("id", id) key: string,
+    @Body(valid(RenameInstitutionDto)) data: RenameInstitutionDto,
+  ) {
+    return this.admin.rename(req, key, data);
+  }
+
+  @Post(":id/logo")
+  @HttpCode(200)
+  @ApiBody({ type: UploadLogoDto })
+  @ApiResponse({ status: 200, type: InstitutionDetail })
+  @ApiResponse(INVALID_LOGO)
+  @ApiResponse(LOGO_CONFLICT)
+  uploadInstitutionLogo(
+    @Req() req: Request,
+    @Param("id", id) key: string,
+    @Body(valid(UploadLogoDto)) data: UploadLogoDto,
+  ) {
+    return this.admin.uploadLogo(req, key, data);
+  }
+
+  @Post(":id/logo/remove")
+  @HttpCode(200)
+  @ApiBody({ type: BrandingEditDto })
+  @ApiResponse({ status: 200, type: InstitutionDetail })
+  @ApiResponse({ status: 409, description: "edit_conflict" })
+  removeInstitutionLogo(
+    @Req() req: Request,
+    @Param("id", id) key: string,
+    @Body(valid(BrandingEditDto)) data: BrandingEditDto,
+  ) {
+    return this.admin.removeLogo(req, key, data);
+  }
+
+  @Get(":id/logos/:logoId")
+  @ApiProduces("image/png")
+  @ApiResponse({ status: 200, description: "The image bytes." })
+  @ApiResponse(LOGO_DAMAGED)
+  async institutionLogo(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Param("id", id) key: string,
+    @Param("logoId", id) logoId: string,
+  ) {
+    return image(res, await this.admin.logo(req, key, logoId));
+  }
 }
 
 /**
@@ -165,6 +229,44 @@ export class InstitutionPortalController {
   @ApiResponse({ status: 200, type: InstitutionOverview })
   institutionAccount(@Req() req: Request) {
     return this.portal.overview(req);
+  }
+
+  @Get("branding")
+  @ApiResponse({ status: 200, type: InstitutionBrandingView })
+  @ApiResponse({ status: 403, description: "subscription_inactive or institution_only" })
+  institutionBranding(@Req() req: Request) {
+    return this.portal.branding(req);
+  }
+
+  @Post("branding/logo")
+  @HttpCode(200)
+  @ApiBody({ type: UploadLogoDto })
+  @ApiResponse({ status: 200, type: InstitutionBrandingView })
+  @ApiResponse(INVALID_LOGO)
+  @ApiResponse(LOGO_CONFLICT)
+  uploadOwnLogo(@Req() req: Request, @Body(valid(UploadLogoDto)) data: UploadLogoDto) {
+    return this.portal.uploadLogo(req, data);
+  }
+
+  @Post("branding/logo/remove")
+  @HttpCode(200)
+  @ApiBody({ type: BrandingEditDto })
+  @ApiResponse({ status: 200, type: InstitutionBrandingView })
+  @ApiResponse({ status: 409, description: "edit_conflict" })
+  removeOwnLogo(@Req() req: Request, @Body(valid(BrandingEditDto)) data: BrandingEditDto) {
+    return this.portal.removeLogo(req, data);
+  }
+
+  @Get("branding/logos/:logoId")
+  @ApiProduces("image/png")
+  @ApiResponse({ status: 200, description: "The image bytes, of any version of the own logo." })
+  @ApiResponse(LOGO_DAMAGED)
+  async ownLogo(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Param("logoId", id) logoId: string,
+  ) {
+    return image(res, await this.portal.logo(req, logoId));
   }
 
   @Get("categories")

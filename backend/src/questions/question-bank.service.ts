@@ -6,8 +6,9 @@ import { notLicensed } from "../institutions/institution.support.js";
 import type { Transaction } from "../identity/security.js";
 import { searchQuery } from "./question-admin.service.js";
 import { QuestionLibrary } from "./question-library.service.js";
-import type { QuestionFilterQuery } from "./question.dto.js";
+import type { BankFilterQuery } from "./question.dto.js";
 import { LIST_LIMITS } from "./question.support.js";
+import { normalReuse, requireHistory, usageOf, usedBefore } from "./question-usage.js";
 import {
   contentOut,
   excerpt,
@@ -57,31 +58,46 @@ export class InstitutionQuestionBank {
     @Inject(QuestionLibrary) private readonly library: QuestionLibrary,
   ) {}
 
-  /** The licensed category ids, narrowed to one requested category if given. */
+  /** The institution and its licensed category ids, narrowed to one if it is given. */
   private async scope(tx: Transaction, req: Request, categoryId?: string) {
-    const { categories } = await this.access.entitled(tx, req);
+    const { institution, now, categories } = await this.access.entitled(tx, req);
     const ids = categories.map((c) => c.id);
-    if (categoryId) {
-      if (!ids.includes(categoryId)) throw notLicensed();
-      return [categoryId];
-    }
-    return ids;
+    if (categoryId && !ids.includes(categoryId)) throw notLicensed();
+    return { institution, now, categories: categoryId ? [categoryId] : ids };
   }
 
-  list(req: Request, query: QuestionFilterQuery) {
+  list(req: Request, query: BankFilterQuery) {
     const limit = query.limit ?? LIST_LIMITS.pageSize;
     const offset = query.offset ?? 0;
     return this.access.read(async (tx) => {
-      const categories = await this.scope(tx, req, query.categoryId);
+      const { institution, now, categories } = await this.scope(tx, req, query.categoryId);
+      const history = await requireHistory(
+        tx,
+        institution.id,
+        query,
+        normalReuse({ policy: query.reusePolicy ?? "ALL", paperIds: query.reusePaperIds }),
+        now,
+      );
       const empty = {
         items: [],
         total: 0,
         limit,
         offset,
         counts: { difficulty: {}, format: {} },
+        excluded: 0,
+        since: history?.since ?? null,
       };
       if (!categories.length) return empty;
-      const where = browseFilters(categories, query);
+      const matching = browseFilters(categories, query);
+      const [{ excluded }] = history
+        ? await tx.$queryRaw<{ excluded: number }[]>`
+            SELECT count(*)::int AS excluded FROM question_search s
+             WHERE ${matching} AND ${usedBefore(history)}`
+        : [empty];
+      const where =
+        history && !query.showUsed
+          ? Prisma.sql`${matching} AND NOT ${usedBefore(history)}`
+          : matching;
       const [{ total }] = await tx.$queryRaw<{ total: number }[]>`
         SELECT count(*)::int AS total FROM question_search s WHERE ${where}`;
       const groups = await tx.$queryRaw<{ difficulty: string; format: string; n: number }[]>`
@@ -95,7 +111,7 @@ export class InstitutionQuestionBank {
         counts.difficulty[g.difficulty] = (counts.difficulty[g.difficulty] ?? 0) + g.n;
         counts.format[g.format] = (counts.format[g.format] ?? 0) + g.n;
       }
-      if (total <= offset) return { ...empty, total, counts };
+      if (total <= offset) return { ...empty, total, counts, excluded };
       const order =
         query.sort === "oldest"
           ? Prisma.sql`s.published_at ASC, s.item_id ASC`
@@ -108,18 +124,33 @@ export class InstitutionQuestionBank {
         select: browseSelect,
       });
       const byId = new Map(rows.map((r) => [r.id, r]));
+      const usage = await usageOf(
+        tx,
+        institution.id,
+        categories,
+        rows.map((r) => r.itemId),
+        history,
+      );
       const items = page.flatMap((p) => {
         const row = byId.get(p.revision_id);
-        return row ? [{ ...browseOut(row), excerpt: excerpt(p.search_text) }] : [];
+        return row
+          ? [
+              {
+                ...browseOut(row),
+                excerpt: excerpt(p.search_text),
+                usage: usage.get(row.itemId) ?? null,
+              },
+            ]
+          : [];
       });
-      return { items, total, limit, offset, counts };
+      return { ...empty, items, total, counts, excluded };
     });
   }
 
   /** One published question of a licensed category; anything else is "not found". */
   question(req: Request, itemId: string) {
     return this.access.read(async (tx) => {
-      const categories = await this.scope(tx, req);
+      const { categories } = await this.scope(tx, req);
       const entry = await tx.questionSearch.findFirst({
         where: { itemId, categoryId: { in: categories } },
         select: { revisionId: true },
@@ -135,25 +166,37 @@ export class InstitutionQuestionBank {
   }
 
   /**
-   * An image shown by a published, licensed question (prompt, option or passage).
-   * Images used only in answers or solutions are never served to institutions.
+   * An image shown by a published, licensed question (prompt, option or passage), or by
+   * a question in one of the institution's own finalized papers, whatever became of that
+   * question since. Images used only in answers or solutions are never served to
+   * institutions.
    */
   async image(req: Request, assetId: string) {
     const asset = await this.access.read(async (tx) => {
-      const categories = await this.scope(tx, req);
+      const { institution, categories: licensed } = await this.access.entitled(tx, req);
+      const categories = licensed.map((c) => c.id);
       if (!categories.length) throw imageNotFound();
       const [found] = await tx.$queryRaw<{ storage_key: string; mime_type: string }[]>`
         SELECT a.storage_key, a.mime_type FROM media_assets a
          WHERE a.id = ${assetId}::uuid
            AND a.category_id = ANY(${categories}::uuid[])
-           AND EXISTS (
+           AND (EXISTS (
              SELECT 1 FROM question_search s
               WHERE s.category_id = a.category_id
                 AND (EXISTS (SELECT 1 FROM question_revision_assets u
                               WHERE u.revision_id = s.revision_id AND u.asset_id = a.id AND u.usage = 'PROMPT')
                      OR EXISTS (SELECT 1 FROM question_revisions r
                                   JOIN question_passage_assets p ON p.passage_id = r.passage_id
-                                 WHERE r.id = s.revision_id AND p.asset_id = a.id)))`;
+                                 WHERE r.id = s.revision_id AND p.asset_id = a.id)))
+             OR EXISTS (
+             SELECT 1 FROM question_revision_assets u
+               JOIN question_usages x ON x.revision_id = u.revision_id
+              WHERE u.asset_id = a.id AND u.usage = 'PROMPT' AND x.institution_id = ${institution.id}::uuid)
+             OR EXISTS (
+             SELECT 1 FROM question_passage_assets p
+               JOIN question_revisions r ON r.passage_id = p.passage_id
+               JOIN question_usages x ON x.revision_id = r.id
+              WHERE p.asset_id = a.id AND x.institution_id = ${institution.id}::uuid))`;
       if (!found) throw imageNotFound();
       return { storageKey: found.storage_key, mimeType: found.mime_type };
     });
@@ -212,72 +255,82 @@ export class InstitutionQuestionBank {
   /** Subjects, chapters and topics of an edition in a licensed category. */
   outline(req: Request, versionId: string) {
     return this.access.read(async (tx) => {
-      const categories = await this.scope(tx, req);
-      const version = await tx.syllabusVersion.findFirst({
-        where: {
-          id: versionId,
-          categoryId: { in: categories },
-          state: { in: ["ACTIVE", "RETIRED"] },
-        },
-        select: {
-          id: true,
-          offerings: {
-            orderBy: { position: "asc" },
-            select: {
-              id: true,
-              label: true,
-              chapters: {
-                orderBy: { position: "asc" },
-                select: {
-                  id: true,
-                  code: true,
-                  name: true,
-                  topics: {
-                    orderBy: { position: "asc" },
-                    select: { id: true, code: true, name: true },
-                  },
-                },
-              },
-            },
-          },
-        },
-      });
-      if (!version) throw new NotFoundException("Syllabus edition was not found.");
-      return {
-        versionId: version.id,
-        subjects: version.offerings.map((o) => ({ id: o.id, name: o.label, chapters: o.chapters })),
-      };
+      const { categories } = await this.scope(tx, req);
+      return editionOutline(tx, versionId, categories);
     });
   }
 
   /** Previous-year examinations and years present in the licensed categories. */
   pyqFacets(req: Request, categoryId?: string) {
     return this.access.read(async (tx) => {
-      const categories = await this.scope(tx, req, categoryId);
+      const { categories } = await this.scope(tx, req, categoryId);
       if (!categories.length) return { exams: [], years: [] };
-      const rows = await tx.$queryRaw<{ key: string }[]>`
-        SELECT DISTINCT k AS key FROM question_search s, unnest(s.pyq_keys) AS k
-         WHERE s.category_id = ANY(${categories}::uuid[]) AND (k LIKE 'exam:%' OR k LIKE 'year:%')
-         ORDER BY 1 LIMIT 400`;
-      return {
-        exams: rows.filter((r) => r.key.startsWith("exam:")).map((r) => r.key.slice(5)),
-        years: rows
-          .filter((r) => r.key.startsWith("year:"))
-          .map((r) => Number(r.key.slice(5)))
-          .toSorted((a, b) => b - a),
-      };
+      return pyqFacetsOf(tx, categories);
     });
   }
+}
+
+/** Subjects, chapters and topics of a published edition, in one of these categories if given. */
+export async function editionOutline(tx: Transaction, versionId: string, categories?: string[]) {
+  const version = await tx.syllabusVersion.findFirst({
+    where: {
+      id: versionId,
+      ...(categories ? { categoryId: { in: categories } } : {}),
+      state: { in: ["ACTIVE", "RETIRED"] },
+    },
+    select: {
+      id: true,
+      offerings: {
+        orderBy: { position: "asc" },
+        select: {
+          id: true,
+          label: true,
+          chapters: {
+            orderBy: { position: "asc" },
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              topics: {
+                orderBy: { position: "asc" },
+                select: { id: true, code: true, name: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!version) throw new NotFoundException("Syllabus edition was not found.");
+  return {
+    versionId: version.id,
+    subjects: version.offerings.map((o) => ({ id: o.id, name: o.label, chapters: o.chapters })),
+  };
+}
+
+export async function pyqFacetsOf(tx: Transaction, categories: string[]) {
+  const rows = await tx.$queryRaw<{ key: string }[]>`
+    SELECT DISTINCT k AS key FROM question_search s, unnest(s.pyq_keys) AS k
+     WHERE s.category_id = ANY(${categories}::uuid[]) AND (k LIKE 'exam:%' OR k LIKE 'year:%')
+     ORDER BY 1 LIMIT 400`;
+  return {
+    exams: rows.filter((r) => r.key.startsWith("exam:")).map((r) => r.key.slice(5)),
+    years: rows
+      .filter((r) => r.key.startsWith("year:"))
+      .map((r) => Number(r.key.slice(5)))
+      .toSorted((a, b) => b - a),
+  };
 }
 
 /**
  * WHERE clause over the published projection. The licence list is always applied
  * first and is never empty here; every value is a bound parameter.
  */
-export function browseFilters(categories: string[], q: QuestionFilterQuery): Prisma.Sql {
+export function browseFilters(categories: string[], q: BankFilterQuery): Prisma.Sql {
   if (!categories.length) throw new Error("A licence list is required.");
   const parts: Prisma.Sql[] = [Prisma.sql`s.category_id = ANY(${categories}::uuid[])`];
   if (q.versionId) parts.push(Prisma.sql`s.syllabus_version_id = ${q.versionId}::uuid`);
+  if (q.offeringIds?.length) parts.push(Prisma.sql`s.offering_id = ANY(${q.offeringIds}::uuid[])`);
   if (q.offeringId) parts.push(Prisma.sql`s.offering_id = ${q.offeringId}::uuid`);
   if (q.chapterId) parts.push(Prisma.sql`s.chapter_id = ${q.chapterId}::uuid`);
   if (q.topicId) parts.push(Prisma.sql`s.topic_id = ${q.topicId}::uuid`);

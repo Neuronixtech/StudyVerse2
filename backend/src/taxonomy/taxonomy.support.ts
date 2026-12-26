@@ -7,9 +7,12 @@ import type { Transaction } from "../identity/security.js";
 export const TAXONOMY_MANAGE = { mode: "all", keys: ["taxonomy.manage"] } as const;
 /**
  * Read-only selectors for later workflows (question bank, blueprints). Question readers
- * can use them without being able to change the taxonomy.
+ * and blueprint authors can use them without being able to change the taxonomy.
  */
-export const TAXONOMY_SELECT = { mode: "any", keys: ["taxonomy.manage", "question.read"] } as const;
+export const TAXONOMY_SELECT = {
+  mode: "any",
+  keys: ["taxonomy.manage", "question.read", "blueprint.manage"],
+} as const;
 
 /** Size limits that keep every hierarchy response and clone bounded. */
 export const LIMITS = {
@@ -46,6 +49,8 @@ export const invalidTransition = (message: string) =>
   new ConflictException({ message, code: "invalid_transition" });
 export const limitReached = (message: string) =>
   new ConflictException({ message, code: "limit_reached" });
+export const invalidPeriod = (message: string) =>
+  new BadRequestException({ message, code: "invalid_period" });
 export const invalidOrder = () =>
   new ConflictException({
     message: "The list changed since you loaded it. Reload and arrange it again.",

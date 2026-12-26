@@ -15,6 +15,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/feedback";
+import { Field, Input } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
 
 type StaffMember = {
@@ -196,9 +197,9 @@ function InviteForm({ catalogue, submit }: { catalogue: PermissionCatalogue; sub
   }
   return (
     <form onSubmit={onSubmit} aria-label="Invite staff" className="space-y-4 rounded-xl border border-line p-4">
-      <label className="block">
-        Work email <input required type="email" name="email" className="rounded border p-2" />
-      </label>
+      <Field label="Work email" className="max-w-md">
+        {(p) => <Input {...p} required type="email" name="email" />}
+      </Field>
       <PermissionEditor catalogue={catalogue} selected={selected} onToggle={toggle} idPrefix="invite" />
       {problem && <Callout tone="danger">{problem.message}</Callout>}
       <Button type="submit" disabled={selected.size > catalogue.maxPermissionKeys}>
@@ -249,8 +250,8 @@ function MemberCard({
   return (
     <section aria-label={member.displayName} className="space-y-3 rounded-xl border border-line p-4">
       <h2 className="text-xl font-bold">{member.displayName}</h2>
-      <p>
-        {member.email} · {member.status}
+      <p className="wrap-anywhere">
+        {member.email} · {member.status === "ACTIVE" ? "Active" : member.status === "SUSPENDED" ? "Suspended" : member.status}
       </p>
       {unknown.length > 0 ? (
         <Callout tone="danger" title="Permissions cannot be edited safely">
@@ -296,10 +297,11 @@ function MemberCard({
             reason: new FormData(e.currentTarget).get("reason"),
           }).then(setProblem);
         }}
+        className="flex flex-wrap items-end gap-3 border-t border-line pt-3"
       >
-        <label>
-          Reason <input required name="reason" minLength={3} maxLength={160} />
-        </label>
+        <Field label="Reason" className="min-w-0 flex-1 basis-60">
+          {(p) => <Input {...p} required name="reason" minLength={3} maxLength={160} />}
+        </Field>
         <Button type="submit" variant="secondary">
           {member.status === "ACTIVE" ? "Suspend" : "Reactivate"}
         </Button>
@@ -379,8 +381,8 @@ export function StaffManagement() {
           {invites
             .filter((i) => i.status === "PENDING")
             .map((i) => (
-              <div className="flex items-center gap-2" key={i.id}>
-                <span>{i.email}</span>
+              <div className="flex flex-wrap items-center gap-2" key={i.id}>
+                <span className="min-w-0 flex-1 wrap-anywhere">{i.email} · Invited</span>
                 <Button variant="secondary" onClick={() => void update("invitations/" + i.id + "/resend")}>
                   Resend
                 </Button>

@@ -1,7 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { Request } from "express";
+import type { BrandingEditDto, UploadLogoDto } from "./institution.dto.js";
 import { InstitutionAccess } from "./institution-access.service.js";
-import { licensed, notLicensed, subscriptionView } from "./institution.support.js";
+import { brandingOf, InstitutionLogos, logoView } from "./institution-logos.service.js";
+import { normalizeLogo } from "./logo-image.js";
+import type { Transaction } from "../identity/security.js";
+import { yearStarts } from "../questions/question-usage.js";
+import { licensed, localDate, notLicensed, subscriptionView } from "./institution.support.js";
 
 /** The most published syllabus editions listed for one category. */
 const SYLLABI_SHOWN = 50;
@@ -9,7 +14,10 @@ const SYLLABI_SHOWN = 50;
 /** What a signed-in institution reads. Every query is scoped by the session's institution. */
 @Injectable()
 export class InstitutionPortal {
-  constructor(@Inject(InstitutionAccess) private readonly access: InstitutionAccess) {}
+  constructor(
+    @Inject(InstitutionAccess) private readonly access: InstitutionAccess,
+    @Inject(InstitutionLogos) private readonly logos: InstitutionLogos,
+  ) {}
 
   /**
    * The institution, its subscription and its licensed categories. Available while the
@@ -31,6 +39,47 @@ export class InstitutionPortal {
     });
   }
 
+  private async brandingView(tx: Transaction, institutionId: string) {
+    const { name, edit, logo } = await brandingOf(tx, institutionId);
+    return { name, edit, logo: logoView(logo) };
+  }
+
+  /** What is printed on the institution's papers. Refused unless the subscription is active. */
+  branding(req: Request) {
+    return this.access.read(async (tx) => {
+      const { institution } = await this.access.entitled(tx, req);
+      return this.brandingView(tx, institution.id);
+    });
+  }
+
+  /** A new current logo. Access is checked before the image is decoded, and again to write. */
+  async uploadLogo(req: Request, data: UploadLogoDto) {
+    await this.access.read((tx) => this.access.entitled(tx, req));
+    const image = await normalizeLogo(data.data, data.mimeType);
+    return this.logos.storing((store) =>
+      this.access.write(req, async (tx, { institution, user }) => {
+        const id = await store(tx, institution.id, user.id, image);
+        await this.logos.choose(tx, req, user.id, institution.id, id, data.expectedEdit);
+        return this.brandingView(tx, institution.id);
+      }),
+    );
+  }
+
+  removeLogo(req: Request, { expectedEdit }: BrandingEditDto) {
+    return this.access.write(req, async (tx, { institution, user }) => {
+      await this.logos.choose(tx, req, user.id, institution.id, null, expectedEdit);
+      return this.brandingView(tx, institution.id);
+    });
+  }
+
+  /** Any version of the institution's own logo: earlier papers were printed with them. */
+  logo(req: Request, logoId: string) {
+    return this.access.read(async (tx) => {
+      const { institution } = await this.access.entitled(tx, req);
+      return this.logos.bytes(tx, institution.id, logoId);
+    });
+  }
+
   /** Active licensed categories, for choosing content. Refused unless the subscription is active. */
   categories(req: Request) {
     return this.access.read(async (tx) => {
@@ -45,7 +94,7 @@ export class InstitutionPortal {
    */
   category(req: Request, categoryId: string) {
     return this.access.read(async (tx) => {
-      const { categories } = await this.access.entitled(tx, req);
+      const { categories, now } = await this.access.entitled(tx, req);
       const category = categories.find((c) => c.id === categoryId);
       if (!category) throw notLicensed();
       const versions = await tx.syllabusVersion.findMany({
@@ -79,6 +128,11 @@ export class InstitutionPortal {
           },
         },
       });
+      const years = await yearStarts(
+        tx,
+        versions.map((v) => v.id),
+        localDate(now),
+      );
       return {
         category,
         syllabi: versions.map((v) => ({
@@ -88,6 +142,7 @@ export class InstitutionPortal {
           edition: v.edition,
           board: v.syllabus.programme.board?.name ?? null,
           level: v.syllabus.programme.level?.name ?? null,
+          yearStartsOn: years.get(v.id) ?? null,
           subjects: v.offerings.map((o) => ({
             id: o.id,
             label: o.label,

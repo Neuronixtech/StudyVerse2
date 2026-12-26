@@ -11,7 +11,6 @@ import {
   Query,
   Req,
   Res,
-  StreamableFile,
 } from "@nestjs/common";
 import { ApiBody, ApiProduces, ApiResponse, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
@@ -28,11 +27,12 @@ import {
   ExpectedEditDto,
   OptionalReasonDto,
   PassageQuery,
-  QuestionFilterQuery,
+  BankFilterQuery,
   ReasonDto,
   SaveDraftDto,
   UploadImageDto,
 } from "./question.dto.js";
+import { image } from "./image-response.js";
 import {
   AdminQuestionPage,
   BankEditionList,
@@ -57,18 +57,6 @@ import {
 
 const id = new ParseUUIDPipe();
 const valid = createValidationPipe;
-
-/** Image bytes: inline, never cached by shared caches, never interpreted as a document. */
-function image(res: Response, file: { mimeType: string; bytes: Buffer }) {
-  res.set({
-    "Content-Type": file.mimeType,
-    "Content-Disposition": "inline",
-    "Cache-Control": "private, no-store",
-    "Content-Security-Policy": "default-src 'none'; sandbox",
-    "Cross-Origin-Resource-Policy": "same-origin",
-  });
-  return new StreamableFile(file.bytes);
-}
 
 /**
  * The central question bank (Photon Exam Phase 5), for the Owner and Staff holding the
@@ -333,7 +321,7 @@ export class InstitutionQuestionBankController {
   @Get("questions")
   @ApiResponse({ status: 200, type: BankQuestionPage })
   @ApiResponse({ status: 403, description: "subscription_inactive or institution_only" })
-  bankQuestions(@Req() req: Request, @Query(valid(QuestionFilterQuery)) q: QuestionFilterQuery) {
+  bankQuestions(@Req() req: Request, @Query(valid(BankFilterQuery)) q: BankFilterQuery) {
     return this.bank.list(req, q);
   }
 

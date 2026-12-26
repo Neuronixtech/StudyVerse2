@@ -40,8 +40,91 @@ Start each subsequent feature from the updated develop after its dependencies la
 
 ### Phase 7 — exports and classroom delivery
 
-- Match the supplied reference PDFs for A4 paper, key and solutions and 16:9 classroom slides. No exact copying of another app's UI. Use the institution name/logo and mandatory Powered by Photon Educare footer. Freeze branding per generated version. Keep equations, tables, graphics and choices together when feasible. Do not expose correct answers or PYQ year labels on exam papers. Include answer labels and explanations in solutions, and only numbered answers in the key.
+- Match the supplied reference PDFs for A4 paper, key and solutions and 16:9 classroom slides. No exact copying of another app's UI. Use the institution's name and, if it has one, its logo. Decision of 26 December 2026: new papers, previews and generated documents carry no "Powered by Photon Educare" footer. The application itself keeps its Photon Educare branding. Papers finalized earlier keep the branding they were finalized with, including that footer. Every document of a paper uses the branding frozen at its finalization, and a missing or damaged logo is reported, never replaced by the current one. Keep equations, tables, graphics and choices together when feasible. Do not expose correct answers or PYQ year labels on exam papers. Include answer labels and explanations in solutions, and only numbered answers in the key.
 - Preserve authorized document availability with no arbitrary 30-day deletion. Enforce entitlement on each retrieval and at generation time. Existing offline downloads cannot be revoked. A preview can restrict server download routes but cannot prevent screenshots or browser printing.
 - Create independent presentation copies from a paper or select bank questions directly. Allow manual updates and adding random questions while retaining current picks. Save and manage title, subtitle, author, top/left/right MCQ alignment, light/dark theme, letters/numbers, three sizes, regular/bold, preview and PYQ visibility (on by default). Classroom PDF is questions only with a cover and normally one question per slide. No PPTX.
 - Implement fullscreen Web Presenter with keyboard/touch navigation, direct jump, question count, Show Answer, Show Solution and Hide. Retrieve only authorized reveals on demand. Reset on every navigation, hide and session change. Reject stale replies even when returning to the previous slide.
 - Deferred for this MVP: online exams, student dashboards, attempts, grading, results, video, commerce, payment automation and institution-specific staff accounts.
+
+#### Phase 7A approach — approved 26 December 2026
+
+Phase 7A delivers the question paper, the detailed solutions and the answer key. Phase 7B delivers the classroom PDF. The layout follows the client's four sample PDFs. They stay outside the repository, and nothing in them (names, logo, questions, answers) may appear in code, fixtures or screenshots.
+
+**Page layout, measured in the samples**
+
+| Element | Measurement and rule |
+|---|---|
+| Page | A4 portrait. A thin border (0.75 pt) 14.25 pt from each edge on every page. The page number is centred below it, 12 pt. |
+| Text | Liberation Serif, 12 pt on 15 pt lines, justified. Question numbers in Liberation Sans. Hindi and Kannada in Noto Serif. |
+| Header, first page only | Institution name, bold 19.5 pt, centred. Below it "Subjects : …" at the left and the title in bold at the centre. Solutions add "( Solutions )". A 1.5 pt rule closes it. |
+| Additions to the header | The samples have no date, time, marks, instructions or set. Print those that the paper has, and the set when there is more than one. |
+| Section heading | Bold, underlined, 13.5 pt, in a centred box with a rule below, such as "Physics - Section A ( MCQ )" |
+| Question | Number at 18.5 pt, text from 41 pt to 564 pt. Pictures at the left inside the text. Tables use the full width. |
+| Options | "A)" to "D)" in 4, 2 or 1 columns. The widest option decides, measured at its natural width. |
+| Solutions | Question and options again, with the letter of the correct option in green. Then "Solution : (Correct Answer: C )" in bold, and the explanation. The words carry the answer too, so nothing depends on colour. |
+| Answer key | Centred grid of 10 columns, each cell 39 × 23.25 pt, such as "1 - C". Fewer, wider columns for sections with longer answers (several letters, numbers, matching). Descriptive questions show "See solutions". |
+| Watermark | The frozen logo of the institution, centred on every page, 300 pt wide, opacity 0.2. No logo, no watermark. No platform name or footer on papers finalized under the new branding rule. |
+
+**Faults in the samples that are not copied**
+
+- Options separated from their question at a page break. A question and its options stay together unless they are longer than a page.
+- A "Solution" heading left alone at the bottom of a page, and formulas cut at the top of one.
+- The watermark drawn over the text. Ours lies beneath it.
+
+**How a document is made**
+
+1. The API checks the session, institution, subscription, category and that the paper is finalized. It repeats the check when generating and at each download.
+2. A document record is created for paper, set and kind. A background worker in the API takes one job at a time. Jobs survive a restart and have a limit for each institution, a time limit and a limited number of retries.
+3. The API builds complete HTML from the frozen snapshot, its numbering map, the exact revisions and the frozen branding. It checks the checksum of every picture and logo, then embeds pictures at print size, with fonts and formulas. A missing or damaged file fails the job with a clear message.
+4. The renderer container prints the HTML with a pinned Chromium and returns the PDF.
+5. The API stores the PDF privately with its checksum and the versions of layout, renderer and fonts. A finished document never changes and does not expire. Backup and integrity checks include it.
+
+Answers are read through a new operation for the institution's own finalized papers only. Each use is recorded in the audit log. Answers go into the PDF and are never sent to the browser as data.
+
+**Rules for the renderer container**
+
+- Only the API can reach it, on an internal network. It has no route to the internet or the database, and holds no secrets.
+- It runs as an ordinary user with a read-only file system, no capabilities and no new privileges, and with limits on memory, processor, processes and time.
+- Scripts of the page are off. A content policy forbids everything that is not embedded, and **every request of the page is aborted as well**. In the trial the content policy alone did not stop a page from navigating elsewhere.
+- Chromium's own sandbox stays on. Docker's default profile blocks it. Use that profile with only the calls for user namespaces added. Never use a privileged container or an unrestricted profile.
+- If the sandbox cannot start, the renderer refuses to work and says why. It never falls back to printing without it.
+- It accepts finished HTML only, never an address or a file path.
+- Each document gets a new browser process and its own temporary folder. Both are removed afterwards, also after a crash or a timeout.
+
+**Measured in the trial** (synthetic papers, one processor, locked-down container without network)
+
+| Document | Pages | Time | Peak memory |
+|---|---|---|---|
+| Paper, 50 questions | 8 | under 1 s | 243 MB |
+| Solutions, 50 questions | 12 | under 1 s | 277 MB |
+| Solutions, 300 questions | 65 | 2.5 s | 858 MB |
+| Solutions, 300 questions with 150 pictures at print size | 97 | 5 s | 1.2–1.4 GB |
+
+- Set the memory limit to 2 GB and print one document at a time. The last document fails with 1 GB. The third fails with 512 MB.
+- Embed pictures at print size. 80 pictures of 1600 × 1200 pixels crashed the renderer at 1 GB. Reduced to 900 pixels they needed 571 MB.
+- The trial image has 1.36 GB. Install only the needed fonts and libraries to reduce it.
+- The same input gave the same file twice, apart from its creation time.
+
+**To be validated before production**
+
+| Point | Evidence needed |
+|---|---|
+| Sandbox | On, with the narrowed profile, on the server itself. Its Linux may restrict user namespaces. The trial tested it only with Docker's profile switched off. |
+| Container | Ordinary user, no capabilities, no privileged mode, checked on the running container |
+| Isolation | Hostile pages reach no address, file, database or other service, by any route tried |
+| Limits | Time, memory, processor and processes: a page that exceeds each one fails alone, and the next document succeeds |
+| Recovery | The browser, the renderer and the API are each stopped during a job. The job finishes once, and no temporary files or unfinished documents remain. |
+| Queue | One document at a time, a limited number of waiting jobs for each institution, and limited retries. A repeated request gives the same document. |
+| Server | Free memory for 2 GB more, processor and disk, measured on the server |
+
+**Order of work.** Start `feature/document-generation` from develop after Phase 6 and the branding work are merged.
+
+1. Renderer container with the rules above, its fonts, and tests with hostile pages.
+2. Document records, worker, private storage, backup, download with access checks.
+3. Question paper for sets A to D, with progress and download on the paper's page.
+4. Protected reading of answers, then the answer key and the solutions.
+5. On-screen preview brought in line with the documents: same fonts, watermark in place of the logo above the name.
+
+**Tests.** Compare page count, positions and text with the measurements above, for synthetic papers with each question format, long formulas, chemistry, Hindi, Kannada, wide tables, large pictures and passages across pages. Check that numbers and answers agree between paper, key and solutions for all four sets, and that papers show no answers and no PYQ years. Cover papers without a logo, with a replaced or damaged logo, and with the earlier footer. Cover other institutions, expiry and suspension during generation and at download, restart during a job, and repeated requests.
+
+**For Phase 7B, from the sample.** 16:9 slides (1137.77 × 640 pt): a cover with institution name and title, then one question on each slide. A blue bar and a "QUESTION n" tab at the top, round blue option letters in 4 or 2 columns, and PYQ remarks such as "[NEET 2022]" in bold blue italics after the question. The line at the bottom names the author of the presentation. The sample's questions are pictures. Ours are real text. Sources and years are not in the paper snapshot, so they must be read from the exact revisions.

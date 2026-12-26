@@ -40,9 +40,67 @@ const QUESTION_BANK_SQL = readFileSync(
   ),
   "utf8",
 );
+const PAPER_SQL = readFileSync(
+  new URL(
+    "../../../database/prisma/migrations/20261221000000_paper_builder/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
+// Phase 6B random selection, likewise.
+const GENERATION_SQL = readFileSync(
+  new URL(
+    "../../../database/prisma/migrations/20261224000000_paper_generation/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
+// Phase 6C examination blueprints, likewise.
+const BLUEPRINT_SQL = readFileSync(
+  new URL(
+    "../../../database/prisma/migrations/20261225000000_exam_blueprints/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
+// Phase 6D paper lifecycle, likewise.
+const LIFECYCLE_SQL = readFileSync(
+  new URL(
+    "../../../database/prisma/migrations/20261226000000_paper_lifecycle/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
+// Phase 6E sets of a paper and the choice of used questions, likewise.
+const SETS_SQL = readFileSync(
+  new URL(
+    "../../../database/prisma/migrations/20261227000000_paper_sets_and_history/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
+// Institution branding, likewise.
+const BRANDING_SQL = readFileSync(
+  new URL(
+    "../../../database/prisma/migrations/20261228000000_institution_branding/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 const namesIn = (
   pattern: RegExp,
-  sql = [EXTRA_SQL, TAXONOMY_SQL, INSTITUTION_SQL, QUESTION_BANK_SQL].join("\n"),
+  sql = [
+    EXTRA_SQL,
+    TAXONOMY_SQL,
+    INSTITUTION_SQL,
+    QUESTION_BANK_SQL,
+    PAPER_SQL,
+    GENERATION_SQL,
+    BLUEPRINT_SQL,
+    LIFECYCLE_SQL,
+    SETS_SQL,
+    BRANDING_SQL,
+  ].join("\n"),
 ) => [...sql.matchAll(pattern)].map((m) => m[1]).toSorted();
 
 describe("initial migration on PostgreSQL", () => {
@@ -81,7 +139,324 @@ describe("initial migration on PostgreSQL", () => {
       { migration_name: "20261215120000_academic_taxonomy", finished: true, rolled_back: false },
       { migration_name: "20261219000000_institution_access", finished: true, rolled_back: false },
       { migration_name: "20261220000000_question_bank", finished: true, rolled_back: false },
+      { migration_name: "20261221000000_paper_builder", finished: true, rolled_back: false },
+      { migration_name: "20261224000000_paper_generation", finished: true, rolled_back: false },
+      { migration_name: "20261225000000_exam_blueprints", finished: true, rolled_back: false },
+      { migration_name: "20261226000000_paper_lifecycle", finished: true, rolled_back: false },
+      {
+        migration_name: "20261227000000_paper_sets_and_history",
+        finished: true,
+        rolled_back: false,
+      },
+      { migration_name: "20261228000000_institution_branding", finished: true, rolled_back: false },
     ]);
+  });
+
+  it("rolls back a failed paper upgrade and retries against the existing question bank", async () => {
+    // A fresh namespace resolves its Phase 5 dependencies from public.
+    await db.query("CREATE SCHEMA paper_upgrade_fixture");
+    try {
+      await db.query("SET search_path TO paper_upgrade_fixture, public");
+      await db.query("CREATE TABLE paper_sections (probe integer)");
+      await expect(db.query(PAPER_SQL)).rejects.toThrow(/already exists/);
+      await db.query("ROLLBACK");
+      expect(
+        await scalar(db, "SELECT to_regclass('paper_upgrade_fixture.exam_papers')::text"),
+      ).toBeNull();
+      await db.query("DROP TABLE paper_upgrade_fixture.paper_sections");
+      await db.query(PAPER_SQL);
+      expect(await scalar(db, "SELECT count(*)::int FROM paper_upgrade_fixture.exam_papers")).toBe(
+        0,
+      );
+    } finally {
+      await db.query("ROLLBACK");
+      await db.query("RESET search_path");
+      await db.query("DROP SCHEMA paper_upgrade_fixture CASCADE");
+    }
+  });
+
+  it("adds blueprints to a database with saved papers, or changes nothing at all", async () => {
+    // The Phase 6B tables in a fresh namespace, with a paper saved before the upgrade.
+    await db.query("CREATE SCHEMA blueprint_upgrade_fixture");
+    try {
+      await db.query("SET search_path TO blueprint_upgrade_fixture, public");
+      await db.query(PAPER_SQL);
+      await db.query("ALTER TABLE exam_papers DROP CONSTRAINT exam_papers_institution_id_fkey");
+      await db.query(
+        "ALTER TABLE exam_papers DROP CONSTRAINT exam_papers_version_id_category_id_fkey",
+      );
+      await db.query(`INSERT INTO exam_papers (id, institution_id, category_id, version_id, title, method, updated_at)
+        SELECT gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'Before', m, now()
+          FROM unnest(ARRAY['MANUAL', 'RANDOM', 'MIXED']) AS m`);
+      // A name already taken fails the last table, after exam_papers was altered.
+      await db.query("CREATE TABLE blueprint_sections (probe integer)");
+      await expect(db.query(BLUEPRINT_SQL)).rejects.toThrow(/already exists/);
+      await db.query("ROLLBACK");
+      const added = `SELECT count(*)::int FROM information_schema.columns
+        WHERE table_schema = 'blueprint_upgrade_fixture' AND column_name IN ('changes', 'blueprint_version_id')`;
+      expect(await scalar(db, added)).toBe(0);
+      expect(
+        await scalar(db, "SELECT to_regclass('blueprint_upgrade_fixture.exam_blueprints')::text"),
+      ).toBeNull();
+      await db.query("DROP TABLE blueprint_upgrade_fixture.blueprint_sections");
+      await db.query(BLUEPRINT_SQL);
+      const { rows } = await db.query(
+        "SELECT method, blueprint_version_id, changes FROM blueprint_upgrade_fixture.exam_papers ORDER BY method",
+      );
+      expect(rows).toEqual(
+        ["MANUAL", "MIXED", "RANDOM"].map((method) => ({
+          method,
+          blueprint_version_id: null,
+          changes: [],
+        })),
+      );
+    } finally {
+      await db.query("ROLLBACK");
+      await db.query("RESET search_path");
+      await db.query("DROP SCHEMA blueprint_upgrade_fixture CASCADE");
+    }
+  });
+
+  it("keeps saved papers as editable drafts when it adds the lifecycle, or changes nothing", async () => {
+    // The Phase 6C tables in a fresh namespace, with papers saved before the upgrade.
+    await db.query("CREATE SCHEMA lifecycle_upgrade_fixture");
+    try {
+      await db.query("SET search_path TO lifecycle_upgrade_fixture, public");
+      await db.query(PAPER_SQL);
+      await db.query("ALTER TABLE exam_papers DROP CONSTRAINT exam_papers_institution_id_fkey");
+      await db.query(
+        "ALTER TABLE exam_papers DROP CONSTRAINT exam_papers_version_id_category_id_fkey",
+      );
+      await db.query(BLUEPRINT_SQL);
+      await db.query(`INSERT INTO exam_papers (id, institution_id, category_id, version_id, title, method, updated_at)
+        SELECT gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'Before', m, now()
+          FROM unnest(ARRAY['MANUAL', 'RANDOM', 'EXPERT']) AS m`);
+      const before = (await db.query("SELECT * FROM exam_papers ORDER BY id")).rows;
+      // A name already taken fails the last table, after exam_papers was altered.
+      await db.query("CREATE TABLE question_usages (probe integer)");
+      await expect(db.query(LIFECYCLE_SQL)).rejects.toThrow(/already exists/);
+      await db.query("ROLLBACK");
+      expect((await db.query("SELECT * FROM exam_papers ORDER BY id")).rows).toEqual(before);
+      expect(
+        await scalar(db, "SELECT to_regclass('lifecycle_upgrade_fixture.paper_snapshots')::text"),
+      ).toBeNull();
+      await db.query("DROP TABLE lifecycle_upgrade_fixture.question_usages");
+      await db.query(LIFECYCLE_SQL);
+      expect((await db.query("SELECT * FROM exam_papers ORDER BY id")).rows).toEqual(
+        before.map((paper: object) => ({
+          ...paper,
+          status: "DRAFT",
+          finalized_at: null,
+          finalized_by_id: null,
+          archived_at: null,
+        })),
+      );
+      // They can still be edited, and nothing claims that their questions were used.
+      const edited = await db.query("UPDATE exam_papers SET title = 'After', edit = edit + 1");
+      expect(edited.rowCount).toBe(3);
+      const history = "SELECT count(*)::int FROM lifecycle_upgrade_fixture.question_usages";
+      expect(await scalar(db, history)).toBe(0);
+    } finally {
+      await db.query("ROLLBACK");
+      await db.query("RESET search_path");
+      await db.query("DROP SCHEMA lifecycle_upgrade_fixture CASCADE");
+    }
+  });
+
+  it("keeps every saved and finalized paper when it adds sets and history, or changes nothing", async () => {
+    // The Phase 6D tables in a fresh namespace, with a draft and a finalized paper.
+    await db.query("CREATE SCHEMA sets_upgrade_fixture");
+    const papers = "SELECT * FROM exam_papers ORDER BY title";
+    const frozen = "SELECT * FROM paper_snapshots";
+    try {
+      await db.query("SET search_path TO sets_upgrade_fixture, public");
+      await db.query(PAPER_SQL);
+      await db.query(BLUEPRINT_SQL);
+      await db.query(LIFECYCLE_SQL);
+      await db.query("CREATE TABLE syllabi (id uuid, academic_year varchar(64))");
+      await db.query("INSERT INTO syllabi VALUES (gen_random_uuid(), '2026-27')");
+      for (const key of [
+        "institution_id_fkey",
+        "version_id_category_id_fkey",
+        "finalized_by_id_fkey",
+      ])
+        await db.query(`ALTER TABLE exam_papers DROP CONSTRAINT exam_papers_${key}`);
+      await db.query(`INSERT INTO exam_papers (id, institution_id, category_id, version_id, title, method, presented, updated_at)
+        SELECT gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), t, 'MANUAL', 1, now()
+          FROM unnest(ARRAY['Draft', 'Final']) AS t`);
+      // The deferred check needs a whole paper, which this namespace cannot hold.
+      await db.query("ALTER TABLE exam_papers DISABLE TRIGGER exam_papers_finalized");
+      await db.query(`UPDATE exam_papers SET status = 'FINAL', finalized_at = now(),
+        finalized_by_id = gen_random_uuid() WHERE title = 'Final'`);
+      await db.query("ALTER TABLE exam_papers ENABLE TRIGGER exam_papers_finalized");
+      await db.query(`INSERT INTO paper_snapshots (paper_id, digest, content)
+        SELECT id, repeat('0', 64), '{"v": 1, "presented": 1}' FROM exam_papers WHERE status = 'FINAL'`);
+      const before = (await db.query(papers)).rows;
+      const snapshots = (await db.query(frozen)).rows;
+      // A name already taken fails the second table, after exam_papers was altered.
+      await db.query("ALTER TABLE syllabi ADD COLUMN starts_on date");
+      await expect(db.query(SETS_SQL)).rejects.toThrow(/already exists/);
+      await db.query("ROLLBACK");
+      expect((await db.query(papers)).rows).toEqual(before);
+      await db.query("ALTER TABLE syllabi DROP COLUMN starts_on");
+      await db.query(SETS_SQL);
+      const after = (await db.query(papers)).rows;
+      expect(after).toEqual(
+        before.map((paper: object) => ({
+          ...paper,
+          set_count: 1,
+          set_seed: expect.stringMatching(/^[0-9a-f-]{36}$/),
+          reuse_policy: "ALL",
+          reuse_paper_ids: [],
+        })),
+      );
+      expect(new Set(after.map((p: { set_seed: string }) => p.set_seed)).size).toBe(2);
+      expect((await db.query(frozen)).rows).toEqual(snapshots);
+      expect((await db.query("SELECT starts_on, ends_on FROM syllabi")).rows).toEqual([
+        { starts_on: null, ends_on: null },
+      ]);
+      // The finalized paper is as immutable as before, its new columns included.
+      await expect(
+        db.query("UPDATE exam_papers SET set_count = 2 WHERE title = 'Final'"),
+      ).rejects.toThrow(/immutable/);
+      // Code of Phase 6D still saves drafts: every new column has a default.
+      await db.query(`INSERT INTO exam_papers (id, institution_id, category_id, version_id, title, method, updated_at)
+        SELECT gen_random_uuid(), institution_id, category_id, version_id, 'Older code', 'MANUAL', now()
+          FROM exam_papers WHERE title = 'Draft'`);
+      for (const [change, rule] of [
+        ["set_count = 0", /exam_paper_sets_check/],
+        ["set_count = 5", /exam_paper_sets_check/],
+        ["reuse_policy = 'SOMETIMES'", /exam_paper_reuse_check/],
+        ["reuse_policy = 'PAPERS'", /exam_paper_reuse_check/],
+        ["reuse_paper_ids = ARRAY[gen_random_uuid()]", /exam_paper_reuse_check/],
+        ["reuse_paper_ids = NULL", /exam_paper_reuse_check/],
+      ] as const)
+        await expect(
+          db.query(`UPDATE exam_papers SET ${change} WHERE title = 'Draft'`),
+        ).rejects.toThrow(rule);
+      for (const dates of [
+        "starts_on = '2026-04-01'",
+        "starts_on = '2026-04-01', ends_on = '2026-04-01'",
+        "starts_on = '2026-04-01', ends_on = '2062-03-31'",
+      ])
+        await expect(db.query(`UPDATE syllabi SET ${dates}`)).rejects.toThrow(
+          /syllabi_period_check/,
+        );
+    } finally {
+      await db.query("ROLLBACK");
+      await db.query("RESET search_path");
+      await db.query("DROP SCHEMA sets_upgrade_fixture CASCADE");
+    }
+  });
+
+  it("keeps every institution and finalized paper when it adds branding, or changes nothing", async () => {
+    // The Phase 6 tables in a fresh namespace: institutions, a draft, and papers that
+    // Phases 6D and 6E finalized, each with the footer of its time.
+    await db.query("CREATE SCHEMA branding_upgrade_fixture");
+    const schools = "SELECT * FROM institutions ORDER BY name";
+    const papers = "SELECT * FROM exam_papers ORDER BY title";
+    const frozen = "SELECT * FROM paper_snapshots ORDER BY content ->> 'v'";
+    try {
+      await db.query("SET search_path TO branding_upgrade_fixture, public");
+      await db.query(`CREATE TABLE institutions (id uuid PRIMARY KEY, name varchar(200) NOT NULL)`);
+      await db.query("CREATE TABLE syllabi (id uuid)");
+      await db.query(PAPER_SQL);
+      await db.query(BLUEPRINT_SQL);
+      await db.query(LIFECYCLE_SQL);
+      await db.query(SETS_SQL);
+      for (const key of ["version_id_category_id_fkey", "finalized_by_id_fkey"])
+        await db.query(`ALTER TABLE exam_papers DROP CONSTRAINT exam_papers_${key}`);
+      await db.query(
+        "INSERT INTO institutions SELECT gen_random_uuid(), n FROM unnest(ARRAY['One', 'Two']) AS n",
+      );
+      await db.query(`INSERT INTO exam_papers (id, institution_id, category_id, version_id, title, method, presented, updated_at)
+        SELECT gen_random_uuid(), i.id, gen_random_uuid(), gen_random_uuid(), t, 'MANUAL', 1, now()
+          FROM unnest(ARRAY['Draft', 'Phase 6D', 'Phase 6E']) AS t, institutions i WHERE i.name = 'One'`);
+      // The deferred check needs a whole paper, which this namespace cannot hold.
+      await db.query("ALTER TABLE exam_papers DISABLE TRIGGER exam_papers_finalized");
+      const freeze = (title: string) =>
+        db.query(
+          "UPDATE exam_papers SET status = 'FINAL', finalized_at = now(), finalized_by_id = gen_random_uuid() WHERE title = $1",
+          [title],
+        );
+      const keep = (title: string, content: object, logo = "") =>
+        db.query(
+          `INSERT INTO paper_snapshots (paper_id, digest, content${logo && ", logo_id"})
+           SELECT id, repeat('0', 64), $2::jsonb${logo && `, '${logo}'`} FROM exam_papers WHERE title = $1`,
+          [title, content],
+        );
+      const footer = "Powered by Photon Educare";
+      for (const [v, title] of [
+        [1, "Phase 6D"],
+        [2, "Phase 6E"],
+      ] as const) {
+        await freeze(title);
+        await keep(title, { v, institutionName: "One", footer });
+      }
+      const before = [
+        (await db.query(schools)).rows,
+        (await db.query(papers)).rows,
+        (await db.query(frozen)).rows,
+      ];
+      // A name already taken fails the new table, after institutions was altered.
+      await db.query("CREATE TABLE institution_logos (probe integer)");
+      await expect(db.query(BRANDING_SQL)).rejects.toThrow(/already exists/);
+      await db.query("ROLLBACK");
+      expect((await db.query(schools)).rows).toEqual(before[0]);
+      expect((await db.query(frozen)).rows).toEqual(before[2]);
+      await db.query("DROP TABLE branding_upgrade_fixture.institution_logos");
+      await db.query(BRANDING_SQL);
+      const unbranded = (row: object) => ({ ...row, logo_id: null });
+      expect((await db.query(schools)).rows).toEqual(before[0].map(unbranded));
+      expect((await db.query(papers)).rows).toEqual(before[1]);
+      expect((await db.query(frozen)).rows).toEqual(before[2].map(unbranded));
+      // Code of Phase 6E still finalizes: its snapshot names no logo.
+      await freeze("Draft");
+      await db.query("BEGIN");
+      await keep("Draft", { v: 2, institutionName: "One", footer });
+      await db.query("ROLLBACK");
+
+      // A snapshot refers to exactly the logo it names, and to one of its institution.
+      await db.query(
+        "ALTER TABLE institution_logos DROP CONSTRAINT institution_logos_uploaded_by_id_fkey",
+      );
+      const logo = async (name: string, sha: string) =>
+        (
+          await db.query<{ id: string }>(
+            `INSERT INTO institution_logos (id, institution_id, sha256, mime_type, byte_size, width, height, storage_key, uploaded_by_id)
+             SELECT gen_random_uuid(), id, repeat($2, 64), 'image/png', 9, 9, 9, 'logos/' || $2 || '.png', gen_random_uuid()
+               FROM institutions WHERE name = $1 RETURNING id`,
+            [name, sha],
+          )
+        ).rows[0].id;
+      const [own, other] = [await logo("One", "a"), await logo("Two", "b")];
+      // A version is written once, whoever asks.
+      for (const change of [
+        "UPDATE institution_logos SET width = 8",
+        "DELETE FROM institution_logos",
+        "TRUNCATE institution_logos CASCADE",
+      ])
+        await expect(db.query(change)).rejects.toThrow(/append-only|TRUNCATE|truncate/);
+      const named = (id: string, sha: string) => ({ v: 3, logo: { id, sha256: sha.repeat(64) } });
+      for (const [content, reference] of [
+        [named(own, "a"), ""],
+        [{ v: 3, logo: null }, own],
+        [{ v: 2 }, own],
+        [named(own, "a"), other],
+        [named(other, "b"), other],
+        [named(own, "b"), own],
+      ] as const)
+        await expect(keep("Draft", content, reference)).rejects.toThrow(/refers to the logo/);
+      await keep("Draft", named(own, "a"), own);
+      await expect(
+        db.query("UPDATE institutions SET logo_id = $1 WHERE name = 'One'", [other]),
+      ).rejects.toThrow(/institutions_logo_id_id_fkey/);
+      await db.query("UPDATE institutions SET logo_id = $1 WHERE name = 'One'", [own]);
+    } finally {
+      await db.query("ROLLBACK");
+      await db.query("RESET search_path");
+      await db.query("DROP SCHEMA branding_upgrade_fixture CASCADE");
+    }
   });
 
   it("registers the 16 legacy and 17 Photon Exam permission keys exactly once", async () => {
@@ -169,7 +544,7 @@ describe("initial migration on PostgreSQL", () => {
     );
     expect(rows.map((r) => r.indexname)).toEqual(expected);
     expect(namesIn(/CREATE UNIQUE INDEX "([a-z_]+)"/g, EXTRA_SQL)).toHaveLength(10);
-    expect(expected).toHaveLength(20);
+    expect(expected).toHaveLength(22);
   });
 
   it("creates every CHECK constraint named in extra-constraints.sql", async () => {
@@ -180,7 +555,7 @@ describe("initial migration on PostgreSQL", () => {
     );
     expect(rows.map((r) => r.conname)).toEqual(expected);
     expect(namesIn(/ADD CONSTRAINT "([a-z_]+_check)"/g, EXTRA_SQL)).toHaveLength(42);
-    expect(expected).toHaveLength(71);
+    expect(expected).toHaveLength(88);
   });
 
   it("creates every trigger and function named in extra-constraints.sql", async () => {
@@ -206,7 +581,7 @@ describe("initial migration on PostgreSQL", () => {
                     WHERE has_table_privilege('studyverse_app', format('public.%I', t.tablename), p)) AS privileges
        FROM pg_tables t WHERE t.schemaname = 'public'`,
     );
-    expect(rows.length).toBe(97); // 96 application tables + _prisma_migrations
+    expect(rows.length).toBe(108); // 107 application tables + _prisma_migrations
     expect(rows.filter((r) => r.owner !== "studyverse_migrator")).toEqual([]);
     const ROW_ACCESS = ["SELECT", "INSERT", "UPDATE", "DELETE"];
     const EXPECTED: Record<string, string[]> = {
@@ -234,6 +609,11 @@ describe("initial migration on PostgreSQL", () => {
       question_passage_assets: ["SELECT", "INSERT"],
       media_assets: ["SELECT", "INSERT"],
       question_events: ["SELECT", "INSERT"],
+      paper_generations: ["SELECT", "INSERT", "DELETE"], // immutable; unused ones expire
+      institution_logos: ["SELECT", "INSERT"], // every version, never changed
+      paper_snapshots: ["SELECT", "INSERT"], // a finalized paper, frozen
+      question_usages: ["SELECT", "INSERT"], // append-only history
+      paper_copies: ["SELECT", "INSERT"], // which draft a request to duplicate made
       _prisma_migrations: [], // migration bookkeeping: migrator only
     };
     const unexpected = rows.filter(

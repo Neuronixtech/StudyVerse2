@@ -10,6 +10,19 @@ Each leaf records presented and required counts, compulsory IDs or groups where 
 
 Draft → reviewed → approved → retired. Authorized blueprint administrators edit with expected revision. Record approval actor and evidence. Seal the version and children together. Create a successor to change a rule. Retirement prevents new use while older versions remain readable. Manual papers can supply an equivalent explicit rule manifest before a reusable blueprint exists.
 
+### Implemented in Phase 6C
+
+Photon Educare prepares blueprints in the administration console, and institutions copy the published ones as **Photon Expert** templates. The [completion report](PHOTON_EXPERT_PHASE_6C_REPORT.md) has the evidence. The proposal above maps to it as follows.
+
+- **Content.** A blueprint belongs to one category and has numbered versions. A version is bound to one syllabus edition and holds its subjects, duration, instructions, maximum marks, a description for institutions, and a private note on where the pattern comes from and who verified it.
+- **Sections.** Sections form one ordered list, not a tree. "Part D · Theory" and "Part D · Numerical" are two sections. A section has a title, instructions, optional subject and question format, marks, negative marks, and how many of its questions must be answered.
+- **Quantities and quotas.** A section's number of questions is the sum of its selection rules. The rules are the ones Random uses: subject, chapters, topics, formats, structures, language, kinds of source, previous-year examination and year, and exact numbers by difficulty.
+- **Validation.** A draft can be saved unfinished. To be published it needs a source note, a duration, and at least one section. Every section needs a title and a rule, and no section may ask for more answers than it has questions. The rules must be possible within the chosen subjects, and the maximum entered must equal the computed total. At most 300 questions and 60 rules are accepted, also in a draft.
+- **States.** Draft → published → retired. Publishing records the person and a digest of the content, and retires the version it replaces. Withdrawing needs a reason. The database refuses any change to published content. A blueprint has at most one draft and one published version.
+- **New versions.** A draft can be copied from any earlier version, also for another edition. Subjects, chapters and topics are matched by catalogue subject and name. Everything without a counterpart stays in the draft as an unresolved choice. The author replaces it or confirms what applies without it. Until then the draft can be saved, but not published or checked for availability. A rule that was unrestricted stays unrestricted.
+
+Not implemented: nested sections, compulsory questions, time limits for a section, minimum and maximum quotas, a separate approval step, and navigation policy. No examination's pattern is included. The example below remains unconfirmed.
+
 ## Illustrative first PUC unit test
 
 December 2026, 90 minutes, 35 marks, based on the [annotated response](../../requirements/photon-exam/Notes_261206_214722.pdf), pages 8–9. This is a validation fixture pending confirmation.

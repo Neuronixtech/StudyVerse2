@@ -22,6 +22,7 @@ import {
   type InstitutionSummary,
   type PeriodState,
 } from "@/lib/institution-client";
+import { BrandingCard } from "./branding-card";
 import { taxonomyApi, type Category } from "@/lib/taxonomy-client";
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "The request failed. Try again.");
@@ -313,9 +314,17 @@ function DetailBody({ institutionId }: { institutionId: string }) {
         </div>
       </Card>
 
+      <BrandingCard
+        value={detail}
+        logoUrl={(logoId) => institutionAdmin.logoUrl(detail.id, logoId)}
+        onUpload={async (logo, onProgress) => setDetail(await institutionAdmin.uploadLogo(detail.id, logo, onProgress))}
+        onRemove={async (edit) => setDetail(await institutionAdmin.removeLogo(detail.id, edit))}
+        onRename={async (name, edit) => setDetail(await institutionAdmin.rename(detail.id, name, edit))}
+        onReload={reload}
+      />
       <PeriodsCard detail={detail} busy={busy} run={run} onCancel={(periodId, label) => setReasoned({ kind: "cancel", periodId, label })} />
-      {/* Keyed by the edit counter: a saved change starts the selection from the server's answer. */}
-      <CategoriesCard key={detail.edit} detail={detail} busy={busy} run={run} />
+      {/* Keyed by the licences: a saved change starts the selection from the server's answer. */}
+      <CategoriesCard key={detail.categories.map((c) => c.id).sort().join()} detail={detail} busy={busy} run={run} />
 
       <ReasonDialog
         key={reasoned ? JSON.stringify(reasoned) : "closed"}

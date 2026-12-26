@@ -350,6 +350,230 @@ describe("Central question bank", () => {
     rmSync(mediaDir, { recursive: true, force: true });
   });
 
+  describe("Institution paper drafts", () => {
+    it("saves and reopens 300 published placements; a 301st, expiry or suspension leaves the saved edit intact", async () => {
+      const at = await place("Boundary");
+      const a = await institution([at.categoryId], "none");
+      const pins = Array.from({ length: 301 }, () => ({
+        itemId: randomUUID(),
+        revisionId: randomUUID(),
+      }));
+      const now = new Date();
+      // Bulk fixture creation follows the DB publication transitions and all constraints.
+      const placement = {
+        categoryId: at.categoryId,
+        syllabusVersionId: at.versionId,
+        offeringId: at.offeringId,
+        chapterId: at.chapterId,
+        format: "DESCRIPTIVE",
+        difficulty: "EASY",
+        language: "en",
+      };
+      await db.$transaction(async (tx) => {
+        await tx.questionBankItem.createMany({
+          data: pins.map((p) => ({
+            id: p.itemId,
+            cohort: "PHOTON",
+            categoryId: at.categoryId,
+            createdById: ownerId,
+          })),
+        });
+        await tx.questionRevision.createMany({
+          data: pins.map((p, n) => ({
+            ...placement,
+            id: p.revisionId,
+            itemId: p.itemId,
+            number: 1,
+            body: {
+              v: 1,
+              blocks: [{ kind: "paragraph", children: [{ kind: "text", text: "Explain " + n }] }],
+            },
+            authorId: ownerId,
+            editorId: ownerId,
+          })),
+        });
+        const where = { categoryId: at.categoryId };
+        await tx.questionRevision.updateMany({
+          where,
+          data: { state: "IN_REVIEW", digest: "a".repeat(64), submittedAt: now },
+        });
+        await tx.questionRevision.updateMany({
+          where,
+          data: { state: "APPROVED", approvedById: ownerId, approvedAt: now },
+        });
+        await tx.questionRevision.updateMany({
+          where,
+          data: { state: "PUBLISHED", publishedById: ownerId, publishedAt: now },
+        });
+        await tx.$executeRaw`UPDATE question_bank_items i SET current_revision_id=r.id,head_revision_id=r.id FROM question_revisions r WHERE r.item_id=i.id AND r.category_id=${at.categoryId}::uuid`;
+        await tx.questionSearch.createMany({
+          data: pins.map((p, n) => ({ ...placement, ...p, sampleKey: n, publishedAt: now })),
+        });
+      });
+      const questions = pins.map(({ revisionId }) => ({ revisionId }));
+      const section = {
+        title: "A",
+        instructions: "",
+        marks: 125,
+        negative: 0,
+        questions: questions.slice(0, 150),
+      };
+      const draft = {
+        categoryId: at.categoryId,
+        versionId: at.versionId,
+        subjects: [],
+        title: "Boundary",
+        subtitle: "",
+        instructions: "",
+        expectedEdit: 0,
+        sections: [section, { ...section, title: "B", questions: questions.slice(150, 300) }],
+      };
+      const endsAt = new Date(Date.now() + 2000);
+      await db.institutionSubscription.create({
+        data: {
+          institutionId: a.id,
+          startsAt: new Date(Date.now() - 60000),
+          endsAt,
+          createdById: ownerId,
+        },
+      });
+      const start = performance.now();
+      const saved = body<{ id: string; edit: number; total: number }>(
+        await api("post", "institution/papers", a.cookie, draft).expect(201),
+      );
+      const afterSave = performance.now();
+      const path = "institution/papers/" + saved.id;
+      const detail = await api("get", path, a.cookie).expect(200);
+      const readMs = Math.round(performance.now() - afterSave);
+      console.info("300-question HTTP fixture", {
+        createMs: Math.round(afterSave - start),
+        readMs,
+        bytes: Buffer.byteLength(detail.text),
+      });
+      expect(saved.total).toBe(37500);
+      expect(body(detail)).toMatchObject({ presented: 300, edit: 1 });
+      await api("put", path, a.cookie, {
+        ...draft,
+        expectedEdit: 1,
+        sections: [section, { ...section, questions: questions.slice(150) }],
+      }).expect(400);
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.max(0, endsAt.getTime() - Date.now() + 20)),
+      );
+      await api("put", path, a.cookie, { ...draft, expectedEdit: 1 }).expect(403);
+      await db.institutionSubscription.create({
+        data: {
+          institutionId: a.id,
+          startsAt: new Date(),
+          endsAt: new Date(Date.now() + 86400000),
+          createdById: ownerId,
+        },
+      });
+      await admin("post", a.id + "/suspend", { reason: "Fixture suspension" }).expect(200);
+      await api("get", path, a.cookie).expect(401);
+      expect(
+        await db.examPaper.findUnique({
+          where: { id: saved.id },
+          select: { edit: true, presented: true },
+        }),
+      ).toEqual({ edit: 1, presented: 300 });
+    });
+
+    it("pins published questions, rejects stale and out-of-scope writes atomically, and preserves an archived selection", async () => {
+      const a = await institution([neet.categoryId]),
+        b = await institution([neet.categoryId]);
+      const q = await published(mcq(neet));
+      const foreign = await published(mcq(jee));
+      const root = "institution/papers";
+      const section = {
+        title: "Part A",
+        instructions: "",
+        marks: 125,
+        negative: 0,
+        questions: [{ revisionId: q.head.id }],
+      };
+      const draft = {
+        categoryId: neet.categoryId,
+        versionId: neet.versionId,
+        title: "Midterm",
+        instructions: "",
+        subtitle: "",
+        subjects: [neet.offeringId],
+        expectedEdit: 0,
+        sections: [section],
+      };
+      const result = body<{ id: string; edit: number; total: number }>(
+        await api("post", root, a.cookie, draft).expect(201),
+      );
+      expect(result.total).toBe(125);
+      const path = root + "/" + result.id;
+      await api("get", path, b.cookie).expect(404);
+      await api("get", path, owner).expect(403);
+      const detail = await api("get", path, a.cookie).expect(200);
+      expect(JSON.stringify(detail.body)).not.toMatch(/SECRET-SOLUTION|"answer"|"solution"/);
+      const update = { ...draft, expectedEdit: 1 };
+      for (const revisionId of [q.head.id, foreign.head.id]) {
+        await api("put", path, a.cookie, {
+          ...update,
+          sections: [section, { ...section, questions: [{ revisionId }] }],
+        }).expect(400);
+      }
+      await api("put", path, a.cookie, { ...update, sections: [{ ...section, marks: -1 }] }).expect(
+        400,
+      );
+      const race = await Promise.all([
+        api("put", path, a.cookie, update),
+        api("put", path, a.cookie, update),
+      ]);
+      expect(race.map((r) => r.status).toSorted((left, right) => left - right)).toEqual([200, 409]);
+      await qb("post", `questions/${q.id}/archive`, {
+        expectedEdit: q.edit,
+        reason: "Withdrawn",
+      }).expect(200);
+      expect(body(await api("get", path, a.cookie).expect(200))).toMatchObject({
+        edit: 2,
+        sections: [{ questions: [{ itemId: q.id, revisionId: q.head.id, content: null }] }],
+      });
+      await api("put", path, a.cookie, { ...update, expectedEdit: 2 }).expect(200);
+      // Force the last write (the audit event) to fail, after replacing the layout.
+      // The constraint is confined to this disposable test and removed even on failure.
+      const migrator = await connectAsMigrator();
+      try {
+        await migrator.query(
+          "ALTER TABLE audit_logs ADD CONSTRAINT fixture_block_paper_save CHECK (action <> 'paper.update') NOT VALID",
+        );
+        await api("put", path, a.cookie, {
+          ...update,
+          expectedEdit: 3,
+          title: "Failed edit",
+          sections: [],
+        }).expect(500);
+      } finally {
+        await migrator.query(
+          "ALTER TABLE audit_logs DROP CONSTRAINT IF EXISTS fixture_block_paper_save",
+        );
+        await migrator.end();
+      }
+      expect(body(await api("get", path, a.cookie).expect(200))).toMatchObject({
+        edit: 3,
+        title: "Midterm",
+        sections: [{ questions: [{ revisionId: q.head.id }] }],
+      });
+      await api("post", path + "/discard", b.cookie, { expectedEdit: 3 }).expect(404);
+      await api("post", path + "/discard", a.cookie, { expectedEdit: 2 }).expect(409);
+      const grant = await db.institutionCategoryGrant.findFirstOrThrow({
+        where: { institutionId: a.id, revokedAt: null },
+      });
+      await db.institutionCategoryGrant.update({
+        where: { id: grant.id },
+        data: { revokedAt: new Date(), revokedById: ownerId },
+      });
+      await api("get", path, a.cookie).expect(404);
+      await api("post", path + "/discard", a.cookie, { expectedEdit: 3 }).expect(404);
+      expect(await db.examPaper.count({ where: { id: result.id, edit: 3 } })).toBe(1);
+    });
+  });
+
   describe("Authoring and validation", () => {
     it("creates a single-correct MCQ draft; answers and solutions only through the audited secret route", async () => {
       const q = await create(mcq(neet));
@@ -801,7 +1025,9 @@ describe("Central question bank", () => {
           }),
         ),
       );
-      expect(edits.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([200, 409]);
+      expect(edits.map((r) => r.status).toSorted((left, right) => left - right)).toEqual([
+        200, 409,
+      ]);
       const fresh = body<Detail>(await qb("get", `questions/${q.id}`).expect(200));
       const approved = await approve(await submit(fresh));
       const publications = await Promise.all(
@@ -809,7 +1035,9 @@ describe("Central question bank", () => {
           qb("post", `revisions/${approved.head.id}/publish`, { expectedEdit: approved.head.edit }),
         ),
       );
-      expect(publications.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([200, 409]);
+      expect(publications.map((r) => r.status).toSorted((left, right) => left - right)).toEqual([
+        200, 409,
+      ]);
       expect(await db.questionSearch.count({ where: { itemId: q.id } })).toBe(1);
       expect(await db.questionEvent.count({ where: { itemId: q.id, action: "PUBLISHED" } })).toBe(
         1,
@@ -1218,6 +1446,230 @@ describe("Central question bank", () => {
       await qb("get", `media/${solutionGif.id}`, undefined, reader.cookie).expect(404);
       await qb("post", `questions/${live.id}/archive`, { expectedEdit: live.edit }).expect(200);
       await bank(`media/${prompt.id}`, licensed.cookie).expect(404);
+    });
+
+    it("keeps serving the images of an institution's finalized papers, to that institution only", async () => {
+      const prompt = await uploadVariant(neet.categoryId, "kept prompt " + tag());
+      const passageImage = await uploadVariant(neet.categoryId, "kept passage " + tag());
+      const solution = await uploadVariant(neet.categoryId, "kept solution " + tag());
+      const passage = body<{ id: string }>(
+        await qb("post", "passages", {
+          categoryId: neet.categoryId,
+          title: "Figure",
+          language: "en",
+          body: { v: 1, blocks: [image(passageImage)] },
+        }).expect(201),
+      );
+      const q = await published(
+        mcq(neet, {
+          passageId: passage.id,
+          passageOrder: 1,
+          structures: ["PASSAGE"],
+          body: { v: 1, blocks: [{ kind: "paragraph", children: [text("Label")] }, image(prompt)] },
+          solution: { v: 1, blocks: [image(solution)] },
+        }),
+      );
+      const a = await institution([neet.categoryId]);
+      const b = await institution([neet.categoryId]);
+      const papers = "institution/papers";
+      const saved = async (cookie: string) => {
+        const { id } = body<{ id: string }>(
+          await api("post", papers, cookie, {
+            categoryId: neet.categoryId,
+            versionId: neet.versionId,
+            title: "With figures",
+            subtitle: "",
+            instructions: "",
+            subjects: [],
+            expectedEdit: 0,
+            sections: [
+              {
+                title: "A",
+                instructions: "",
+                marks: 100,
+                negative: 0,
+                questions: [{ revisionId: q.head.id }],
+              },
+            ],
+          }).expect(201),
+        );
+        return body<{ id: string; digest: string }>(
+          await api("get", `${papers}/${id}`, cookie).expect(200),
+        );
+      };
+      const { id, digest: confirmed } = await saved(a.cookie);
+      await saved(b.cookie); // stays a draft
+      await api("post", `${papers}/${id}/finalize`, a.cookie, {
+        expectedEdit: 1,
+        digest: confirmed,
+      }).expect(200);
+      await qb("post", `questions/${q.id}/archive`, { expectedEdit: q.edit }).expect(200);
+      const kept = [prompt, passageImage];
+      for (const asset of kept) {
+        await bank(`media/${asset}`, a.cookie).expect(200);
+        await bank(`media/${asset}`, b.cookie).expect(404);
+      }
+      await bank(`media/${solution}`, a.cookie).expect(404);
+      await api("post", `${papers}/${id}/archive`, a.cookie).expect(200);
+      await bank(`media/${prompt}`, a.cookie).expect(200);
+      // Without the licence the paper is closed, and its images with it.
+      await db.institutionCategoryGrant.updateMany({
+        where: { institutionId: a.id, revokedAt: null },
+        data: { revokedAt: new Date(), revokedById: ownerId },
+      });
+      for (const asset of kept) await bank(`media/${asset}`, a.cookie).expect(404);
+    });
+
+    it("keeps the answers and solutions of a finalized paper's own revisions, for authorized staff only", async () => {
+      // What Phase 7 will need for answer keys and solutions of papers already printed.
+      type Order = { label: string; order: number[] };
+      type Frozen = {
+        edit: number;
+        digest: string;
+        sets: Order[];
+        passages: Record<string, { body: Body }>;
+        sections: { questions: { revisionId: string; itemId: string; passageId: string }[] }[];
+      };
+      const at = await place("KEYS");
+      const a = await institution([at.categoryId]);
+      const passageOf = async (label: string, familyId?: string) =>
+        body<{ id: string; familyId: string }>(
+          await qb("post", "passages", {
+            categoryId: at.categoryId,
+            title: "Case study",
+            body: doc(label),
+            ...(familyId && { familyId }),
+          }).expect(201),
+        );
+      const v1 = await passageOf("Original passage");
+      const question = (n: number, passageId?: string) =>
+        mcq(at, {
+          body: doc(`Original question ${n}`),
+          solution: doc(`Original solution ${n}`),
+          ...(passageId && { structures: ["CASE_STUDY"], passageId, passageOrder: n }),
+        });
+      const list = [
+        await published(question(1, v1.id)),
+        await published(question(2, v1.id)),
+        await published(question(3)),
+        await published(question(4)),
+      ];
+      const papers = "institution/papers";
+      const { id } = body<{ id: string }>(
+        await api("post", papers, a.cookie, {
+          categoryId: at.categoryId,
+          versionId: at.versionId,
+          title: "Printed in two sets",
+          subtitle: "",
+          instructions: "",
+          subjects: [],
+          setCount: 2,
+          expectedEdit: 0,
+          sections: [
+            {
+              title: "A",
+              instructions: "",
+              marks: 100,
+              negative: 0,
+              questions: list.map((q) => ({ revisionId: q.head.id })),
+            },
+          ],
+        }).expect(201),
+      );
+      const read = async () =>
+        body<Frozen>(await api("get", `${papers}/${id}`, a.cookie).expect(200));
+      const { edit, digest: confirmed } = await read();
+      await api("post", `${papers}/${id}/finalize`, a.cookie, {
+        expectedEdit: edit,
+        digest: confirmed,
+      }).expect(200);
+      const before = await read();
+      type Secret = { answer: { optionId: string }; solution: unknown };
+      const secret = async (revisionId: string, cookie = owner) =>
+        body<Secret>(
+          await qb("get", `revisions/${revisionId}/secret`, undefined, cookie).expect(200),
+        );
+      const keys = new Map<string, Secret>();
+      for (const q of list) keys.set(q.head.id, await secret(q.head.id));
+
+      // The first question gets another answer, solution and passage; then two are archived.
+      const v2 = await passageOf("Corrected passage", v1.familyId);
+      const editing = body<Detail>(
+        await qb("post", `questions/${list[0].id}/revisions`, {
+          expectedEdit: list[0].edit,
+        }).expect(201),
+      );
+      const { categoryId: _category, ...corrected } = question(1, v2.id);
+      const [, second] = corrected.options;
+      const changed = body<Detail>(
+        await qb("put", `revisions/${editing.head.id}`, {
+          ...corrected,
+          body: doc("Corrected question"),
+          answer: { v: 1, kind: "single", optionId: second.id },
+          solution: doc("Corrected solution"),
+          expectedEdit: editing.head.edit,
+        }).expect(200),
+      );
+      const live = await publish(await approve(await submit(changed)));
+      for (const q of [live, list[2]])
+        await qb("post", `questions/${q.id}/archive`, { expectedEdit: q.edit }).expect(200);
+
+      // The paper still names and shows exactly what was printed.
+      const after = await read();
+      expect(after).toEqual(before);
+      const printed = after.sections.flatMap((s) => s.questions);
+      expect(printed.map((q) => q.revisionId)).toEqual(list.map((q) => q.head.id));
+      expect(printed.map((q) => q.passageId)).toEqual([v1.id, v1.id, null, null]);
+      expect(JSON.stringify(after.passages[v1.id])).toContain("Original passage");
+      expect(JSON.stringify(after)).not.toMatch(/Corrected|[Ss]olution|"answer"/);
+      expect(JSON.stringify([after.sections, after.passages])).not.toContain("digest");
+      expect(
+        await db.questionUsage.findMany({
+          where: { paperId: id },
+          select: { revisionId: true },
+        }),
+      ).toHaveLength(4);
+
+      // Staff who may read answers get the original key, by the numbers of every set.
+      const reader = await staff(["question.read", "question.answers.read"]);
+      expect(after.sets).toHaveLength(2);
+      for (const { order } of after.sets)
+        for (const number of order) {
+          const { revisionId } = printed[number - 1];
+          const found = await secret(revisionId, reader.cookie);
+          expect(found).toEqual(keys.get(revisionId));
+          expect(found.answer.optionId).toBe(list[number - 1].head.options[0]?.id);
+          expect(JSON.stringify(found.solution)).toContain(`Original solution ${number}`);
+        }
+      expect((await secret(live.head.id)).answer.optionId).toBe(second.id);
+      expect(
+        await db.auditLog.count({
+          where: { action: "question.answers.read", actorUserId: reader.id },
+        }),
+      ).toBe(8);
+      const plain = await staff(["question.read"]);
+      const first = `revisions/${list[0].head.id}`;
+      for (const cookie of [plain.cookie, a.cookie])
+        await qb("get", `${first}/secret`, undefined, cookie).expect(403);
+      await api("get", `admin/question-bank/${first}/secret`).expect(401);
+
+      // Nor can the database lose the key of a replaced or an archived question.
+      await inRollback(async (sql) => {
+        for (const q of [list[0], list[2]]) {
+          await expectRefused(
+            sql,
+            "UPDATE question_secrets SET answer = NULL, solution = NULL WHERE revision_id = $1",
+            /cannot change|permission denied/i,
+            [q.head.id],
+          );
+          await expectRefused(
+            sql,
+            "DELETE FROM question_secrets WHERE revision_id = $1",
+            /cannot change|permission denied/i,
+            [q.head.id],
+          );
+        }
+      });
     });
 
     it("keeps no record when the image cannot be stored", async () => {

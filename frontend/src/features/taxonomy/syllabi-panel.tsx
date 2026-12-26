@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useContext, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/button";
 import { Callout, EmptyState, Skeleton } from "@/components/ui/feedback";
@@ -8,6 +8,7 @@ import { Field, Input, Segmented, Select } from "@/components/ui/form";
 import {
   moved,
   programmeLabel,
+  slugify,
   taxonomyApi,
   type Chapter,
   type Offering,
@@ -19,12 +20,16 @@ import {
   type Topic,
   type Version,
 } from "@/lib/taxonomy-client";
+import { formatLocalDate } from "@/lib/institution-client";
+import { counted } from "@/lib/utils";
 import { activeBoards, activeCategories, activeLevels, nameOf } from "./programmes-panel";
+import { SyllabusCategoryField } from "./syllabus-category-field";
 import { RemotePicker } from "./remote-picker";
 import {
   ActiveBadge,
   ConfirmButton,
   LoadProblem,
+  OwnerContext,
   Pager,
   ProblemCallout,
   StateBadge,
@@ -168,23 +173,26 @@ function SyllabusList({ onOpen }: { onOpen: (id: string) => void }) {
 }
 
 function CreateSyllabus({ onCreated }: { onCreated: (id: string) => void }) {
-  const [categoryId, setCategoryId] = useState("");
-  const [programmeId, setProgrammeId] = useState("");
+  const [{ categoryId, programmeId }, setSelection] = useState({ categoryId: "", programmeId: "" });
+  const [programmeRevision, setProgrammeRevision] = useState(0);
   const [academicYear, setAcademicYear] = useState("");
   const [name, setName] = useState("");
+  const [period, setPeriod] = useState<Period>({ startsOn: "", endsOn: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const action = useAction();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const next: Record<string, string> = {};
+    if (!categoryId) next.category = "Choose an exam category.";
     if (!programmeId) next.programme = "Choose a programme.";
     if (!YEAR.test(academicYear.trim())) next.year = "Use a year like 2026, 2026-27 or 2026-2027.";
     if (name.trim().length < 2) next.name = "Enter at least 2 characters.";
+    if (periodProblem(period)) next.period = periodProblem(period)!;
     setErrors(next);
     if (Object.keys(next).length) return;
     const created = await action.run(
-      () => taxonomyApi.create<Syllabus>("syllabi", { programmeId, academicYear: academicYear.trim(), name: name.trim() }),
+      () => taxonomyApi.create<Syllabus>("syllabi", { programmeId, academicYear: academicYear.trim(), name: name.trim(), ...(period.startsOn && period) }),
       "Syllabus created",
     );
     if (created) onCreated(created.id);
@@ -194,28 +202,30 @@ function CreateSyllabus({ onCreated }: { onCreated: (id: string) => void }) {
     <form onSubmit={(e) => void submit(e)} aria-label="Create syllabus" className="space-y-3 rounded-xl border border-line bg-surface p-4" noValidate>
       <h2 className="font-bold text-fg">Create syllabus</h2>
       <div className="grid gap-3 sm:grid-cols-2">
-        <RemotePicker
-          label="Exam category"
-          required
+        <SyllabusCategoryField
           value={categoryId}
+          error={errors.category}
           onChange={(id) => {
-            setCategoryId(id);
-            setProgrammeId("");
+            setSelection({ categoryId: id, programmeId: "" });
+            setErrors((old) => ({ ...old, category: "", programme: "" }));
           }}
-          load={activeCategories}
-          name={nameOf}
-          none="Choose…"
         />
-        {/* Dependent selector: active programmes of the chosen category only. */}
         <RemotePicker<Programme>
           label="Programme"
           required
           error={errors.programme}
-          hint={categoryId ? "Add a missing programme under Programmes." : "Choose an exam category first."}
+          hint={categoryId ? "Choose a programme for this category." : "Choose an exam category first."}
           value={programmeId}
-          onChange={setProgrammeId}
+          onChange={(id) => setSelection({ categoryId, programmeId: id })}
           disabled={!categoryId}
-          scope={categoryId}
+          scope={categoryId + ":" + programmeRevision}
+          emptyContent={categoryId && (
+            <FirstProgramme categoryId={categoryId} onCreated={(id) => {
+              setSelection((current) => current.categoryId === categoryId ? { categoryId, programmeId: id } : current);
+              setProgrammeRevision((revision) => revision + 1);
+              setErrors((old) => ({ ...old, programme: "" }));
+            }} />
+          )}
           load={(p) =>
             categoryId
               ? taxonomyApi.programmes({ ...p, categoryId, status: "active" })
@@ -230,12 +240,38 @@ function CreateSyllabus({ onCreated }: { onCreated: (id: string) => void }) {
         <Field label="Name" required error={errors.name}>
           {(props) => <Input {...props} value={name} maxLength={160} onChange={(e) => setName(e.target.value)} />}
         </Field>
+        <PeriodFields value={period} onChange={setPeriod} error={errors.period} />
       </div>
       <ProblemCallout problem={action.problem} />
       <Button type="submit" disabled={action.pending}>
         {action.pending ? "Creating…" : "Create syllabus"}
       </Button>
     </form>
+  );
+}
+
+function FirstProgramme({ categoryId, onCreated }: { categoryId: string; onCreated: (id: string) => void }) {
+  const [boardId, setBoardId] = useState("");
+  const [levelId, setLevelId] = useState("");
+  const action = useAction();
+
+  async function add() {
+    const programme = await action.run(() => taxonomyApi.create<Programme>("programmes", {
+      categoryId, ...(boardId && { boardId }), ...(levelId && { levelId }),
+    }), "Programme added");
+    if (programme) onCreated(programme.id);
+  }
+
+  return (
+    <div className="mt-2 space-y-2">
+      <p className="text-sm text-slate-500">Add the first programme for this category. Board and level are optional.</p>
+      <RemotePicker label="Board" value={boardId} onChange={setBoardId} load={activeBoards} name={nameOf} none="No board" />
+      <RemotePicker label="Level" value={levelId} onChange={setLevelId} load={activeLevels} name={nameOf} none="No level" />
+      <ProblemCallout problem={action.problem} />
+      <Button type="button" size="sm" variant="secondary" disabled={action.pending} onClick={() => void add()}>
+        Add programme
+      </Button>
+    </div>
   );
 }
 
@@ -287,6 +323,13 @@ function SyllabusDetail({ id, onBack }: { id: string; onBack: () => void }) {
               <span>{s.academicYear}</span>·<span>{programmeLabel(s.programme)}</span>
               <ActiveBadge active={s.isActive} />
             </p>
+            <YearDates
+              key={"dates:" + s.edit}
+              syllabus={s}
+              pending={action.pending}
+              onSave={(dates) => action.run(() => taxonomyApi.update("syllabi", s.id, { name: s.name, ...dates, expectedEdit: s.edit }), "Academic year dates saved")}
+              onSaved={syllabus.reload}
+            />
             <div className="flex flex-wrap gap-2">
               <ConfirmButton
                 label={s.isActive ? "Archive syllabus" : "Restore syllabus"}
@@ -352,6 +395,79 @@ function SyllabusDetail({ id, onBack }: { id: string; onBack: () => void }) {
         </>
       )}
     </section>
+  );
+}
+
+type Period = { startsOn: string; endsOn: string };
+const periodProblem = ({ startsOn, endsOn }: Period) =>
+  !startsOn !== !endsOn ? "Enter both days, or neither." : startsOn && endsOn <= startsOn ? "The year must end after it starts." : null;
+
+function PeriodFields({ value, onChange, error }: { value: Period; onChange: (value: Period) => void; error?: string }) {
+  return (
+    <>
+      <Field label="Year starts on" error={error} hint="Optional. With both days, institutions can leave out questions they used in the current academic year.">
+        {(p) => <Input {...p} type="date" value={value.startsOn} onChange={(e) => onChange({ ...value, startsOn: e.target.value })} />}
+      </Field>
+      <Field label="Year ends on">
+        {(p) => <Input {...p} type="date" min={value.startsOn || undefined} value={value.endsOn} onChange={(e) => onChange({ ...value, endsOn: e.target.value })} />}
+      </Field>
+    </>
+  );
+}
+
+/** When the academic year runs. Nothing is assumed from its name. */
+function YearDates({
+  syllabus,
+  pending,
+  onSave,
+  onSaved,
+}: {
+  syllabus: Syllabus;
+  pending: boolean;
+  onSave: (dates: { startsOn: string | null; endsOn: string | null }) => Promise<unknown>;
+  onSaved: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState<Period>({ startsOn: syllabus.startsOn ?? "", endsOn: syllabus.endsOn ?? "" });
+  const [error, setError] = useState("");
+  if (!editing)
+    return (
+      <div className="flex flex-wrap items-center gap-x-2 text-sm">
+        <p>
+          {syllabus.startsOn && syllabus.endsOn
+            ? `Academic year: ${formatLocalDate(syllabus.startsOn)} to ${formatLocalDate(syllabus.endsOn)}`
+            : "The dates of the academic year are not entered, so institutions cannot leave out questions used in the current one."}
+        </p>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(true)}>
+          {syllabus.startsOn ? "Change dates" : "Enter dates"}
+        </Button>
+      </div>
+    );
+  return (
+    <form
+      noValidate
+      aria-label="Academic year dates"
+      className="grid items-start gap-3 sm:grid-cols-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const problem = periodProblem(value);
+        setError(problem ?? "");
+        if (problem) return;
+        void onSave({ startsOn: value.startsOn || null, endsOn: value.endsOn || null }).then((done) => {
+          if (done) onSaved();
+        });
+      }}
+    >
+      <PeriodFields value={value} onChange={setValue} error={error} />
+      <div className="flex gap-2 sm:col-span-2">
+        <Button type="submit" size="sm" disabled={pending}>
+          Save dates
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -581,21 +697,40 @@ function EditionSearch({ versionId, onPick }: { versionId: string; onPick: (offe
 
 function AddSubject({ version, onAdded }: { version: Version; onAdded: (o: Offering) => void }) {
   const [subjectId, setSubjectId] = useState("");
+  const [name, setName] = useState<string | null>(null);
+  const [created, setCreated] = useState(0);
+  const owner = useContext(OwnerContext);
   const action = useAction();
   const used = new Set(version.offerings.map((o) => o.subject.id));
+  const slug = slugify(name?.trim() ?? "");
+  async function add(id: string) {
+    const o = await action.run(() => taxonomyApi.addOffering(version.id, id), "Subject added");
+    if (!o) return;
+    setSubjectId("");
+    setName(null);
+    onAdded(o);
+  }
+  /** Subjects are a shared catalogue only the Owner changes; the server enforces it too. */
+  async function create() {
+    const subject = await action.run(() => taxonomyApi.create<Subject>("subjects", { name: name!.trim(), slug }));
+    if (!subject) return;
+    // Listed from now on, even if adding it to this edition fails.
+    setCreated((n) => n + 1);
+    setSubjectId(subject.id);
+    setName(null);
+    await add(subject.id);
+  }
+  const guidance = (text: string) => <p className="mt-1 text-xs">{text}</p>;
+  const askOwner = "Ask the Owner to add the subject in Catalogue, under Subjects.";
   return (
     <form
       aria-label="Add subject to edition"
       className="space-y-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!subjectId) return;
-        void action.run(() => taxonomyApi.addOffering(version.id, subjectId), "Subject added").then((o) => {
-          if (o) {
-            setSubjectId("");
-            onAdded(o);
-          }
-        });
+        if (name !== null) {
+          if (slug && !action.pending) void create();
+        } else if (subjectId) void add(subjectId);
       }}
     >
       <RemotePicker<Subject>
@@ -606,11 +741,54 @@ function AddSubject({ version, onAdded }: { version: Version; onAdded: (o: Offer
         name={nameOf}
         exclude={used}
         none="Choose…"
+        scope={String(created)}
+        disabled={name !== null}
+        emptyContent={guidance(owner ? "No subjects exist yet. Create the first one below." : "No subjects exist yet. " + askOwner)}
+        exhaustedContent={guidance("Every existing subject is already in this edition. " + (owner ? "Create another below if you need one." : askOwner))}
       />
       <ProblemCallout problem={action.problem} />
-      <Button type="submit" size="sm" disabled={action.pending || !subjectId}>
-        Add subject
-      </Button>
+      {name === null ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="sm" disabled={action.pending || !subjectId}>
+            Add subject
+          </Button>
+          {owner && (
+            <Button size="sm" variant="secondary" disabled={action.pending} onClick={() => setName("")}>
+              Create a new subject
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-2 rounded-lg border border-line p-3">
+          <Field
+            label="New subject name"
+            required
+            hint={
+              name.trim() && !slug
+                ? "Add this subject in Catalogue, where you can choose its web address."
+                : "For example Physics. It joins the shared catalogue and this edition."
+            }
+          >
+            {(p) => <Input {...p} autoFocus maxLength={120} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />}
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={action.pending || name.trim().length < 2 || !slug}>
+              Create and add
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={action.pending}
+              onClick={() => {
+                setName(null);
+                action.clear();
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
     </form>
   );
 }
@@ -662,7 +840,7 @@ function OfferingOutline({
             <ConfirmButton
               label="Remove"
               title={`Remove ${o.label} from this draft?`}
-              description={`Its ${o.chapters.length} chapters and their topics are removed from this draft edition too.`}
+              description={o.chapters.length ? `Its ${counted(o.chapters.length, "chapter")} and their topics are removed from this draft edition too.` : "It has no chapters yet."}
               confirmLabel="Remove"
               danger
               disabled={action.pending}
@@ -746,7 +924,7 @@ function ChapterItem({
         onRemove={() =>
           action.run(() => taxonomyApi.removeChapter(chapter.id, chapter.edit).then(() => true), "Chapter removed")
         }
-        removeNote={`Its ${chapter.topics.length} topics are removed too.`}
+        removeNote={chapter.topics.length ? `Its ${counted(chapter.topics.length, "topic")} ${chapter.topics.length === 1 ? "is" : "are"} removed too.` : undefined}
         onChanged={onChanged}
         heading
       />

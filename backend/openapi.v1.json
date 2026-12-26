@@ -3151,7 +3151,7 @@
         ]
       },
       "patch": {
-        "operationId": "TaxonomyController_renameSyllabus_v1",
+        "operationId": "TaxonomyController_updateSyllabus_v1",
         "parameters": [
           {
             "name": "id",
@@ -3167,7 +3167,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TaxonomyRenameDto"
+                "$ref": "#/components/schemas/UpdateSyllabusDto"
               }
             }
           }
@@ -5154,6 +5154,237 @@
         ]
       }
     },
+    "/api/v1/admin/institutions/{id}/name": {
+      "put": {
+        "operationId": "InstitutionAdminController_renameInstitution_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameInstitutionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}/logo": {
+      "post": {
+        "operationId": "InstitutionAdminController_uploadInstitutionLogo_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadLogoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_image: not a usable logo."
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict or logo_limit"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}/logo/remove": {
+      "post": {
+        "operationId": "InstitutionAdminController_removeInstitutionLogo_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandingEditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
+    "/api/v1/admin/institutions/{id}/logos/{logoId}": {
+      "get": {
+        "operationId": "InstitutionAdminController_institutionLogo_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "logoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image bytes."
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "logo_unavailable: the stored file is missing or damaged. Never replaced silently."
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institutions"
+        ]
+      }
+    },
     "/api/v1/institution/account": {
       "get": {
         "operationId": "InstitutionPortalController_institutionAccount_v1",
@@ -5177,6 +5408,189 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/branding": {
+      "get": {
+        "operationId": "InstitutionPortalController_institutionBranding_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionBrandingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "subscription_inactive or institution_only"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/branding/logo": {
+      "post": {
+        "operationId": "InstitutionPortalController_uploadOwnLogo_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadLogoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionBrandingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_image: not a usable logo."
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict or logo_limit"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/branding/logo/remove": {
+      "post": {
+        "operationId": "InstitutionPortalController_removeOwnLogo_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandingEditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstitutionBrandingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/branding/logos/{logoId}": {
+      "get": {
+        "operationId": "InstitutionPortalController_ownLogo_v1",
+        "parameters": [
+          {
+            "name": "logoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image bytes, of any version of the own logo."
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "logo_unavailable: the stored file is missing or damaged. Never replaced silently."
           },
           "429": {
             "description": "Rate limit exceeded"
@@ -6765,6 +7179,57 @@
                 "oldest"
               ]
             }
+          },
+          {
+            "name": "offeringIds",
+            "required": false,
+            "in": "query",
+            "description": "Limit the pool to these syllabus offerings (comma-separated UUIDs).",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "reusePolicy",
+            "required": false,
+            "in": "query",
+            "description": "Which of the institution's own earlier uses rule a question out. Only finalized and archived papers count. ALL: none does. DAYS_30, DAYS_90: the days before today, in India. YEAR: the current academic year. PAPERS: the papers named. USED: any use. YEAR needs versionId.",
+            "schema": {
+              "default": "ALL",
+              "type": "string",
+              "enum": [
+                "ALL",
+                "DAYS_30",
+                "DAYS_90",
+                "YEAR",
+                "PAPERS",
+                "USED"
+              ]
+            }
+          },
+          {
+            "name": "reusePaperIds",
+            "required": false,
+            "in": "query",
+            "description": "With PAPERS: those papers (comma-separated UUIDs).",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "showUsed",
+            "required": false,
+            "in": "query",
+            "description": "true: also list the questions the policy leaves out, each marked as such.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -7008,6 +7473,1827 @@
         "responses": {
           "200": {
             "description": "The image bytes."
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers": {
+      "get": {
+        "operationId": "PaperController_list_v1",
+        "parameters": [
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Without it, drafts and finalized papers. Archived papers only when asked for. USED: finalized and archived papers.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "FINAL",
+                "ARCHIVED",
+                "USED"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Words in the title.",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MANUAL",
+                "RANDOM",
+                "MIXED",
+                "EXPERT"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "By last change or finalization, or by title. Archiving does not count.",
+            "schema": {
+              "default": "recent",
+              "type": "string",
+              "enum": [
+                "recent",
+                "oldest",
+                "title"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperLibraryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      },
+      "post": {
+        "operationId": "PaperController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/draws": {
+      "post": {
+        "operationId": "PaperController_draw_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Questions for an unsaved draft, or the shortages that prevent the selection. Never part of a selection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "subscription_inactive or institution_only"
+          },
+          "404": {
+            "description": "Not a licensed category."
+          },
+          "409": {
+            "description": "bank_changed or request_reused"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/draws/availability": {
+      "post": {
+        "operationId": "PaperController_availability_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawScopeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Advisory counts for each rule. Nothing is reserved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleAvailability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/usage": {
+      "post": {
+        "operationId": "PaperController_usage_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The institution's own earlier uses of these questions. Nothing is changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperUsage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}": {
+      "get": {
+        "operationId": "PaperController_detail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      },
+      "put": {
+        "operationId": "PaperController_save_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict or paper_finalized"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/discard": {
+      "post": {
+        "operationId": "PaperController_discard_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperId"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/shuffle": {
+      "post": {
+        "operationId": "PaperController_shuffle_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New orders for sets B to D. Every earlier preview is out of date.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperEdit"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict or paper_finalized"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/finalize": {
+      "post": {
+        "operationId": "PaperController_finalize_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinalizeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The paper is frozen and its questions are recorded as used. Repeating the same request returns the same result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperFinalized"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "incomplete (errors lists the points), stale_preview, edit_conflict or paper_finalized. Nothing was changed."
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/archive": {
+      "post": {
+        "operationId": "PaperController_archive_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "invalid_transition: the paper is a draft"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/restore": {
+      "post": {
+        "operationId": "PaperController_restore_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "invalid_transition: the paper is a draft"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/duplicate": {
+      "post": {
+        "operationId": "PaperController_duplicate_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "A new draft, or the one this key already made. No use of a question is recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperCopy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "syllabus_inactive, request_reused (the key copied another paper) or copy_discarded (the copy it made is gone)"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints": {
+      "get": {
+        "operationId": "BlueprintAdminController_list_v1",
+        "parameters": [
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name contains.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "DRAFT: has a draft. PUBLISHED: offered to institutions. ALL excludes archived.",
+            "schema": {
+              "default": "ALL",
+              "type": "string",
+              "enum": [
+                "ALL",
+                "DRAFT",
+                "PUBLISHED",
+                "ARCHIVED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      },
+      "post": {
+        "operationId": "BlueprintAdminController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBlueprintDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Draft version 1.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintVersionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "duplicate or not_placeable"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints/facets": {
+      "get": {
+        "operationId": "BlueprintAdminController_facets_v1",
+        "parameters": [
+          {
+            "name": "categoryId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankPyqFacets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints/editions/{editionId}/outline": {
+      "get": {
+        "operationId": "BlueprintAdminController_outline_v1",
+        "parameters": [
+          {
+            "name": "editionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankOutline"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints/versions/{versionId}": {
+      "get": {
+        "operationId": "BlueprintAdminController_version_v1",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintVersionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      },
+      "put": {
+        "operationId": "BlueprintAdminController_saveDraft_v1",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlueprintDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintVersionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict or version_sealed"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints/versions/{versionId}/discard": {
+      "post": {
+        "operationId": "BlueprintAdminController_discardDraft_v1",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintId"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict, or not possible in this state"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints/versions/{versionId}/availability": {
+      "post": {
+        "operationId": "BlueprintAdminController_availability_v1",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether the questions published now can fill the saved version. Advisory.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplyCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints/versions/{versionId}/publish": {
+      "post": {
+        "operationId": "BlueprintAdminController_publishVersion_v1",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintVersionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "incomplete with field errors, or edit_conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints/versions/{versionId}/withdraw": {
+      "post": {
+        "operationId": "BlueprintAdminController_withdrawVersion_v1",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintVersionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict, or not possible in this state"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints/{blueprintId}": {
+      "get": {
+        "operationId": "BlueprintAdminController_detail_v1",
+        "parameters": [
+          {
+            "name": "blueprintId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      },
+      "put": {
+        "operationId": "BlueprintAdminController_rename_v1",
+        "parameters": [
+          {
+            "name": "blueprintId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "duplicate or edit_conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints/{blueprintId}/history": {
+      "get": {
+        "operationId": "BlueprintAdminController_history_v1",
+        "parameters": [
+          {
+            "name": "blueprintId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints/{blueprintId}/versions": {
+      "post": {
+        "operationId": "BlueprintAdminController_startVersion_v1",
+        "parameters": [
+          {
+            "name": "blueprintId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "A draft copied from the chosen version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintVersionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "open_draft, not_placeable or edit_conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints/{blueprintId}/archive": {
+      "post": {
+        "operationId": "BlueprintAdminController_archiveBlueprint_v1",
+        "parameters": [
+          {
+            "name": "blueprintId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict, or not possible in this state"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/admin/blueprints/{blueprintId}/restore": {
+      "post": {
+        "operationId": "BlueprintAdminController_restoreBlueprint_v1",
+        "parameters": [
+          {
+            "name": "blueprintId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueprintDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "edit_conflict, or not possible in this state"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "blueprints"
+        ]
+      }
+    },
+    "/api/v1/institution/blueprints": {
+      "get": {
+        "operationId": "ExpertTemplateController_list_v1",
+        "parameters": [
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name contains.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "subscription_inactive or institution_only"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/blueprints/{versionId}": {
+      "get": {
+        "operationId": "ExpertTemplateController_detail_v1",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "template_unavailable"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/blueprints/{versionId}/availability": {
+      "post": {
+        "operationId": "ExpertTemplateController_availability_v1",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the questions published now can fill every section. Nothing is reserved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplyCheck"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request or proof"
@@ -8406,6 +10692,18 @@
           "academicYear": {
             "type": "string"
           },
+          "startsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "First day of the academic year, when entered."
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Its last day."
+          },
           "isActive": {
             "type": "boolean"
           },
@@ -8427,6 +10725,8 @@
           "updatedAt",
           "name",
           "academicYear",
+          "startsOn",
+          "endsOn",
           "isActive",
           "programme",
           "versions"
@@ -8461,6 +10761,18 @@
       "CreateSyllabusDto": {
         "type": "object",
         "properties": {
+          "startsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "First day of the academic year (Asia/Kolkata). Institutions can leave out questions used in the current one. Left out: unchanged. Null: not entered."
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Its last day, inclusive."
+          },
           "programmeId": {
             "type": "string",
             "format": "uuid"
@@ -8479,6 +10791,36 @@
         "required": [
           "programmeId",
           "academicYear",
+          "name"
+        ]
+      },
+      "UpdateSyllabusDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "First day of the academic year (Asia/Kolkata). Institutions can leave out questions used in the current one. Left out: unchanged. Null: not entered."
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Its last day, inclusive."
+          }
+        },
+        "required": [
+          "expectedEdit",
           "name"
         ]
       },
@@ -9257,6 +11599,27 @@
           "contactEmail"
         ]
       },
+      "InstitutionLogoView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "This version. Another image is another version."
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "width",
+          "height"
+        ]
+      },
       "InstitutionAccount": {
         "type": "object",
         "properties": {
@@ -9461,7 +11824,17 @@
           },
           "edit": {
             "type": "number",
-            "description": "Send back as expectedEdit to change categories."
+            "description": "Send back as expectedEdit to change categories, the name or the logo."
+          },
+          "logo": {
+            "nullable": true,
+            "description": "Printed on papers that are not finalized yet.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionLogoView"
+              }
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -9519,6 +11892,7 @@
           "suspendedAt",
           "suspensionReason",
           "edit",
+          "logo",
           "createdAt",
           "account",
           "invitation",
@@ -9599,6 +11973,63 @@
           "expectedEdit"
         ]
       },
+      "RenameInstitutionDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "expectedEdit": {
+            "type": "number",
+            "description": "The institution's edit counter, as last read."
+          }
+        },
+        "required": [
+          "name",
+          "expectedEdit"
+        ]
+      },
+      "UploadLogoDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number",
+            "description": "The institution's edit counter, as last read."
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "format": "byte",
+            "description": "The image bytes, base64-encoded: at most 2 MB, 32 to 6000 pixels a side. Stored as a PNG of at most 1000 pixels a side."
+          }
+        },
+        "required": [
+          "expectedEdit",
+          "mimeType",
+          "data"
+        ]
+      },
+      "BrandingEditDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number",
+            "description": "The institution's edit counter, as last read."
+          }
+        },
+        "required": [
+          "expectedEdit"
+        ]
+      },
       "InstitutionIdentity": {
         "type": "object",
         "properties": {
@@ -9663,6 +12094,33 @@
           "licensedCategories"
         ]
       },
+      "InstitutionBrandingView": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Changed by Photon Educare only."
+          },
+          "logo": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionLogoView"
+              }
+            ]
+          },
+          "edit": {
+            "type": "number",
+            "description": "Send back as expectedEdit to change the logo."
+          }
+        },
+        "required": [
+          "name",
+          "logo",
+          "edit"
+        ]
+      },
       "InstitutionCategoryList": {
         "type": "object",
         "properties": {
@@ -9721,6 +12179,12 @@
             "type": "string",
             "nullable": true
           },
+          "yearStartsOn": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "First day of the academic year that runs now. Null while its dates are not entered."
+          },
           "subjects": {
             "type": "array",
             "items": {
@@ -9735,6 +12199,7 @@
           "edition",
           "board",
           "level",
+          "yearStartsOn",
           "subjects"
         ]
       },
@@ -11353,6 +13818,65 @@
           "examSession"
         ]
       },
+      "UsedIn": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "FINAL",
+              "ARCHIVED"
+            ]
+          },
+          "usedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "usedAt"
+        ]
+      },
+      "QuestionUsage": {
+        "type": "object",
+        "properties": {
+          "uses": {
+            "type": "number",
+            "description": "Finalized and archived papers that hold it."
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "excluded": {
+            "type": "boolean",
+            "description": "The policy asked about leaves it out."
+          },
+          "papers": {
+            "description": "At most the latest five.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsedIn"
+            }
+          }
+        },
+        "required": [
+          "uses",
+          "lastUsedAt",
+          "excluded",
+          "papers"
+        ]
+      },
       "BankQuestionRow": {
         "type": "object",
         "properties": {
@@ -11452,6 +13976,16 @@
           },
           "excerpt": {
             "type": "string"
+          },
+          "usage": {
+            "nullable": true,
+            "description": "Null when never used.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuestionUsage"
+              }
+            ]
           }
         },
         "required": [
@@ -11470,7 +14004,8 @@
           "publishedAt",
           "placement",
           "pyq",
-          "excerpt"
+          "excerpt",
+          "usage"
         ]
       },
       "BankCounts": {
@@ -11514,6 +14049,16 @@
           },
           "counts": {
             "$ref": "#/components/schemas/BankCounts"
+          },
+          "excluded": {
+            "type": "number",
+            "description": "Matching questions that the policy leaves out, listed or not."
+          },
+          "since": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "The first day (Asia/Kolkata) whose uses count, for a policy with a period."
           }
         },
         "required": [
@@ -11521,7 +14066,9 @@
           "limit",
           "offset",
           "items",
-          "counts"
+          "counts",
+          "excluded",
+          "since"
         ]
       },
       "BankQuestion": {
@@ -11801,6 +14348,2683 @@
           "exams",
           "years"
         ]
+      },
+      "PaperTemplate": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "offered": {
+            "type": "boolean",
+            "description": "Whether this version is still published."
+          }
+        },
+        "required": [
+          "versionId",
+          "name",
+          "number",
+          "offered"
+        ]
+      },
+      "LibraryEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "presented": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number",
+            "description": "Calculated maximum in hundredths of a mark."
+          },
+          "changes": {
+            "type": "array",
+            "description": "What differs from the template this paper was copied from. Not empty: the paper is Customized. Always empty without a template.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SUBJECTS",
+                "DURATION",
+                "INSTRUCTIONS",
+                "SECTIONS",
+                "QUANTITIES",
+                "MARKS",
+                "OPTIONAL",
+                "DIFFICULTY",
+                "RULES",
+                "QUESTIONS"
+              ]
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string"
+          },
+          "subjects": {
+            "description": "Subject labels. Empty means all subjects of the edition.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "MANUAL",
+              "RANDOM",
+              "MIXED",
+              "EXPERT"
+            ],
+            "description": "Whether the questions were picked by hand, drawn at random, or both. EXPERT: copied from a Photon Expert template."
+          },
+          "template": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaperTemplate"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "FINAL",
+              "ARCHIVED"
+            ]
+          },
+          "setCount": {
+            "type": "number",
+            "description": "Sets A to D that the paper is printed in."
+          },
+          "examDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finalizedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "edit",
+          "presented",
+          "total",
+          "changes",
+          "title",
+          "categoryId",
+          "category",
+          "subjects",
+          "method",
+          "template",
+          "status",
+          "setCount",
+          "examDate",
+          "updatedAt",
+          "finalizedAt",
+          "archivedAt"
+        ]
+      },
+      "PaperLibraryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryEntry"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ]
+      },
+      "DifficultyCountsDto": {
+        "type": "object",
+        "properties": {
+          "EASY": {
+            "type": "number"
+          },
+          "MEDIUM": {
+            "type": "number"
+          },
+          "HARD": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "EASY",
+          "MEDIUM",
+          "HARD"
+        ]
+      },
+      "RuleDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 300
+          },
+          "difficulty": {
+            "nullable": true,
+            "description": "Exact numbers that add up to count. Null accepts any difficulty.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DifficultyCountsDto"
+              }
+            ]
+          },
+          "offeringId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "chapterIds": {
+            "description": "Any of these chapters.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "topicIds": {
+            "description": "Any of these topics.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "formats": {
+            "type": "array",
+            "description": "Any of these formats.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SINGLE",
+                "MULTIPLE",
+                "NUMERICAL",
+                "BLANK",
+                "MATCH",
+                "DESCRIPTIVE"
+              ]
+            }
+          },
+          "structures": {
+            "type": "array",
+            "description": "All must apply.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ASSERTION_REASON",
+                "STATEMENT",
+                "DIAGRAM",
+                "PASSAGE",
+                "CASE_STUDY",
+                "GRAPH"
+              ]
+            }
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "hi",
+              "kn"
+            ],
+            "nullable": true
+          },
+          "sources": {
+            "type": "array",
+            "description": "Any of these kinds of source.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "PYQ",
+                "TEXTBOOK",
+                "REFERENCE",
+                "ORIGINAL",
+                "OTHER"
+              ]
+            }
+          },
+          "pyq": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "true: only previous-year questions; false: none."
+          },
+          "pyqExam": {
+            "type": "string",
+            "maxLength": 160,
+            "nullable": true
+          },
+          "pyqYear": {
+            "type": "number",
+            "minimum": 1950,
+            "maximum": 2100,
+            "nullable": true
+          }
+        },
+        "required": [
+          "count"
+        ]
+      },
+      "DrawSectionDto": {
+        "type": "object",
+        "properties": {
+          "offeringId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTIPLE",
+              "NUMERICAL",
+              "BLANK",
+              "MATCH",
+              "DESCRIPTIVE"
+            ],
+            "nullable": true
+          },
+          "questions": {
+            "description": "Revisions that stay in the section.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rules": {
+            "nullable": true,
+            "description": "What to add to the section. Leave out to only keep its questions.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleDto"
+            }
+          }
+        },
+        "required": [
+          "questions"
+        ]
+      },
+      "ReuseDto": {
+        "type": "object",
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "DAYS_30",
+              "DAYS_90",
+              "YEAR",
+              "PAPERS",
+              "USED"
+            ],
+            "description": "Which of the institution's own earlier uses rule a question out. Only finalized and archived papers count. ALL: none does. DAYS_30, DAYS_90: the days before today, in India. YEAR: the current academic year. PAPERS: the papers named. USED: any use."
+          },
+          "paperIds": {
+            "description": "The institution's finalized or archived papers, with PAPERS and only then.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "policy"
+        ]
+      },
+      "ReplacedDto": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "generationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "revisionId"
+        ]
+      },
+      "ReplaceDto": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "number"
+          },
+          "questions": {
+            "description": "One question, or every question of one shared passage.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacedDto"
+            }
+          }
+        },
+        "required": [
+          "section",
+          "questions"
+        ]
+      },
+      "DrawDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sections": {
+            "description": "Every section of the paper, in order, so nothing in it is drawn twice.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawSectionDto"
+            }
+          },
+          "fill": {
+            "type": "boolean",
+            "description": "Count the questions already in a section towards its rules, and only add what is missing. Otherwise the rules' full numbers are added."
+          },
+          "reuse": {
+            "description": "Never draw a question this rules out. Left out, earlier uses do not matter.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReuseDto"
+              }
+            ]
+          },
+          "requestKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Chosen by the client. The same key and request return the same selection."
+          },
+          "replace": {
+            "nullable": true,
+            "description": "Instead of rules: draw others for these questions, by the rule that chose them or, for a question picked by hand, with the same chapter, format, difficulty and language.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplaceDto"
+              }
+            ]
+          },
+          "avoid": {
+            "description": "Questions (item ids) to choose again only if nothing else matches.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "categoryId",
+          "versionId",
+          "subjects",
+          "sections",
+          "requestKey"
+        ]
+      },
+      "QuestionContent": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTIPLE",
+              "NUMERICAL",
+              "BLANK",
+              "MATCH",
+              "DESCRIPTIVE"
+            ]
+          },
+          "structures": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ASSERTION_REASON",
+                "STATEMENT",
+                "DIAGRAM",
+                "PASSAGE",
+                "CASE_STUDY",
+                "GRAPH"
+              ]
+            }
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "EASY",
+              "MEDIUM",
+              "HARD"
+            ],
+            "nullable": true
+          },
+          "language": {
+            "type": "string"
+          },
+          "body": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Content document v1."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "right": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionView"
+            }
+          },
+          "passage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PassageView"
+              }
+            ]
+          },
+          "passageOrder": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "format",
+          "structures",
+          "difficulty",
+          "language",
+          "body",
+          "options",
+          "left",
+          "right",
+          "passage",
+          "passageOrder"
+        ]
+      },
+      "SelectedQuestion": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "number"
+          },
+          "generationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The random selection that chose this question. Null when picked by hand."
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offeringId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "format": {
+            "type": "string"
+          },
+          "difficulty": {
+            "type": "string",
+            "nullable": true
+          },
+          "passageId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "Empty for a finalized paper."
+          },
+          "content": {
+            "nullable": true,
+            "description": "Public prompt and options. Null for an unavailable revision.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuestionContent"
+              }
+            ]
+          }
+        },
+        "required": [
+          "revisionId",
+          "itemId",
+          "offeringId",
+          "format",
+          "difficulty",
+          "passageId",
+          "excerpt",
+          "content"
+        ]
+      },
+      "DrawnSection": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "number"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedQuestion"
+            }
+          }
+        },
+        "required": [
+          "section",
+          "questions"
+        ]
+      },
+      "ShortPlace": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "number"
+          },
+          "rule": {
+            "type": "number",
+            "description": "Position among the section's rules."
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "EASY",
+              "MEDIUM",
+              "HARD"
+            ],
+            "nullable": true
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "section",
+          "rule",
+          "difficulty",
+          "count"
+        ]
+      },
+      "DrawShortage": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "SUPPLY",
+              "SHARED",
+              "PASSAGES",
+              "LIMIT"
+            ],
+            "description": "SUPPLY: too few questions match. SHARED: the places compete for the same questions. PASSAGES: whole passages cannot make up the number. LIMIT: the search stopped before deciding."
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShortPlace"
+            }
+          },
+          "requested": {
+            "type": "number"
+          },
+          "available": {
+            "type": "number"
+          },
+          "inPassages": {
+            "type": "number",
+            "description": "Of those available, how many share a passage."
+          },
+          "blocked": {
+            "type": "number",
+            "description": "More match, but in passages with questions that do not, or longer than the number asked for."
+          },
+          "inPaper": {
+            "type": "number",
+            "description": "More match, but the paper already uses them."
+          },
+          "usedBefore": {
+            "type": "number",
+            "description": "More match, but the policy leaves them out because they were used before."
+          }
+        },
+        "required": [
+          "reason",
+          "places",
+          "requested",
+          "available",
+          "inPassages",
+          "blocked",
+          "inPaper",
+          "usedBefore"
+        ]
+      },
+      "DrawOutcome": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "SELECTED",
+              "INFEASIBLE",
+              "EXHAUSTED"
+            ],
+            "description": "INFEASIBLE: proven impossible with the questions published now. EXHAUSTED: not found within the search limit."
+          },
+          "repeated": {
+            "type": "number",
+            "description": "Avoided questions that had to be chosen again."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawnSection"
+            }
+          },
+          "shortages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawShortage"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "repeated",
+          "sections",
+          "shortages"
+        ]
+      },
+      "DrawScopeDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sections": {
+            "description": "Every section of the paper, in order, so nothing in it is drawn twice.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawSectionDto"
+            }
+          },
+          "fill": {
+            "type": "boolean",
+            "description": "Count the questions already in a section towards its rules, and only add what is missing. Otherwise the rules' full numbers are added."
+          },
+          "reuse": {
+            "description": "Never draw a question this rules out. Left out, earlier uses do not matter.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReuseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "categoryId",
+          "versionId",
+          "subjects",
+          "sections"
+        ]
+      },
+      "RuleCount": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "number"
+          },
+          "rule": {
+            "type": "number"
+          },
+          "placed": {
+            "type": "number",
+            "description": "With fill: questions already in the section that fill places of this rule."
+          },
+          "available": {
+            "type": "number"
+          },
+          "inPassages": {
+            "type": "number"
+          },
+          "usedBefore": {
+            "type": "number",
+            "description": "More match, but the policy leaves them out because they were used before."
+          },
+          "difficulty": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "language": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "section",
+          "rule",
+          "placed",
+          "available",
+          "inPassages",
+          "usedBefore",
+          "difficulty",
+          "language"
+        ]
+      },
+      "RuleAvailability": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleCount"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "UsageDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reuse": {
+            "$ref": "#/components/schemas/ReuseDto"
+          },
+          "questions": {
+            "description": "Revisions of the draft.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "categoryId",
+          "versionId",
+          "reuse",
+          "questions"
+        ]
+      },
+      "UsedQuestion": {
+        "type": "object",
+        "properties": {
+          "uses": {
+            "type": "number",
+            "description": "Finalized and archived papers that hold it."
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "excluded": {
+            "type": "boolean",
+            "description": "The policy asked about leaves it out."
+          },
+          "papers": {
+            "description": "At most the latest five.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsedIn"
+            }
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "uses",
+          "lastUsedAt",
+          "excluded",
+          "papers",
+          "revisionId",
+          "itemId"
+        ]
+      },
+      "PaperUsage": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "The first day (Asia/Kolkata) whose uses count, for a policy with a period."
+          },
+          "problem": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why the policy cannot be applied now. No question is then marked excluded."
+          },
+          "items": {
+            "description": "Only questions used at least once.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsedQuestion"
+            }
+          }
+        },
+        "required": [
+          "since",
+          "problem",
+          "items"
+        ]
+      },
+      "SavedSection": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "offeringId": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "number"
+          },
+          "negative": {
+            "type": "number"
+          },
+          "answerCount": {
+            "type": "number"
+          },
+          "rules": {
+            "nullable": true,
+            "description": "Random selection rules, kept with the section so it can be drawn again.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleDto"
+            }
+          },
+          "position": {
+            "type": "number"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedQuestion"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "instructions",
+          "marks",
+          "negative",
+          "position",
+          "questions"
+        ]
+      },
+      "PaperSetOrder": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ]
+          },
+          "order": {
+            "description": "At place n - 1: the number, in set A, of the question this set prints as number n.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "order"
+        ]
+      },
+      "PaperDetail": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "versionId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "examDate": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number",
+            "description": "Calculated from the sections, so it is best left out. A value other than the calculated one is refused."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "FINAL",
+              "ARCHIVED"
+            ],
+            "description": "A DRAFT is returned as it stands now; any other paper exactly as it was finalized, apart from its status and whether its template and edition are still current."
+          },
+          "finalizedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of everything the paper prints and how it was composed. Finalizing a draft must quote it."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "MANUAL",
+              "RANDOM",
+              "MIXED",
+              "EXPERT"
+            ]
+          },
+          "presented": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "category": {
+            "type": "string"
+          },
+          "template": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaperTemplate"
+              }
+            ]
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SUBJECTS",
+                "DURATION",
+                "INSTRUCTIONS",
+                "SECTIONS",
+                "QUANTITIES",
+                "MARKS",
+                "OPTIONAL",
+                "DIFFICULTY",
+                "RULES",
+                "QUESTIONS"
+              ]
+            }
+          },
+          "institutionName": {
+            "type": "string"
+          },
+          "logo": {
+            "nullable": true,
+            "description": "The logo printed on the paper. A finalized paper keeps its exact version.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstitutionLogoView"
+              }
+            ]
+          },
+          "footer": {
+            "type": "string",
+            "nullable": true,
+            "description": "Printed at the end of the paper. Null, except on papers finalized while there was one."
+          },
+          "version": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Edition, syllabus, programme labels and subject offerings."
+          },
+          "passages": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Passage versions keyed by UUID, shared by selected questions."
+          },
+          "sections": {
+            "description": "In the order of set A.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedSection"
+            }
+          },
+          "setCount": {
+            "type": "number"
+          },
+          "sets": {
+            "description": "The numbering of every set, for the paper, its answer key and its solutions alike. Finalizing keeps exactly these. A draft that asks for more sets than it has different orders lists only the possible ones.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaperSetOrder"
+            }
+          },
+          "reuse": {
+            "$ref": "#/components/schemas/ReuseDto"
+          }
+        },
+        "required": [
+          "categoryId",
+          "versionId",
+          "title",
+          "subtitle",
+          "instructions",
+          "subjects",
+          "id",
+          "edit",
+          "status",
+          "finalizedAt",
+          "archivedAt",
+          "updatedAt",
+          "digest",
+          "method",
+          "presented",
+          "total",
+          "category",
+          "template",
+          "changes",
+          "institutionName",
+          "logo",
+          "footer",
+          "version",
+          "passages",
+          "sections",
+          "setCount",
+          "sets",
+          "reuse"
+        ]
+      },
+      "PlacementDto": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "number"
+          },
+          "generationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The random selection that chose this question. Null when picked by hand."
+          }
+        },
+        "required": [
+          "revisionId"
+        ]
+      },
+      "SectionDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "offeringId": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "number"
+          },
+          "negative": {
+            "type": "number"
+          },
+          "answerCount": {
+            "type": "number"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlacementDto"
+            }
+          },
+          "rules": {
+            "nullable": true,
+            "description": "Random selection rules, kept with the section so it can be drawn again.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "instructions",
+          "marks",
+          "negative",
+          "questions"
+        ]
+      },
+      "PaperDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "versionId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "examDate": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number",
+            "description": "Calculated from the sections, so it is best left out. A value other than the calculated one is refused."
+          },
+          "expectedEdit": {
+            "type": "number"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SectionDto"
+            }
+          },
+          "blueprintVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The published template version a new paper is copied from. A saved paper keeps it: leave it out, or send the same one."
+          },
+          "setCount": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 4,
+            "description": "How many sets, A to D, to print: the same questions in different orders. Left out, a saved paper keeps its number and a new one has one set."
+          },
+          "reuse": {
+            "description": "Which used questions the paper leaves out. Left out, a saved paper keeps its choice and a new one leaves none out.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReuseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "categoryId",
+          "versionId",
+          "title",
+          "subtitle",
+          "instructions",
+          "subjects",
+          "expectedEdit",
+          "sections"
+        ]
+      },
+      "PaperSaved": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "presented": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number",
+            "description": "Calculated maximum in hundredths of a mark."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "description": "What differs from the template this paper was copied from. Not empty: the paper is Customized. Always empty without a template.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SUBJECTS",
+                "DURATION",
+                "INSTRUCTIONS",
+                "SECTIONS",
+                "QUANTITIES",
+                "MARKS",
+                "OPTIONAL",
+                "DIFFICULTY",
+                "RULES",
+                "QUESTIONS"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "edit",
+          "presented",
+          "total",
+          "issues",
+          "changes"
+        ]
+      },
+      "DiscardDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "expectedEdit"
+        ]
+      },
+      "PaperId": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "PaperEdit": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "edit"
+        ]
+      },
+      "FinalizeDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The digest returned with the draft that was previewed."
+          }
+        },
+        "required": [
+          "expectedEdit",
+          "digest"
+        ]
+      },
+      "PaperFinalized": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "FINAL",
+              "ARCHIVED"
+            ],
+            "description": "Only a DRAFT can be edited. A FINAL paper can be ARCHIVED and restored."
+          },
+          "finalizedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of everything the paper prints and how it was composed."
+          }
+        },
+        "required": [
+          "id",
+          "edit",
+          "status",
+          "finalizedAt",
+          "archivedAt",
+          "digest"
+        ]
+      },
+      "PaperStatus": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "FINAL",
+              "ARCHIVED"
+            ],
+            "description": "Only a DRAFT can be edited. A FINAL paper can be ARCHIVED and restored."
+          },
+          "finalizedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "edit",
+          "status",
+          "finalizedAt",
+          "archivedAt"
+        ]
+      },
+      "DuplicateDto": {
+        "type": "object",
+        "properties": {
+          "requestKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Chosen by the client for one copy. Repeating a request with its key returns that copy; a new key makes another."
+          }
+        },
+        "required": [
+          "requestKey"
+        ]
+      },
+      "PaperCopy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edit": {
+            "type": "number"
+          },
+          "unavailable": {
+            "type": "number",
+            "description": "Questions that must be replaced: no longer eligible."
+          },
+          "templateDropped": {
+            "type": "boolean",
+            "description": "The source named a template that is not offered now, so the copy names none."
+          },
+          "usedBefore": {
+            "type": "number",
+            "description": "Questions that the copied choice of used questions rules out now."
+          }
+        },
+        "required": [
+          "id",
+          "edit",
+          "unavailable",
+          "templateDropped",
+          "usedBefore"
+        ]
+      },
+      "BlueprintCategory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isActive"
+        ]
+      },
+      "BlueprintEdition": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edition": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "academicYear": {
+            "type": "string"
+          },
+          "board": {
+            "type": "string",
+            "nullable": true
+          },
+          "level": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "versionId",
+          "edition",
+          "state",
+          "name",
+          "academicYear",
+          "board",
+          "level"
+        ]
+      },
+      "BlueprintVersionSummary": {
+        "type": "object",
+        "properties": {
+          "minutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "presented": {
+            "type": "number"
+          },
+          "toAnswer": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number",
+            "description": "Hundredths of a mark."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "RETIRED"
+            ]
+          },
+          "edit": {
+            "type": "number"
+          },
+          "edition": {
+            "$ref": "#/components/schemas/BlueprintEdition"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "editedBy": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "publishedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              }
+            ]
+          },
+          "retiredBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "retiredAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "retireReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "minutes",
+          "presented",
+          "toAnswer",
+          "total",
+          "id",
+          "number",
+          "state",
+          "edit",
+          "edition",
+          "createdBy",
+          "editedBy",
+          "publishedBy",
+          "retiredBy",
+          "createdAt",
+          "updatedAt",
+          "publishedAt",
+          "retiredAt",
+          "retireReason"
+        ]
+      },
+      "BlueprintRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "category": {
+            "$ref": "#/components/schemas/BlueprintCategory"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "versions": {
+            "description": "The published version and the draft, where there are any; else the newest.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlueprintVersionSummary"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isActive",
+          "category",
+          "updatedAt",
+          "versions"
+        ]
+      },
+      "BlueprintPage": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlueprintRow"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ]
+      },
+      "CreateBlueprintDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An active syllabus edition."
+          }
+        },
+        "required": [
+          "name",
+          "categoryId",
+          "versionId"
+        ]
+      },
+      "SavedBlueprintSection": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "offeringId": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "number"
+          },
+          "negative": {
+            "type": "number"
+          },
+          "answerCount": {
+            "type": "number"
+          },
+          "rules": {
+            "nullable": true,
+            "description": "Random selection rules, kept with the section so it can be drawn again.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "instructions",
+          "marks",
+          "negative"
+        ]
+      },
+      "BlueprintIssue": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Path of the field to correct."
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ]
+      },
+      "UnresolvedChoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SUBJECT",
+              "CHAPTER",
+              "TOPIC"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "section": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null: the blueprint's subjects."
+          },
+          "rule": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null: the section's subject."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "section",
+          "rule"
+        ]
+      },
+      "BlueprintVersionDetail": {
+        "type": "object",
+        "properties": {
+          "minutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "presented": {
+            "type": "number"
+          },
+          "toAnswer": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number",
+            "description": "Hundredths of a mark."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "RETIRED"
+            ]
+          },
+          "edit": {
+            "type": "number"
+          },
+          "edition": {
+            "$ref": "#/components/schemas/BlueprintEdition"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "editedBy": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "publishedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              }
+            ]
+          },
+          "retiredBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "retiredAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "retireReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "blueprint": {
+            "$ref": "#/components/schemas/Named"
+          },
+          "category": {
+            "$ref": "#/components/schemas/BlueprintCategory"
+          },
+          "description": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "maximum": {
+            "type": "number",
+            "nullable": true
+          },
+          "digest": {
+            "type": "string",
+            "nullable": true,
+            "description": "SHA-256 of published content."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedBlueprintSection"
+            }
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Names of the subjects, chapters and topics mentioned, by id."
+          },
+          "issues": {
+            "description": "What to correct before a draft can be published. Empty otherwise.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlueprintIssue"
+            }
+          },
+          "offered": {
+            "type": "boolean",
+            "description": "Whether licensed institutions can use this version now."
+          },
+          "unresolved": {
+            "description": "Choices of the copied version that this edition does not have. The draft cannot be published until each is decided.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnresolvedChoice"
+            }
+          }
+        },
+        "required": [
+          "minutes",
+          "presented",
+          "toAnswer",
+          "total",
+          "id",
+          "number",
+          "state",
+          "edit",
+          "edition",
+          "createdBy",
+          "editedBy",
+          "publishedBy",
+          "retiredBy",
+          "createdAt",
+          "updatedAt",
+          "publishedAt",
+          "retiredAt",
+          "retireReason",
+          "blueprint",
+          "category",
+          "description",
+          "source",
+          "subjects",
+          "instructions",
+          "maximum",
+          "digest",
+          "sections",
+          "labels",
+          "issues",
+          "offered",
+          "unresolved"
+        ]
+      },
+      "BlueprintSectionDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "offeringId": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "number"
+          },
+          "negative": {
+            "type": "number"
+          },
+          "answerCount": {
+            "type": "number"
+          },
+          "rules": {
+            "nullable": true,
+            "description": "Random selection rules, kept with the section so it can be drawn again.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "instructions",
+          "marks",
+          "negative"
+        ]
+      },
+      "KeptUnresolvedDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "section": {
+            "type": "number",
+            "nullable": true,
+            "description": "Where its section is now."
+          },
+          "rule": {
+            "type": "number",
+            "nullable": true,
+            "description": "Where its rule is now."
+          }
+        },
+        "required": [
+          "id",
+          "section",
+          "rule"
+        ]
+      },
+      "BlueprintDraftDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number",
+            "description": "The edit counter that was loaded."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Shown to institutions."
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Where the pattern comes from and who verified it. Never shown to institutions."
+          },
+          "subjects": {
+            "description": "Empty means all subjects of the edition.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minutes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10080,
+            "nullable": true
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "maximum": {
+            "type": "number",
+            "nullable": true,
+            "description": "Hundredths of a mark. Must equal the sections' total to publish."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlueprintSectionDto"
+            }
+          },
+          "unresolved": {
+            "description": "Unresolved choices of the saved draft that stay open.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeptUnresolvedDto"
+            }
+          },
+          "resolved": {
+            "description": "Ids of unresolved choices the author has decided on. Every one of the saved draft must be named here or in `unresolved`.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "expectedEdit",
+          "description",
+          "source",
+          "subjects",
+          "instructions",
+          "sections"
+        ]
+      },
+      "ExpectedDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number",
+            "description": "The edit counter that was loaded."
+          }
+        },
+        "required": [
+          "expectedEdit"
+        ]
+      },
+      "BlueprintId": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "removed": {
+            "type": "boolean",
+            "description": "The blueprint had no other version and was removed with its draft."
+          }
+        },
+        "required": [
+          "id",
+          "removed"
+        ]
+      },
+      "SupplyCheck": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "SELECTED",
+              "INFEASIBLE",
+              "EXHAUSTED"
+            ],
+            "description": "SELECTED: every section can be filled with the questions published now."
+          },
+          "shortages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrawShortage"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "shortages"
+        ]
+      },
+      "WithdrawDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number",
+            "description": "The edit counter that was loaded."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "expectedEdit",
+          "reason"
+        ]
+      },
+      "BlueprintDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "category": {
+            "$ref": "#/components/schemas/BlueprintCategory"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "versions": {
+            "description": "The published version and the draft, where there are any; else the newest.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlueprintVersionSummary"
+            }
+          },
+          "edit": {
+            "type": "number"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isActive",
+          "category",
+          "updatedAt",
+          "versions",
+          "edit",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "BlueprintEvent": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              }
+            ]
+          },
+          "number": {
+            "type": "number",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "action",
+          "actor",
+          "number",
+          "reason",
+          "createdAt"
+        ]
+      },
+      "BlueprintHistory": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "The newest 100 events.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlueprintEvent"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "RenameDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "expectedEdit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "expectedEdit"
+        ]
+      },
+      "NewVersionDto": {
+        "type": "object",
+        "properties": {
+          "expectedEdit": {
+            "type": "number",
+            "description": "The edit counter that was loaded."
+          },
+          "fromId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The version of this blueprint to copy."
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Another active syllabus edition of the category. Leave out to keep the edition."
+          }
+        },
+        "required": [
+          "expectedEdit",
+          "fromId"
+        ]
+      },
+      "TemplateRow": {
+        "type": "object",
+        "properties": {
+          "minutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "presented": {
+            "type": "number"
+          },
+          "toAnswer": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number",
+            "description": "Hundredths of a mark."
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/Named"
+          },
+          "edition": {
+            "$ref": "#/components/schemas/BlueprintEdition"
+          },
+          "subjects": {
+            "description": "Subject labels. Empty means all subjects of the edition.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sections": {
+            "type": "number"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "minutes",
+          "presented",
+          "toAnswer",
+          "total",
+          "versionId",
+          "name",
+          "number",
+          "description",
+          "category",
+          "edition",
+          "subjects",
+          "sections",
+          "publishedAt"
+        ]
+      },
+      "TemplatePage": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateRow"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ]
+      },
+      "TemplateDetail": {
+        "type": "object",
+        "properties": {
+          "minutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "presented": {
+            "type": "number"
+          },
+          "toAnswer": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number",
+            "description": "Hundredths of a mark."
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/Named"
+          },
+          "edition": {
+            "$ref": "#/components/schemas/BlueprintEdition"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "subjects": {
+            "description": "Subject ids. Empty means all subjects.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedBlueprintSection"
+            }
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Names of the subjects, chapters and topics mentioned, by id."
+          },
+          "yearStartsOn": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "First day of the academic year that runs now. Null while its dates are not entered."
+          }
+        },
+        "required": [
+          "minutes",
+          "presented",
+          "toAnswer",
+          "total",
+          "versionId",
+          "name",
+          "number",
+          "description",
+          "category",
+          "edition",
+          "publishedAt",
+          "subjects",
+          "instructions",
+          "maximum",
+          "sections",
+          "labels",
+          "yearStartsOn"
+        ]
+      },
+      "SupplyDto": {
+        "type": "object",
+        "properties": {
+          "reuse": {
+            "description": "Count only questions this leaves available. Left out: every question.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReuseDto"
+              }
+            ]
+          }
+        }
       },
       "FieldErrorSchema": {
         "type": "object",

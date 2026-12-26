@@ -1,6 +1,6 @@
 "use client";
 
-import { identityApi } from "./identity-client";
+import { identityApi, identityUpload } from "./identity-client";
 
 /**
  * Institutional access (Photon Exam Phase 4.1). Everything here is decided by the server:
@@ -36,14 +36,29 @@ export type CategoryDetail = {
     edition: number;
     board: string | null;
     level: string | null;
+    /** First day of the academic year that runs now; null while its dates are not entered. */
+    yearStartsOn: string | null;
     subjects: { id: string; label: string; chapterCount: number }[];
   }[];
 };
+
+/** One version of a logo. The bytes are private and read through `logoUrl`. */
+export type Logo = { id: string; width: number; height: number };
+/** What is printed on papers that are not finalized yet. */
+export type Branding = { name: string; logo: Logo | null; edit: number };
+export const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
+export const LOGO_BYTES = 2 * 1024 * 1024;
+type NewLogo = { mimeType: string; data: string; expectedEdit: number };
+type Progress = (sent: number) => void;
 
 export const institutionPortal = {
   overview: () => identityApi<InstitutionOverview>("institution/account"),
   categories: () => identityApi<{ items: CategoryRef[] }>("institution/categories"),
   category: (id: string) => identityApi<CategoryDetail>("institution/categories/" + encodeURIComponent(id)),
+  branding: () => identityApi<Branding>("institution/branding"),
+  uploadLogo: (logo: NewLogo, onProgress: Progress) => identityUpload<Branding>("institution/branding/logo", logo, onProgress),
+  removeLogo: (expectedEdit: number) => identityApi<Branding>("institution/branding/logo/remove", "POST", { expectedEdit }),
+  logoUrl: (logoId: string) => "/api/v1/institution/branding/logos/" + encodeURIComponent(logoId),
 };
 
 // ----------------------------------------------------------------------------
@@ -69,6 +84,7 @@ export type InstitutionDetail = {
   suspendedAt: string | null;
   suspensionReason: string | null;
   edit: number;
+  logo: Logo | null;
   createdAt: string;
   account: { status: string; createdAt: string; lastLoginAt: string | null } | null;
   invitation: {
@@ -121,6 +137,11 @@ export const institutionAdmin = {
     admin<InstitutionDetail>(`${id}/periods/${periodId}/cancel`, "POST", { reason }),
   replaceCategories: (id: string, categoryIds: string[], expectedEdit: number) =>
     admin<InstitutionDetail>(`${id}/categories`, "PUT", { categoryIds, expectedEdit }),
+  rename: (id: string, name: string, expectedEdit: number) => admin<InstitutionDetail>(`${id}/name`, "PUT", { name, expectedEdit }),
+  uploadLogo: (id: string, logo: NewLogo, onProgress: Progress) =>
+    identityUpload<InstitutionDetail>(`admin/institutions/${id}/logo`, logo, onProgress),
+  removeLogo: (id: string, expectedEdit: number) => admin<InstitutionDetail>(`${id}/logo/remove`, "POST", { expectedEdit }),
+  logoUrl: (id: string, logoId: string) => `/api/v1/admin/institutions/${id}/logos/${encodeURIComponent(logoId)}`,
 };
 
 // ----------------------------------------------------------------------------
@@ -142,6 +163,10 @@ export const formatLocalDate = (date: string) => dateFormat.format(new Date(date
 /** An instant in India time, e.g. for invitation expiry. */
 export const formatInstant = (instant: string) => instantFormat.format(new Date(instant)) + " IST";
 
+const dayFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+/** The day of an instant in India: "12 Dec 2026". */
+export const formatDay = (instant: string) => dayFormat.format(new Date(instant));
+
 /** One line describing a subscription, for lists and the institution's own page. */
 export function subscriptionSummary(s: SubscriptionStatus) {
   switch (s.state) {
@@ -152,7 +177,7 @@ export function subscriptionSummary(s: SubscriptionStatus) {
     case "expired":
       return s.last ? `Ended ${formatLocalDate(s.last.endDate)}` : "Ended";
     default:
-      return "No subscription yet";
+      return "Not active";
   }
 }
 export const subscriptionTone = (state: SubscriptionState) =>

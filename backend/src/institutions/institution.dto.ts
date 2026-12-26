@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional, PickType } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
 import {
   ArrayMaxSize,
@@ -16,6 +16,8 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
+
+import { LOGO_TYPES } from "./logo-image.js";
 
 const trim = ({ value }: { value: unknown }) => (typeof value === "string" ? value.trim() : value);
 // Empty query parameters mean "not given".
@@ -79,6 +81,41 @@ export class CreateInstitutionDto {
   @IsEmail()
   @MaxLength(320)
   contactEmail!: string;
+}
+
+const expectedEdit = {
+  type: Number,
+  description: "The institution's edit counter, as last read.",
+} as const;
+
+export class BrandingEditDto {
+  @ApiProperty(expectedEdit)
+  @IsInt()
+  @Min(0)
+  expectedEdit!: number;
+}
+
+export class RenameInstitutionDto extends PickType(CreateInstitutionDto, ["name"]) {
+  @ApiProperty(expectedEdit)
+  @IsInt()
+  @Min(0)
+  expectedEdit!: number;
+}
+
+export class UploadLogoDto extends BrandingEditDto {
+  @ApiProperty({ enum: LOGO_TYPES })
+  @IsIn(LOGO_TYPES)
+  mimeType!: string;
+
+  @ApiProperty({
+    type: String,
+    format: "byte",
+    description:
+      "The image bytes, base64-encoded: at most 2 MB, 32 to 6000 pixels a side. Stored as a PNG of at most 1000 pixels a side.",
+  })
+  @IsString()
+  @MaxLength(2_800_000)
+  data!: string;
 }
 
 export class InstitutionReasonDto {

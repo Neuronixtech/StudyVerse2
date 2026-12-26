@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { mailLink } from "./mail.js";
-import { authenticatorOptions, indiaDate, noteApiUse, ownerLogin, publishedCategory, send } from "./owner.js";
+import { authenticatorOptions, freshRateWindow, indiaDate, noteApiUse, ownerLogin, publishedCategory, send } from "./owner.js";
 
 // The owner-setup project (owner.setup.ts) enrolls the Owner's passkey with the one-time setup
 // code before this file runs; each test here signs the Owner in with that passkey on its own.
@@ -75,7 +75,8 @@ test("the Owner builds a syllabus; Staff with taxonomy.manage edits it until rev
   context,
   browser,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
+  await freshRateWindow(page);
   await ownerLogin(page, await context.newCDPSession(page));
   const t = randomUUID().slice(0, 6);
   const category = "Category " + t;
@@ -104,11 +105,28 @@ test("the Owner builds a syllabus; Staff with taxonomy.manage edits it until rev
   // Syllabus, draft edition, subject, chapter and topic.
   await page.getByRole("tab", { name: "Syllabi" }).click();
   const create = page.getByRole("form", { name: "Create syllabus" });
-  await create.getByLabel("Exam category").selectOption({ label: category });
+  // The category field searches the API as the Owner types; the programme waits for a choice.
+  await expect(create.getByLabel("Programme")).toBeDisabled();
+  const searched = page.waitForResponse((r) => {
+    const url = new URL(r.url());
+    return url.pathname === "/api/v1/admin/taxonomy/categories" && url.searchParams.get("q") === category;
+  });
+  await create.getByLabel("Exam category").fill(category);
+  const found = await searched;
+  expect(found.status()).toBe(200);
+  const { items: matches } = (await found.json()) as { items: { id: string; name: string }[] };
+  expect(matches.map((match) => match.name)).toEqual([category]);
+  await create.getByRole("button", { name: category, exact: true }).click();
+  await expect(create.getByLabel("Exam category")).toHaveValue(category);
+  await expect(create.getByLabel("Programme")).toBeEnabled();
   await create.getByLabel("Programme").selectOption({ label: `${category} · Any board · All levels` });
   await create.getByLabel("Academic year").fill("2026-27");
   await create.getByLabel("Name").fill(syllabus);
+  const creating = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/admin/taxonomy/syllabi"));
   await create.getByRole("button", { name: "Create syllabus" }).click();
+  const made = await creating;
+  expect(made.status()).toBe(201);
+  expect(await made.json()).toMatchObject({ name: syllabus, programme: { category: { id: matches[0].id, name: category } } });
   await page.getByRole("button", { name: "New draft edition" }).click();
   await expect(page.getByRole("heading", { name: "Edition 1 Draft" })).toBeVisible();
   const addToEdition = page.getByRole("form", { name: "Add subject to edition" });
@@ -210,6 +228,29 @@ test("the Owner builds a syllabus; Staff with taxonomy.manage edits it until rev
   await page.getByRole("button", { name: new RegExp(syllabus) }).click();
   await expect(page.getByText("Kinematics in one dimension")).toBeVisible();
   await expect(page.getByText("Added after revocation")).toHaveCount(0);
+
+  // A category that is not in the catalogue yet: added from the syllabus form, with its first
+  // programme created in place, and no draft value lost on the way.
+  await page.goto("/admin/taxonomy");
+  const fresh = "Unlisted " + t;
+  const first = page.getByRole("form", { name: "Create syllabus" });
+  await first.getByLabel("Academic year").fill("2026-27");
+  await first.getByLabel("Name").fill("First " + syllabus);
+  await first.getByLabel("Exam category").fill(fresh);
+  await expect(first.getByText("No matching category.")).toBeVisible();
+  await first.getByRole("button", { name: `Add “${fresh}”` }).click();
+  await expect(first.getByText("Add the first programme for this category.", { exact: false })).toBeVisible();
+  const adding = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/admin/taxonomy/programmes"));
+  await first.getByRole("button", { name: "Add programme" }).click();
+  const programme = (await (await adding).json()) as { id: string };
+  await expect(first.getByLabel("Programme")).toHaveValue(programme.id);
+  await expect(first.getByLabel("Academic year")).toHaveValue("2026-27");
+  await expect(first.getByLabel("Name")).toHaveValue("First " + syllabus);
+  const opening = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/admin/taxonomy/syllabi"));
+  await first.getByRole("button", { name: "Create syllabus" }).click();
+  const opened = await opening;
+  expect(opened.status()).toBe(201);
+  expect(await opened.json()).toMatchObject({ programme: { id: programme.id, category: { name: fresh } } });
   // Learners are refused these APIs too: covered by the learner-edition run (signup.learner.ts).
 });
 
@@ -220,6 +261,8 @@ test("the Owner invites an institution; it sees only its licensed category until
   browser,
 }) => {
   test.setTimeout(180_000);
+  // Together with the tests above, this one passes the 240 requests a minute the API allows.
+  await freshRateWindow(page);
   await ownerLogin(page, await context.newCDPSession(page));
   const t = randomUUID().slice(0, 6);
   const neet = "NEET " + t;

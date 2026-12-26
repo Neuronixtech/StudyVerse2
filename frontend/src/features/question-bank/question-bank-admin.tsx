@@ -189,23 +189,23 @@ function ListBody({ abilities }: { abilities: QuestionAbilities }) {
           </div>
         ) : page.data.items.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-slate-500">
-            {filters.q || filters.categoryId || filters.status || filters.format || filters.difficulty ? "No questions match." : "No questions yet."}
+            {filters.q || filters.categoryId || filters.status || filters.format || filters.difficulty ? "No questions match these filters. Remove a filter or use fewer words." : abilities.write ? "No questions yet. Choose New question to write the first one." : "No questions yet."}
           </p>
         ) : (
           <ul className={page.loading ? "divide-y divide-line opacity-60" : "divide-y divide-line"} aria-busy={page.loading}>
             {page.data.items.map((q) => (
               <li key={q.id}>
-                <Link href={`/admin/question-bank/${q.id}`} className="flex flex-wrap items-start gap-3 px-5 py-4 hover:bg-slate-50 dark:hover:bg-white/5">
+                <Link href={`/admin/question-bank/${q.id}`} className="flex flex-col gap-3 px-4 py-4 hover:bg-slate-50 sm:flex-row sm:items-start sm:px-5 dark:hover:bg-white/5">
                   <span className="min-w-0 flex-1 space-y-1">
-                    <span className="line-clamp-2 block text-sm font-semibold text-fg" lang={q.head.language}>
+                    <span className="line-clamp-3 block text-sm font-semibold text-fg wrap-anywhere" lang={q.head.language}>
                       {q.head.excerpt || "(no text)"}
                     </span>
-                    <span className="block truncate text-xs text-slate-500">
+                    <span className="block text-xs text-slate-500 wrap-anywhere">
                       {q.placement.category.name} · {placementText(q.placement)}
                     </span>
                     <QuestionBadges question={q.head} />
                   </span>
-                  <span className="flex flex-col items-end gap-1 text-xs text-slate-500">
+                  <span className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 sm:flex-col sm:items-end">
                     {q.isArchived ? (
                       <Badge size="xs" tone="slate">
                         Archived
@@ -216,7 +216,7 @@ function ListBody({ abilities }: { abilities: QuestionAbilities }) {
                     {q.publishedNumber && q.head.state !== "PUBLISHED" && <span>v{q.publishedNumber} published</span>}
                     <span>Changed {formatInstant(q.updatedAt)}</span>
                   </span>
-                  <ArrowRight className="mt-1 size-4 text-slate-400" />
+                  <ArrowRight className="mt-1 hidden size-4 shrink-0 text-slate-400 sm:block" aria-hidden />
                 </Link>
               </li>
             ))}

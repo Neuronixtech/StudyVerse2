@@ -4,7 +4,11 @@ import helmet from "helmet";
 import { ProblemDetailsFilter } from "./common/errors/problem-details.filter.js";
 import { createValidationPipe } from "./common/errors/validation.js";
 import { json } from "express";
-import { MEDIA_UPLOAD_BODY_LIMIT, MEDIA_UPLOAD_PATH, type AppConfig } from "./config/app-config.js";
+import {
+  MEDIA_UPLOAD_BODY_LIMIT,
+  MEDIA_UPLOAD_PATHS,
+  type AppConfig,
+} from "./config/app-config.js";
 import { setupOpenApi } from "./openapi/openapi.js";
 
 /**
@@ -27,9 +31,9 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
   app.use(helmet());
 
   // JSON only, with a small body limit (§9.7). Larger or other bodies are refused. The
-  // question image upload alone accepts a larger JSON body; it is parsed first, and the
-  // general parser then leaves the already-read request alone.
-  app.use(MEDIA_UPLOAD_PATH, json({ limit: MEDIA_UPLOAD_BODY_LIMIT }));
+  // image uploads alone accept a larger JSON body; they are parsed first, and the general
+  // parser then leaves the already-read request alone.
+  app.use(MEDIA_UPLOAD_PATHS, json({ limit: MEDIA_UPLOAD_BODY_LIMIT }));
   app.useBodyParser("json", { limit: config.http.jsonBodyLimit });
 
   // Same-origin by default (§9.7, §12.3). Cross-origin access is only for exact,

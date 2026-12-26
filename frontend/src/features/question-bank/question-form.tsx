@@ -279,7 +279,7 @@ export function QuestionForm({
             />
           </div>
           {pick && answers && (
-            <label className="mt-1 flex items-center gap-1 text-xs font-semibold text-green-700">
+            <label className="mt-1 flex items-center gap-1 text-xs font-semibold text-green-700 dark:text-green-400">
               <input
                 type={pick.multiple ? "checkbox" : "radio"}
                 name="correct"
@@ -510,10 +510,10 @@ export function QuestionForm({
           <CardHeader title="Marks and source" />
           <div className="space-y-4 px-5 py-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Marks" hint="Default for papers; a paper may override it.">
+              <Field label="Marks" hint="Recorded with this question for reference. A paper uses the marks set for its section, unless changed there for one question.">
                 {(props) => <Input {...props} inputMode="decimal" value={marks} onChange={(e) => setMarks(e.target.value)} />}
               </Field>
-              <Field label="Negative marks">
+              <Field label="Negative marks" hint="Also for reference. Each section of a paper sets its own.">
                 {(props) => <Input {...props} inputMode="decimal" value={negativeMarks} onChange={(e) => setNegativeMarks(e.target.value)} />}
               </Field>
             </div>
@@ -560,16 +560,20 @@ export function QuestionForm({
               );
             })}
             {sources.length < 5 && (
-              <Button
-                type="button"
-                size="xs"
-                variant="secondary"
-                onClick={() =>
-                  setSources([...sources, { key: newId(), kind: "PYQ", examName: "", examYear: "", examSession: "", reference: "", originalId: "" }])
-                }
-              >
-                <Plus /> Add source (previous-year question, textbook…)
-              </Button>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  className="h-8"
+                  onClick={() =>
+                    setSources([...sources, { key: newId(), kind: "PYQ", examName: "", examYear: "", examSession: "", reference: "", originalId: "" }])
+                  }
+                >
+                  <Plus /> Add source
+                </Button>
+                <span className="text-xs">A previous-year paper, textbook or other origin.</span>
+              </div>
             )}
           </div>
         </Card>

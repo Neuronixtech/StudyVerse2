@@ -1,0 +1,79 @@
+# Phase 6C, regression run of the same benchmark on the final Phase 6C code.
+# PostgreSQL 18.7 (postgres:18.7-trixie, Docker Desktop on macOS, default settings), Node 22.23.5, 2026-12-24.
+# Same loaders, freshly loaded bank, same laptop, battery power. 15 requests each, three runs.
+# Slightly different shortage counts come from the randomly loaded bank.
+
+## Run 1
+Draw                                                  p50   max ms   loop max ms   KB   outcome
+10 of a chapter (520 match)                            31    42       2           12   SELECTED
+30 of a subject, 10/12/8 by difficulty                 70    81       3           24   SELECTED
+90 in 3 sections: subject, format, difficulty         148   201       9          109   SELECTED
+300 of the whole category (125,000 match)             128   175      10          268   SELECTED
+300 in 10 sections, 50 rules, 150 requirements        239   312      40          287   SELECTED
+10 from a chapter that already gave 290                31    34       2           12   SELECTED
+Rare: structure, exam and year in the category         38    43       2           10   SELECTED
+Shortage: chapter, exam, year, hard                    25    29       2            0   INFEASIBLE SUPPLY 13/60
+Shortage shared by two sections                        23    26       2            0   INFEASIBLE SHARED 145/278
+Nearly every hard question of a chapter                31    68       2          148   SELECTED
+Counts: one chapter rule                                9    11
+Counts: whole category                                 36    42
+Counts: 50 rules                                       33    50
+Replace one question by its rule                       34    38
+10 institutions at once, 90 questions each            283   286   all done in 287 ms
+25 institutions at once, 90 questions each            674   759   all done in 760 ms
+
+## Run 2
+Draw                                                  p50   max ms   loop max ms   KB   outcome
+10 of a chapter (520 match)                            28    39       3           12   SELECTED
+30 of a subject, 10/12/8 by difficulty                 58    86       3           28   SELECTED
+90 in 3 sections: subject, format, difficulty         123   140       8          109   SELECTED
+300 of the whole category (125,000 match)             111   127       7          270   SELECTED
+300 in 10 sections, 50 rules, 150 requirements        240   363      39          288   SELECTED
+10 from a chapter that already gave 290                30    52       6           12   SELECTED
+Rare: structure, exam and year in the category         39    44       2            9   SELECTED
+Shortage: chapter, exam, year, hard                    24    27       2            0   INFEASIBLE SUPPLY 13/60
+Shortage shared by two sections                        24    37       2            0   INFEASIBLE SHARED 145/278
+Nearly every hard question of a chapter                30    33       2          148   SELECTED
+Counts: one chapter rule                                9    10
+Counts: whole category                                 38    43
+Counts: 50 rules                                       33    50
+Replace one question by its rule                       36    44
+10 institutions at once, 90 questions each            292   294   all done in 295 ms
+25 institutions at once, 90 questions each            672   714   all done in 715 ms
+
+## Run 3
+Draw                                                  p50   max ms   loop max ms   KB   outcome
+10 of a chapter (520 match)                            32    58       3           12   SELECTED
+30 of a subject, 10/12/8 by difficulty                 59    74       3           28   SELECTED
+90 in 3 sections: subject, format, difficulty         128   147      11          108   SELECTED
+300 of the whole category (125,000 match)             117   126       8          273   SELECTED
+300 in 10 sections, 50 rules, 150 requirements        244   273      47          287   SELECTED
+10 from a chapter that already gave 290                30    36       2           12   SELECTED
+Rare: structure, exam and year in the category         45    65       3           10   SELECTED
+Shortage: chapter, exam, year, hard                    25    45       2            0   INFEASIBLE SUPPLY 13/60
+Shortage shared by two sections                        24    27       2            0   INFEASIBLE SHARED 145/278
+Nearly every hard question of a chapter                30    35       2          148   SELECTED
+Counts: one chapter rule                                9    11
+Counts: whole category                                 37    41
+Counts: 50 rules                                       35    48
+Replace one question by its rule                       35    65
+10 institutions at once, 90 questions each            272   282   all done in 283 ms
+25 institutions at once, 90 questions each            651   709   all done in 710 ms
+
+# Phase 6C cases, measured separately with the same script: p50 and max ms.
+
+## Run 1
+300 of a chapter, 290 of them already there            91   189
+Template preview: 300 questions, 50 rules              31    65
+Whole-template check: 300 questions, 50 rules         208   316
+Save a template paper with 300 questions               57    67
+## Run 2
+300 of a chapter, 290 of them already there            35    39
+Template preview: 300 questions, 50 rules              10    12
+Whole-template check: 300 questions, 50 rules         205   225
+Save a template paper with 300 questions               58    66
+## Run 3
+300 of a chapter, 290 of them already there            33    37
+Template preview: 300 questions, 50 rules              10    18
+Whole-template check: 300 questions, 50 rules         204   211
+Save a template paper with 300 questions               55    84

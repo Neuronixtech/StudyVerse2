@@ -14,7 +14,7 @@ curl -fsS "$web/file.svg" >/dev/null
 sql() { "${dc[@]}" exec -T postgres psql -X -U postgres -d studyverse_test -Atqc "$1"; }
 migrate="$("${dc[@]}" ps -aq migrate)"
 [[ "$(docker inspect -f '{{.State.ExitCode}}' "$migrate")" == 0 ]]
-[[ "$(sql "SELECT string_agg(migration_name, ',' ORDER BY migration_name) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")" == "20261125070533_init,20261130000000_auth_identity,20261214000000_photon_exam_permissions,20261215120000_academic_taxonomy,20261219000000_institution_access,20261220000000_question_bank" ]]
+[[ "$(sql "SELECT string_agg(migration_name, ',' ORDER BY migration_name) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")" == "20261125070533_init,20261130000000_auth_identity,20261214000000_photon_exam_permissions,20261215120000_academic_taxonomy,20261219000000_institution_access,20261220000000_question_bank,20261221000000_paper_builder,20261224000000_paper_generation,20261225000000_exam_blueprints,20261226000000_paper_lifecycle,20261227000000_paper_sets_and_history,20261228000000_institution_branding" ]]
 for service in frontend backend; do
   id="$("${dc[@]}" ps -q "$service")"
   [[ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" == healthy ]]
@@ -42,6 +42,21 @@ printf '%s\n' "$TEST_OWNER_PASSWORD" | "${dc[@]}" exec -T backend node dist/iden
 "${dc[@]}" exec -T backend cat "$enrollment" >"$TEST_OWNER_SETUP_FILE"
 "${dc[@]}" exec -T backend rm "$enrollment"
 npm --prefix tests/integration run test:compose
+paper_snapshot() {
+  sql "SELECT row_to_json(p),row_to_json(s),row_to_json(q)
+       FROM exam_papers p JOIN paper_sections s ON s.paper_id=p.id
+       JOIN paper_placements q ON q.paper_id=p.id AND q.section_position=s.position
+       WHERE p.title='Compose restart specimen' ORDER BY p.id,s.position,q.position"
+}
+# What finalizing froze and recorded: every snapshot and every use of a question.
+finalized_papers() {
+  sql "SELECT p.status,row_to_json(s),(SELECT json_agg(u ORDER BY u.item_id) FROM question_usages u WHERE u.paper_id=p.id)
+       FROM exam_papers p JOIN paper_snapshots s ON s.paper_id=p.id ORDER BY p.id"
+}
+paper_before="$(paper_snapshot)"
+[[ -n "$paper_before" ]]
+finalized_before="$(finalized_papers)"
+[[ -n "$finalized_before" ]]
 before="$(sql 'SELECT count(*) FROM users')"
 [[ "$before" -ge 2 ]]
 backend="$("${dc[@]}" ps -q backend)"
@@ -50,5 +65,7 @@ backend="$("${dc[@]}" ps -q backend)"
 "${dc[@]}" restart postgres
 "${dc[@]}" up -d --wait --wait-timeout 180
 [[ "$(sql 'SELECT count(*) FROM users')" == "$before" ]]
+[[ "$(paper_snapshot)" == "$paper_before" ]]
+[[ "$(finalized_papers)" == "$finalized_before" ]]
 curl -fsS "$web/api/v1/health/ready" >/dev/null
 echo "Compose routing, identity, migration, restart persistence and graceful shutdown passed."

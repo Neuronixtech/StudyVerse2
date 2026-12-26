@@ -20,7 +20,8 @@ const published = { in: ["ACTIVE", "RETIRED"] };
 
 /**
  * Read-only lookups for later workflows (question bank, blueprints). They need
- * taxonomy.manage or question.read, so question readers never need management rights.
+ * taxonomy.manage, question.read or blueprint.manage, so question readers and blueprint
+ * authors never need management rights.
  */
 @Injectable()
 export class TaxonomySelectors extends TaxonomyBase {

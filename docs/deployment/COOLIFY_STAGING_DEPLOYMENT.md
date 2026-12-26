@@ -199,7 +199,7 @@ The Compose file declares three named volumes. Coolify creates them with its res
 |---|---|---|
 | `postgres-data` | `postgres:/var/lib/postgresql` | All staging data |
 | `postgres-backups` | `postgres:/backups` | `pg_dump` files from section 15 |
-| `question-media` | `backend:/var/lib/studyverse/media`, `postgres:/media` | Question bank images (Phase 5). The database keeps only their metadata; the backup set in section 15 covers both. |
+| `question-media` | `backend:/var/lib/studyverse/media`, `postgres:/media` | Question bank images (Phase 5) and institution logos, under `logos/<institution id>/`. The database keeps only their metadata; the backup set in section 15 covers both. |
 
 They survive redeploys, restarts and image rebuilds. They are lost only if the volumes are deleted, for example by deleting the resource with **Delete volumes** checked. Never do that to staging.
 
@@ -424,16 +424,16 @@ A backup is a **set** of three files, all written to the `postgres-backups` volu
 | File | Holds |
 |---|---|
 | `studyverse-<label>.dump` | The database (`pg_dump` custom format) |
-| `studyverse-<label>.media.tar.gz` | Every question image, under its original storage path (`<category id>/<asset id>.<ext>`) |
+| `studyverse-<label>.media.tar.gz` | Every question image and institution logo, under its original storage path (`<category id>/<asset id>.<ext>`, `logos/<institution id>/<logo id>.png`) |
 | `studyverse-<label>.sha256` | Checksums of both files |
 
-The database alone is not enough: question images live in the `question-media` volume, and the database stores only their metadata. Always keep, copy and restore a whole set.
+The database alone is not enough: question images and institution logos live in the `question-media` volume, and the database stores only their metadata. Always keep, copy and restore a whole set.
 
 The commands are baked into the `postgres` image (see [`database/backup/`](../../database/backup)). The `postgres` container mounts the media volume at `/media` for them. Nothing refers to a Docker volume by name, so they work with whatever prefix Coolify gives the volumes.
 
 **Consistency during uploads.** No upload pause is needed:
 - The command dumps the database first and only then archives the media.
-- An image's file is written before its database row is committed, and an image file is never changed or deleted afterwards. Every image the dump references is therefore already on disk when the archive is made.
+- The file of an image or logo is written before its database row is committed, and is never changed or deleted afterwards. Replaced and removed logos stay too, because finalized papers still print them. The one exception repairs damage: when an institution uploads a logo again whose stored file is missing or damaged, the same content is written once more. Every image the dump references is therefore already on disk when the archive is made.
 - Uploads still in progress (temporary `.upload-*` files) are skipped. A file that appears during archiving belongs to no row in that dump and is harmless.
 - Do not archive the media separately, or before the dump, and do not mix files from different sets.
 
@@ -515,7 +515,7 @@ A restore never overwrites the current database or images. You restore the datab
    /opt/studyverse/backup/studyverse-verify-media $NEW
    ```
 
-   It lists each `MISSING` or `CORRUPTED` image (asset id and storage path) and fails if there is any. Restore the media from an intact set before going on.
+   It lists each `MISSING` or `CORRUPTED` image or logo (its id and storage path) and fails if there is any. Every logo version counts, not only the current one. Restore the media from an intact set before going on.
 5. In Coolify, set `STUDYVERSE_DATABASE` to the new name and **Deploy**. `migrate` brings the restored database up to the deployed migrations (it reports no pending migrations if the dump was current), and the API reconnects.
 6. Verify as in section 10, sign in as the Owner and open a question with images.
 7. Update the backup task's database argument to the new database name.
@@ -527,7 +527,7 @@ A restore never overwrites the current database or images. You restore the datab
 
 Data and images added after the set was taken are not in the restore.
 
-[`infrastructure/scripts/verify-backup-restore.sh`](../../infrastructure/scripts/verify-backup-restore.sh) rehearses this procedure on disposable local stacks. It publishes questions with images in stems, options, passages and solutions, then backs up, copies the set off the stack and restores it into a completely fresh stack. It then checks every image, rendering and access, and that missing and corrupted images are reported.
+[`infrastructure/scripts/verify-backup-restore.sh`](../../infrastructure/scripts/verify-backup-restore.sh) rehearses this procedure on disposable local stacks. It publishes questions with images in stems, options, passages and solutions, then backs up, copies the set off the stack and restores it into a completely fresh stack. It also finalizes a paper with a logo and then replaces that logo. It then checks every image, both logo versions, the finalized paper, rendering and access, and that missing and corrupted files are reported.
 
 ## 17. Recover from a failed migration
 
@@ -571,6 +571,19 @@ If a migration cannot be fixed forward, restore the pre-deployment backup into a
   - `20261219000000_institution_access` only adds the institution tables and the `INSTITUTION` role. Code from before it ignores them and still starts.
   - The latest one only adds 17 permission rows, so code from before Phase 3B still starts against it.
   - That older code has the Staff-screen defect, which drops permissions it has no label for when you save. Do not edit Staff permissions while running a pre-Phase 3B build.
+- **Do not run Phase 6C code over a database that holds finalized papers.** `20261226000000_paper_lifecycle` (Phase 6D) lets institutions finalize papers. Earlier code does not know that status and shows those papers as editable drafts. The database refuses every change to them, so saving and discarding fail. Before returning to an earlier commit, run `SELECT count(*) FROM exam_papers WHERE status <> 'DRAFT'`:
+  - If the result is `0`, earlier code works with the migrated database.
+  - Otherwise fix forward with a newer commit. The only alternative is to restore the backup taken before the migration, which loses everything written since, including the finalized papers.
+  - Deploy the backend and the frontend of Phase 6D together. An editor left open from before is asked to correct the maximum marks until the page is reloaded.
+- **Phase 6D code runs on the Phase 6E database, with two limits.** `20261227000000_paper_sets_and_history` only adds columns.
+  - Phase 6D code ignores the choice to leave out used questions, also when it finalizes a paper.
+  - It shows only set A, and the database refuses to finalize a draft with several sets. List such drafts with `SELECT count(*) FROM exam_papers WHERE status = 'DRAFT' AND set_count > 1`.
+  - Deploy the backend and the frontend of Phase 6E together.
+- **Phase 6E code runs on the database with institution branding, but without logos.** `20261228000000_institution_branding` adds one table and two columns that may be empty, and replaces one function.
+  - Phase 6E code shows no logo, also for papers finalized with one. Nothing is lost: the logo returns with the newer code.
+  - Papers finalized by Phase 6E code have no logo and get the old platform footer, and keep both forever. Do not finalize papers while running it.
+  - Its backup check looks at question images only. The backup itself still contains the logos.
+  - Deploy the backend and the frontend of the branding release together.
 - **A restore is the only way to undo a schema change.** Restoring a pre-migration backup (section 16) loses every change made after that backup.
 - **Back up before every migrating deployment.** Take a manual backup immediately before deploying any commit that adds a migration.
 - **Applied migrations are immutable.** Changing an applied migration file makes Prisma report a checksum mismatch. Fix forward with a new migration.

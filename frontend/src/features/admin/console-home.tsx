@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Building2, Network, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ArrowRight, Building2, LayoutTemplate, Library, Network, ShieldCheck, type LucideIcon } from "lucide-react";
 import { Card, PageHeader } from "@/components/ui/feedback";
 import { useSession } from "@/lib/hooks";
 import { canSee } from "./admin-shell";
 
-const SECTIONS: { href: string; title: string; body: string; icon: LucideIcon; ownerOnly?: boolean; grant?: string }[] = [
+const SECTIONS: { href: string; title: string; body: string; icon: LucideIcon; ownerOnly?: boolean; grant?: string | readonly string[] }[] = [
   {
     href: "/admin/institutions",
     title: "Institutions",
@@ -21,6 +21,20 @@ const SECTIONS: { href: string; title: string; body: string; icon: LucideIcon; o
     icon: Network,
     grant: "taxonomy.manage",
   },
+  {
+    href: "/admin/question-bank",
+    title: "Question bank",
+    body: "Write, review and publish the questions institutions choose from.",
+    icon: Library,
+    grant: "question.read",
+  },
+  {
+    href: "/admin/blueprints",
+    title: "Exam blueprints",
+    body: "Prepare, check and publish the Photon Expert templates institutions start papers from.",
+    icon: LayoutTemplate,
+    grant: ["blueprint.manage", "expert.manage"],
+  },
   { href: "/admin/staff", title: "Admins & staff", body: "Invite staff and manage their permissions.", icon: ShieldCheck, ownerOnly: true },
 ];
 
@@ -31,7 +45,7 @@ export function ConsoleHome() {
   const sections = SECTIONS.filter((s) => canSee(admin, { ...s, label: s.title }));
   return (
     <div className="space-y-6">
-      <PageHeader title={`Welcome, ${admin.name.split(" ")[0]}`} description="Photon Exam administration." />
+      <PageHeader title={`Welcome, ${admin.name.split(" ")[0]}`} description="Choose what to work on." />
       {sections.length === 0 ? (
         <Card>
           <p className="px-5 py-6 text-sm text-slate-500">No sections are available to your account yet. Ask the Owner for access.</p>

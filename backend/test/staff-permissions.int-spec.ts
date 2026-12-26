@@ -169,7 +169,15 @@ describe("Staff permission management", () => {
         "ALLOW:question.read",
         "DENY:pricing",
       ]);
-      const listed: unknown = (await get("", owner).expect(200)).body;
+      // Other suites can leave more than one page of Staff fixtures in this database.
+      const previous = await db.user.findFirst({
+        where: { id: { lt: member }, roles: { some: { role: { key: "STAFF" } } } },
+        orderBy: { id: "desc" },
+        select: { id: true },
+      });
+      const listed: unknown = (
+        await get(previous ? "?after=" + previous.id : "", owner).expect(200)
+      ).body;
       expect(listed).toContainEqual(
         expect.objectContaining({
           id: member,

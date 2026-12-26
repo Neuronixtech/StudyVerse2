@@ -43,6 +43,13 @@ export class InstitutionCategoryRef {
   @ApiProperty({ type: String }) slug!: string;
 }
 
+export class InstitutionLogoView {
+  @ApiProperty({ ...uuid, description: "This version. Another image is another version." })
+  id!: string;
+  @ApiProperty({ type: Number }) width!: number;
+  @ApiProperty({ type: Number }) height!: number;
+}
+
 // ----- Owner views ---------------------------------------------------------------
 
 export class InstitutionAccount {
@@ -110,8 +117,17 @@ export class InstitutionDetail {
   @ApiProperty({ type: String, enum: ["ACTIVE", "SUSPENDED"] }) status!: string;
   @ApiProperty(optionalTime) suspendedAt!: string | null;
   @ApiProperty({ type: String, nullable: true }) suspensionReason!: string | null;
-  @ApiProperty({ type: Number, description: "Send back as expectedEdit to change categories." })
+  @ApiProperty({
+    type: Number,
+    description: "Send back as expectedEdit to change categories, the name or the logo.",
+  })
   edit!: number;
+  @ApiProperty({
+    type: InstitutionLogoView,
+    nullable: true,
+    description: "Printed on papers that are not finalized yet.",
+  })
+  logo!: InstitutionLogoView | null;
   @ApiProperty(time) createdAt!: string;
   @ApiProperty({ type: InstitutionAccount, nullable: true }) account!: InstitutionAccount | null;
   @ApiProperty({
@@ -152,6 +168,13 @@ export class InstitutionOverview {
   licensedCategories!: InstitutionCategoryRef[];
 }
 
+export class InstitutionBrandingView {
+  @ApiProperty({ type: String, description: "Changed by Photon Educare only." }) name!: string;
+  @ApiProperty({ type: InstitutionLogoView, nullable: true }) logo!: InstitutionLogoView | null;
+  @ApiProperty({ type: Number, description: "Send back as expectedEdit to change the logo." })
+  edit!: number;
+}
+
 export class InstitutionCategoryList {
   @ApiProperty({ type: [InstitutionCategoryRef] }) items!: InstitutionCategoryRef[];
 }
@@ -169,6 +192,14 @@ export class InstitutionSyllabusView {
   @ApiProperty({ type: Number }) edition!: number;
   @ApiProperty({ type: String, nullable: true }) board!: string | null;
   @ApiProperty({ type: String, nullable: true }) level!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    format: "date",
+    description:
+      "First day of the academic year that runs now. Null while its dates are not entered.",
+  })
+  yearStartsOn!: string | null;
   @ApiProperty({ type: [InstitutionSubjectView] }) subjects!: InstitutionSubjectView[];
 }
 

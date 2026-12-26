@@ -15,6 +15,7 @@ import {
   ExternalLink,
   Inbox,
   LayoutDashboard,
+  LayoutTemplate,
   Lock,
   LogOut,
   Menu as MenuIcon,
@@ -57,8 +58,8 @@ interface NavItem {
   /** Visible when the admin has any of these bookstore permissions */
   bookPerms?: BookPermission[];
   ownerOnly?: boolean;
-  /** Visible to the Owner, and to Staff holding this server permission key */
-  grant?: string;
+  /** Visible to the Owner, and to Staff holding any of these server permission keys */
+  grant?: string | readonly string[];
   /** Shown only with the integrated identity service (no prototype data behind it) */
   integratedOnly?: boolean;
   badge?: "pending" | "bookPayments" | "bookReturns";
@@ -77,6 +78,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/admin/tests", label: "Tests", icon: ClipboardList, perm: "tests" },
       { href: "/admin/taxonomy", label: "Academic taxonomy", icon: Network, grant: "taxonomy.manage", integratedOnly: true },
       { href: "/admin/question-bank", label: "Question bank", icon: FileQuestion, grant: "question.read", integratedOnly: true },
+      { href: "/admin/blueprints", label: "Exam blueprints", icon: LayoutTemplate, grant: ["blueprint.manage", "expert.manage"], integratedOnly: true },
     ],
   },
   {
@@ -116,9 +118,12 @@ const visibleNav = NAV.map((g) => ({
   ),
 })).filter((g) => g.items.length > 0);
 
+const holds = (admin: Admin, grant: string | readonly string[]) =>
+  (typeof grant === "string" ? [grant] : grant).some((key) => admin.grants?.includes(key));
+
 export function canSee(admin: Admin, item: NavItem) {
   if (item.ownerOnly) return admin.role === "owner";
-  if (item.grant) return admin.role === "owner" || !!admin.grants?.includes(item.grant);
+  if (item.grant) return admin.role === "owner" || holds(admin, item.grant);
   if (item.bookPerms) return hasAnyBookPermission(admin, item.bookPerms);
   return item.perm ? hasPermission(admin, item.perm) : true;
 }

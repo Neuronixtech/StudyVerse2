@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional, IntersectionType } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
 import {
   ArrayMaxSize,
@@ -6,6 +6,7 @@ import {
   ArrayUnique,
   IsArray,
   IsBoolean,
+  IsDateString,
   IsIn,
   IsInt,
   IsOptional,
@@ -266,7 +267,36 @@ export class CreateProgrammeDto {
   @ApiPropertyOptional({ type: String, format: "uuid" }) @IsOptional() @IsUUID() levelId?: string;
 }
 
-export class CreateSyllabusDto {
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** The dates of the academic year. Both or neither. */
+class SyllabusPeriodDto {
+  @ApiPropertyOptional({
+    type: String,
+    format: "date",
+    nullable: true,
+    description:
+      "First day of the academic year (Asia/Kolkata). Institutions can leave out questions used in the current one. Left out: unchanged. Null: not entered.",
+  })
+  @IsOptional()
+  @Matches(DAY)
+  @IsDateString({ strict: true })
+  startsOn?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: "date",
+    nullable: true,
+    description: "Its last day, inclusive.",
+  })
+  @IsOptional()
+  @Matches(DAY)
+  @IsDateString({ strict: true })
+  endsOn?: string | null;
+}
+
+export class UpdateSyllabusDto extends IntersectionType(TaxonomyRenameDto, SyllabusPeriodDto) {}
+
+export class CreateSyllabusDto extends SyllabusPeriodDto {
   @ApiProperty({ type: String, format: "uuid" }) @IsUUID() programmeId!: string;
 
   @ApiProperty({ type: String, example: "2026-27", pattern: YEAR.source })
