@@ -78,11 +78,30 @@ A render manifest pins template, renderer, font and brand versions, ordered numb
 
 [Institution branding](INSTITUTION_BRANDING_REPORT.md) applies to institutional papers of all methods.
 
-- **What a paper shows.** The institution's name, and its logo above the name if it has one. New papers have no line about the platform.
+- **What a paper shows.** The institution's name, and its logo if it has one. Since Phase 7A the logo is a faint watermark behind the paper, on screen as in print. New papers have no line about the platform.
 - **What is frozen.** Finalizing stores the name, the exact logo version (ID, checksum, type and size in pixels) or none, and the footer, which is empty for new papers. All of it is part of the digest that the institution confirms, so a change of name or logo after the preview is refused as an outdated preview.
 - **Sets.** The branding is stored once for the paper. Sets A to D cannot differ.
 - **Earlier papers.** Snapshots of Phases 6D and 6E are not rewritten. They keep their footer and have no logo.
 - **Drafts and copies.** They always show the current branding.
 - **Missing or damaged logo.** The paper says so. A draft cannot be finalized until its logo is intact. Another logo is never shown instead.
+
+### Implemented in Phase 7A
+
+[PDF documents](PDF_DOCUMENTS_PHASE_7A_REPORT.md) are made from finalized papers only, one at a time, when the institution asks for them.
+
+- **Documents.** For each set: the question paper, the detailed solutions and the answer key. Drafts have none. Archived papers keep theirs.
+- **Source.** The frozen snapshot, the numbering map of the set, and the answers and solutions of the exact revisions. A later correction of a question changes no document.
+- **Letters and numbers.** All three documents take the numbers from the same map and the letters from the same frozen order of options.
+- **Question paper.** No answers and no PYQ years. The program that lays it out is never given the answers.
+- **English only, checked when a paper is finalized.** Letters must be Latin or Greek. Signs of mathematics and science are allowed. Text in another script, pictographs and signs without a font are not. Every permitted character is listed in `backend/src/papers/printable.ts`. The check covers the institution's name, title, instructions, sections, subjects, passages, questions, options, answers and solutions. A refusal has the code `incomplete` and names places and question numbers, never the content of an answer. Nothing is frozen and no use is recorded. The draft stays editable, and it lists in `unprintableQuestions` the questions whose answer or solution is the reason.
+- **Only printable questions are drawn.** This holds for draws, replacements and Photon Expert papers, and for every count of available questions. What decides is the text itself, not the language a question is filed under. A passage with one question that cannot be printed is not drawn.
+- **Nothing is relaxed.** When too few questions can be printed, the draw reports a shortage and says in `unprintable` how many more match but cannot be printed. The numbers, chapters, difficulty and language of a rule or blueprint stay as they are, so a rule that asks for Hindi finds only the few such questions that have no Hindi text.
+- **Replacing a question that cannot be printed.** One chosen by a rule is replaced by that rule. One picked by hand is replaced by a question of the same chapter, format and difficulty, in any language that can be printed.
+- **Picking by hand.** The list shows questions that cannot be printed with the reason, and does not add them. A draft may already hold one: it still fills its place in the rules, can be removed or replaced, and stops only the finalization.
+- **Papers finalized before that check.** If one has such text, all its documents are refused alike with `not_english`. They can be copied and corrected.
+- **Marking guide.** In the solutions, after the solution and under its own heading "Marking Guide". Without a guide there is no heading.
+- **Accepted answers of a blank.** Different spellings of one answer are printed once, as first written: a plus sign before a plain number, the kind of minus sign, spaces, and a capital at the start of a word of four letters or more. Everything else is printed, such as "7 / 7.0", "1/2 / 0.5" or "CO / Co". Stored answers and how they are checked do not change.
+- **Refusals.** A missing or changed picture or logo and an answer that does not fit its question end the document with an explanation. Nothing is left out or replaced.
+- **Permanence.** A finished document never changes and does not expire. Access is checked when it is requested, made and downloaded.
 
 Verify 299, 300 and 301 slots, concurrent clone and archive, wrong subject titles, impossible overlapping quotas, competing exclusions, replay after bank revision and identical question-to-key alignment across outputs.

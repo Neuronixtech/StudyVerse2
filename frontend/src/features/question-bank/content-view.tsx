@@ -126,6 +126,13 @@ function BlockView({ block, imageSrc, blankLabel }: { block: Block; imageSrc: (a
   }
 }
 
+/** "(1)", "(2)" for blanks in the order in which they are read, or nothing for a single one. */
+export function blankNumber(doc: ContentDoc) {
+  const inlines = doc.blocks.flatMap((b) => (b.kind === "paragraph" ? b.children : b.kind === "list" ? b.items.flat() : b.kind === "table" ? b.rows.flat(2) : []));
+  const ids = inlines.flatMap((n) => (n.kind === "blank" ? [n.id] : []));
+  return (id: string) => (ids.length > 1 ? `(${ids.indexOf(id) + 1})` : "\u00a0");
+}
+
 /**
  * Renders a structured content document. The same model will feed the paper PDF and the
  * presenter; nothing here interprets HTML from the document.

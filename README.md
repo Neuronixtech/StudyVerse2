@@ -17,7 +17,7 @@ docker compose up -d --build
 docker compose ps -a
 ```
 
-Open **http://localhost:8080**. Register a learner and open the verification message in Mailpit at **http://localhost:8025**. Inspect database entries in Adminer at **http://localhost:8081** (server: `postgres`, user: `postgres`, database: `studyverse`, password: `POSTGRES_PASSWORD`). The first startup creates the local database and applies the two committed migrations. The migration service should exit with code 0. Caddy, frontend, backend, PostgreSQL and Mailpit should report healthy. Adminer should report running and serve its login page on port `ADMINER_PORT` (default `8081`). Use `docker compose logs migrate` if startup stops at migration.
+Open **http://localhost:8080**. Register a learner and open the verification message in Mailpit at **http://localhost:8025**. Inspect database entries in Adminer at **http://localhost:8081** (server: `postgres`, user: `postgres`, database: `studyverse`, password: `POSTGRES_PASSWORD`). The first startup creates the local database and applies the two committed migrations. The migration service should exit with code 0. Caddy, frontend, backend, renderer, PostgreSQL and Mailpit should report healthy. Adminer should report running and serve its login page on port `ADMINER_PORT` (default `8081`). Use `docker compose logs migrate` if startup stops at migration.
 
 Root Compose binds its browser ports to loopback. `WEB_PORT` selects the public origin used for links, Google callbacks and passkeys. Keep it stable after enrolling passkeys. The named volume belongs to the `studyverse-local` project. `docker compose down` stops the stack and retains its database. This configuration uses local development HTTP and SMTP. A deployed API requires a public HTTPS origin and a production SMTPS relay.
 
@@ -28,11 +28,12 @@ Root Compose binds its browser ports to loopback. `WEB_PORT` selects the public 
 | `frontend/` | Next.js, UI fixtures, component and prototype E2E tests | `npm ci`, `npm run build`, `npm test`, `npm run test:e2e` |
 | `backend/` | NestJS, API contract, unit, HTTP and PostgreSQL tests | `npm ci`, `npm run build`, `npm test`, `npm run test:integration` |
 | `tests/integration/` | Cross-application Playwright journeys | `npm ci`, `npm run typecheck`, `npm test` with disposable test services |
+| `renderer/` | Prints finished papers as PDF with Chromium, in a container without network | `infrastructure/scripts/verify-renderer.sh` from the repository root; needs only Docker |
 | `database/` | Prisma schema, immutable migrations and PostgreSQL role initialization | Use the pinned Prisma commands from `backend/` |
 | `infrastructure/` | Image definitions, Caddy and disposable stack verification | Build independently with `docker compose build frontend` or `docker compose build backend migrate` |
 | `scripts/` | Project-wide automation | `node scripts/traceability.mjs` from the repository root |
 
-The applications and the integration runner each own their lockfile. Local Docker startup needs only Git, Docker and configured values in `.env`. Source development uses Node 22.23.5.
+The applications, the renderer and the integration runner each own their lockfile. Local Docker startup needs only Git, Docker and configured values in `.env`. Source development uses Node 22.23.5.
 
 ## Documentation
 

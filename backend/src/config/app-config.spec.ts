@@ -41,6 +41,7 @@ describe("loadConfig", () => {
       health: { databaseTimeoutMs: 2000 },
       swagger: { enabled: true },
       media: {},
+      documents: {},
     });
   });
 
@@ -50,6 +51,16 @@ describe("loadConfig", () => {
     });
     expect(() => loadConfig({ ...base, MEDIA_STORAGE_DIR: "media" })).toThrow(
       /MEDIA_STORAGE_DIR must be an absolute directory path/,
+    );
+  });
+
+  it("reads the renderer's socket and refuses an address in its place", () => {
+    const DOCUMENT_RENDERER_SOCKET = "/run/renderer/print.sock";
+    expect(loadConfig({ ...base, DOCUMENT_RENDERER_SOCKET }).documents).toEqual({
+      rendererSocket: DOCUMENT_RENDERER_SOCKET,
+    });
+    expect(() => loadConfig({ ...base, DOCUMENT_RENDERER_SOCKET: "http://renderer:3000" })).toThrow(
+      /DOCUMENT_RENDERER_SOCKET must be an absolute path/,
     );
   });
 

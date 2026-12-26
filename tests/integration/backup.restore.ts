@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { png as picturePng } from "./image.js";
 import { mailLink } from "./mail.js";
@@ -13,6 +13,7 @@ import { csrf, indiaDate, publishedCategory, send } from "./owner.js";
  * directory). The Owner session comes from OWNER_SESSION_PROOF, which the script created in the
  * source database; it is restored with everything else.
  */
+const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const phase = process.env.BACKUP_PHASE;
 const statePath = process.env.BACKUP_STATE!;
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -34,6 +35,8 @@ type State = {
   unlicensed: { email: string; password: string };
   /** A paper finalized with one logo, which another has replaced since. */
   branded: { paper: object; id: string; printed: string; current: string };
+  /** Its finished PDF documents: where each is served, and its checksum. */
+  documents: { path: string; sha256: string }[];
 };
 
 async function ownerPage(browser: Browser, proof: string) {
@@ -182,7 +185,26 @@ test("seed: published questions with images in stems, options, passages and solu
   const current = await logo([180, 30, 40], printed.edit);
   const paper = await readPaper();
   expect(paper.logo.id).toBe(printed.logo.id);
+  // Its documents are files of their own, and part of the same backup.
+  const folder = `institution/papers/${paperId}/documents`;
+  await send(mine, "post", folder, { documents: ["PAPER", "SOLUTIONS", "KEY"].map((kind) => ({ kind, set: "A" })) });
+  let made: { id: string; status: string }[] = [];
+  await expect
+    .poll(
+      async () => {
+        made = ((await (await mine.get("/api/v1/" + folder)).json()) as { items: typeof made }).items;
+        return made.map((d) => d.status);
+      },
+      { timeout: 90_000 },
+    )
+    .toEqual(["READY", "READY", "READY"]);
+  const documents: State["documents"] = [];
+  for (const { id } of made) {
+    const path = `/api/v1/${folder}/${id}/file`;
+    documents.push({ path, sha256: sha256(await (await mine.get(path)).body()) });
+  }
   const state: State = {
+    documents,
     ownerProof: proof,
     questions,
     prompt,
@@ -241,11 +263,16 @@ test("verify: the restored stack serves every question and image, only to those 
   await expect(logo).toHaveAttribute("src", new RegExp(branded.printed + "$"));
   await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(240);
 
+  // Its documents are the very same files.
+  for (const { path, sha256: sum } of state.documents) expect(sha256(await (await licensed.request.get(path)).body())).toBe(sum);
+
   // The institution licensed for the other category sees none of these images.
   const unlicensed = await signIn(browser, state.unlicensed);
   for (const id of [...state.prompt, ...state.solution]) expect((await unlicensed.request.get("/api/v1/institution/question-bank/media/" + id)).status(), id).toBe(404);
   expect((await unlicensed.request.get("/api/v1/institution/question-bank/media/" + state.other.image)).status()).toBe(200);
   expect((await unlicensed.request.get("/api/v1/institution/branding/logos/" + branded.printed)).status()).toBe(404);
+
+  expect((await unlicensed.request.get(state.documents[0]!.path)).status()).toBe(404);
 
   // Signed out: nothing.
   const anonymous = (await browser.newContext()).request;

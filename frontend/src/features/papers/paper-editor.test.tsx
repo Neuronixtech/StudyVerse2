@@ -61,6 +61,7 @@ function row(id: string, excerpt: string, passage: BankRow["passage"] = null, re
     right: [],
     passage,
     passageOrder: null,
+    printable: true,
   };
 }
 const FORCE = row("force", "Define force");
@@ -106,7 +107,7 @@ beforeEach(() => {
   vi.spyOn(questionBank, "facets").mockResolvedValue({ exams: [], years: [] } as never);
   vi.spyOn(questionBank, "outline").mockResolvedValue({ subjects: [] } as never);
   vi.spyOn(questionBank, "list").mockImplementation(async () => {
-    const page: BankPage = { items: bank, total: bank.length, limit: 20, offset: 0, counts: { difficulty: {}, format: {} } };
+    const page: BankPage = { items: bank, total: bank.length, limit: 20, offset: 0, counts: { difficulty: {}, format: {} }, unprintable: bank.filter((q) => !q.printable).length };
     return page;
   });
   const detail: CategoryDetail = {
@@ -190,6 +191,24 @@ describe("Paper question selection across sections", () => {
     await show(0);
     count(1);
     expect(box(FORCE)).toBeChecked();
+  });
+
+  it("lists a question that papers cannot be printed with, but says why it cannot be added", async () => {
+    const hindi: BankRow = { ...row("hindi", "Hindi question"), language: "hi", printable: false };
+    const earlier = { ...ENERGY, printable: false };
+    bank = [FORCE, hindi, earlier];
+    await open(paper(section("Section A", earlier), section("Section B")));
+    expect(screen.getByText("2 matching questions cannot be added, and are marked in the list: papers are printed in English only.")).toBeVisible();
+    expectFree(FORCE);
+    expect(box(hindi)).toBeDisabled();
+    expect(box(hindi)).toHaveAccessibleDescription(/^Cannot be added\. Papers are printed in English only, and this question, its answer or its solution has text in another language/);
+    // It can still be read, and one that is in the paper already can be removed.
+    expect(within(bankRow(hindi)).getByRole("button", { name: "Preview question: Hindi question" })).toBeEnabled();
+    expect(box(earlier)).toBeChecked();
+    await userEvent.click(box(earlier));
+    await answer("Remove question");
+    count(0);
+    expect(box(earlier)).toBeDisabled();
   });
 
   it("removes a question from its own section and offers it to the others", async () => {

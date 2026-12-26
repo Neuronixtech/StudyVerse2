@@ -8245,6 +8245,171 @@
         ]
       }
     },
+    "/api/v1/institution/papers/{id}/documents": {
+      "get": {
+        "operationId": "DocumentController_list_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperDocuments"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "not_finalized: a draft has no documents"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      },
+      "post": {
+        "operationId": "DocumentController_request_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The documents will be made. Those ready or waiting stay as they are; failed ones are tried again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperDocuments"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "unknown_set"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "not_finalized, too_many_documents, or not_english: the paper has text that cannot be printed (errors lists where). Nothing will be made."
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "documents_unavailable"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
+    "/api/v1/institution/papers/{id}/documents/{documentId}/file": {
+      "get": {
+        "operationId": "DocumentController_file_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PDF, as a download."
+          },
+          "400": {
+            "description": "Invalid request or proof"
+          },
+          "401": {
+            "description": "Invalid or expired session"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not ready, or not a document of this paper."
+          },
+          "409": {
+            "description": "document_unavailable: the stored file is damaged"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "institution"
+        ]
+      }
+    },
     "/api/v1/admin/blueprints": {
       "get": {
         "operationId": "BlueprintAdminController_list_v1",
@@ -13986,6 +14151,10 @@
                 "$ref": "#/components/schemas/QuestionUsage"
               }
             ]
+          },
+          "printable": {
+            "type": "boolean",
+            "description": "Whether papers can be printed with it. Not when its text, answer or solution is in another language or has a symbol without a font."
           }
         },
         "required": [
@@ -14005,7 +14174,8 @@
           "placement",
           "pyq",
           "excerpt",
-          "usage"
+          "usage",
+          "printable"
         ]
       },
       "BankCounts": {
@@ -14054,6 +14224,10 @@
             "type": "number",
             "description": "Matching questions that the policy leaves out, listed or not."
           },
+          "unprintable": {
+            "type": "number",
+            "description": "Of the listed questions (total), those that papers cannot be printed with."
+          },
           "since": {
             "type": "string",
             "format": "date",
@@ -14068,6 +14242,7 @@
           "items",
           "counts",
           "excluded",
+          "unprintable",
           "since"
         ]
       },
@@ -15062,6 +15237,10 @@
           "usedBefore": {
             "type": "number",
             "description": "More match, but the policy leaves them out because they were used before."
+          },
+          "unprintable": {
+            "type": "number",
+            "description": "More match, but papers cannot be printed with them: they have text in another language, or a symbol without a font."
           }
         },
         "required": [
@@ -15072,7 +15251,8 @@
           "inPassages",
           "blocked",
           "inPaper",
-          "usedBefore"
+          "usedBefore",
+          "unprintable"
         ]
       },
       "DrawOutcome": {
@@ -15183,6 +15363,10 @@
             "type": "number",
             "description": "More match, but the policy leaves them out because they were used before."
           },
+          "unprintable": {
+            "type": "number",
+            "description": "More match, but papers cannot be printed with them: they have text in another language, or a symbol without a font."
+          },
           "difficulty": {
             "type": "object",
             "additionalProperties": {
@@ -15203,6 +15387,7 @@
           "available",
           "inPassages",
           "usedBefore",
+          "unprintable",
           "difficulty",
           "language"
         ]
@@ -15462,6 +15647,13 @@
             "type": "string",
             "description": "SHA-256 of everything the paper prints and how it was composed. Finalizing a draft must quote it."
           },
+          "unprintableQuestions": {
+            "description": "Of a draft: the numbers of the questions whose answer or solution has text that papers cannot be printed with, in another language for example. Such a draft cannot be finalized. Nothing of the answer is told.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
           "method": {
             "type": "string",
             "enum": [
@@ -15570,6 +15762,7 @@
           "archivedAt",
           "updatedAt",
           "digest",
+          "unprintableQuestions",
           "method",
           "presented",
           "total",
@@ -15960,6 +16153,152 @@
           "unavailable",
           "templateDropped",
           "usedBefore"
+        ]
+      },
+      "PaperDocumentView": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PAPER",
+              "SOLUTIONS",
+              "KEY"
+            ],
+            "description": "The question paper, its detailed solutions, or the answer key alone."
+          },
+          "set": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "description": "One of the sets of the paper."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Null until somebody asked for the document."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "WAITING",
+              "READY",
+              "FAILED"
+            ],
+            "description": "A READY document never changes. A FAILED one can be asked for again."
+          },
+          "problem": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why it failed."
+          },
+          "pages": {
+            "type": "number",
+            "nullable": true
+          },
+          "bytes": {
+            "type": "number",
+            "nullable": true
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "set",
+          "id",
+          "status",
+          "problem",
+          "pages",
+          "bytes",
+          "requestedAt",
+          "finishedAt"
+        ]
+      },
+      "PaperDocuments": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "False when this server is not set up to make documents."
+          },
+          "problems": {
+            "description": "Why no document of this paper can ever be made: text in another language, in a paper finalized before that was checked. Empty for every other paper.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "description": "Every document this paper can have.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaperDocumentView"
+            }
+          }
+        },
+        "required": [
+          "available",
+          "problems",
+          "items"
+        ]
+      },
+      "DocumentChoice": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PAPER",
+              "SOLUTIONS",
+              "KEY"
+            ],
+            "description": "The question paper, its detailed solutions, or the answer key alone."
+          },
+          "set": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "description": "One of the sets of the paper."
+          }
+        },
+        "required": [
+          "kind",
+          "set"
+        ]
+      },
+      "DocumentsDto": {
+        "type": "object",
+        "properties": {
+          "documents": {
+            "minItems": 1,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentChoice"
+            }
+          }
+        },
+        "required": [
+          "documents"
         ]
       },
       "BlueprintCategory": {

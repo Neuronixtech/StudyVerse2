@@ -70,6 +70,16 @@ No secrets or `.env` files are in the image (`Dockerfile.dockerignore`): configu
 
 Local Compose runs the compiled API in development mode for loopback HTTP and Mailpit. It keeps the runtime read-only, drops capabilities, waits for successful migrations and publishes the gateway on loopback. The standalone backend runtime image defaults to production mode. The frontend image serves the same-origin gateway configuration.
 
+### PDF renderer
+
+[`renderer.Dockerfile`](../../infrastructure/docker/renderer.Dockerfile) builds a separate container that turns finished HTML into a PDF with Chromium. The API reaches it through a socket file in a shared volume. The container has no network. The API makes documents in the background, one at a time, from a queue in the table `paper_documents`.
+
+- **On the host** (`npm run start:dev`) there is no renderer: papers say that documents cannot be made. Use the Compose stack to work on documents.
+- **Logs.** `docker compose logs renderer` shows `ready`, `printed`, `failed` with the reason, or `not_started` when Chromium's sandbox is not possible. It never shows content of a document.
+- **Checks.** `infrastructure/scripts/verify-renderer.sh` tests the sandbox, isolation, limits and recovery in throwaway containers.
+- **Language.** Papers are printed in English. `backend/src/papers/printable.ts` lists every character that papers may contain. `frontend/src/features/papers/printable.ts` and the database function `content_printable` repeat the list. To permit more characters, add their font in `renderer.Dockerfile`, change both files, and add a migration that replaces the function and then runs `UPDATE question_search SET printable = printable`. Tests fail when the lists differ or a character has no font.
+- **A new layout.** Raise `LAYOUT_VERSION` in `backend/src/documents/document-html.ts` when printed documents change. Finished documents stay as they are.
+
 ## Scripts
 
 | Command                           | What it does                                                    |
@@ -102,6 +112,8 @@ All settings come from environment variables, documented in [`.env.example`](../
 | `SWAGGER_ENABLED`                                  | `true`, but `false` in production | OpenAPI docs at `/api/docs`                                  |
 | `CORS_ORIGINS`                                     | empty                             | Exact origins, comma-separated; empty means same-origin only |
 | `TRUST_PROXY`                                      | `false`                           | `1` behind Caddy                                             |
+| `MEDIA_STORAGE_DIR`                                | empty                             | Private folder for images, logos and PDF documents           |
+| `DOCUMENT_RENDERER_SOCKET`                         | empty                             | Socket of the PDF renderer; empty means no PDF documents     |
 
 The Prisma CLI also reads `DATABASE_MIGRATION_URL` (owner role) and `DATABASE_SHADOW_URL`. The integration tests read `TEST_DATABASE_URL` and `TEST_DATABASE_MIGRATION_URL`.
 

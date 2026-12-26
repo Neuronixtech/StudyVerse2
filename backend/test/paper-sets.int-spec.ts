@@ -910,6 +910,12 @@ describe("Sets of a paper and questions used before", () => {
         state: "INFEASIBLE",
         shortages: [{ requested: 3, available: 2, usedBefore: 2 }],
       });
+      // What papers cannot be printed with does not count, and the template asks for no less.
+      await questions(at, many(3, { text: "\u0c95\u0ca8\u0ccd\u0ca8\u0ca1" }));
+      expect(await supply({ reuse: { policy: "DAYS_90" } })).toMatchObject({
+        state: "INFEASIBLE",
+        shortages: [{ requested: 3, available: 2, usedBefore: 2, unprintable: 3 }],
+      });
       // Three sets of an expert paper that may reuse; the number of sets is not a change of it.
       const chosen = await drawn(a.cookie, request6e(at, [{ rules: [{ count: 3 }] }]));
       const { id } = await create(

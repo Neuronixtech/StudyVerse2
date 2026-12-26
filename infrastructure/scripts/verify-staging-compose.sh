@@ -104,14 +104,15 @@ step "Production builds and startup ($project)"
   fail "stack did not become healthy"
 }
 sql() { "${dc[@]}" exec -T postgres psql -X -U postgres -d "${2:-studyverse}" -Atqc "$1"; }
-for service in postgres backend frontend caddy; do
+for service in postgres backend renderer frontend caddy; do
   id="$("${dc[@]}" ps -q "$service")"
   [[ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" == healthy ]] || fail "$service not healthy"
   [[ "$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$id")" == unless-stopped ]] || fail "$service restart policy"
   [[ "$(docker inspect -f '{{len .HostConfig.PortBindings}}' "$id")" == 0 ]] || fail "$service publishes a host port"
   [[ "$(docker inspect -f '{{.HostConfig.Memory}}' "$id")" -gt 0 ]] || fail "$service has no memory limit"
 done
-echo "postgres, backend, frontend, caddy: healthy, restart unless-stopped, no host ports, memory limits set"
+[[ "$(docker inspect -f '{{.HostConfig.NetworkMode}} {{.HostConfig.Privileged}} {{.Config.User}}' "$("${dc[@]}" ps -q renderer)")" == "none false node" ]] || fail "renderer isolation"
+echo "postgres, backend, renderer, frontend, caddy: healthy, restart unless-stopped, no host ports, memory limits set"
 migrate="$("${dc[@]}" ps -aq migrate)"
 [[ "$(docker inspect -f '{{.State.ExitCode}}' "$migrate")" == 0 ]] || fail "migrate exit code"
 [[ "$("${dc[@]}" exec -T backend printenv NODE_ENV)" == production ]] || fail "backend NODE_ENV"

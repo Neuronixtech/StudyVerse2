@@ -167,6 +167,12 @@ export class PaperDetail extends OmitType(PaperDto, [
   @ApiProperty(instant) updatedAt!: string;
   @ApiProperty({ type: String, description: DIGEST + " Finalizing a draft must quote it." })
   digest!: string;
+  @ApiProperty({
+    type: [Number],
+    description:
+      "Of a draft: the numbers of the questions whose answer or solution has text that papers cannot be printed with, in another language for example. Such a draft cannot be finalized. Nothing of the answer is told.",
+  })
+  unprintableQuestions!: number[];
   @ApiProperty({ enum: METHODS }) method!: string;
   @ApiProperty({ type: Number }) presented!: number;
   @ApiProperty({ type: Number }) total!: number;
@@ -246,6 +252,12 @@ export class DrawShortage {
     description: "More match, but the policy leaves them out because they were used before.",
   })
   usedBefore!: number;
+  @ApiProperty({
+    type: Number,
+    description:
+      "More match, but papers cannot be printed with them: they have text in another language, or a symbol without a font.",
+  })
+  unprintable!: number;
 }
 export class DrawOutcome {
   @ApiProperty(uuid) id!: string;
@@ -276,6 +288,12 @@ class RuleCount {
     description: "More match, but the policy leaves them out because they were used before.",
   })
   usedBefore!: number;
+  @ApiProperty({
+    type: Number,
+    description:
+      "More match, but papers cannot be printed with them: they have text in another language, or a symbol without a font.",
+  })
+  unprintable!: number;
   @ApiProperty(counts) difficulty!: object;
   @ApiProperty(counts) language!: object;
 }
