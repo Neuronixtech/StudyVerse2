@@ -612,6 +612,7 @@ If a migration cannot be fixed forward, restore the pre-deployment backup into a
 - **`20261230000000_printable_questions` belongs to the same release.** It adds one column to the search rows of published questions and fills it in. The questions themselves do not change.
   - Older code ignores the column, and the database keeps it right for questions published meanwhile. That code draws questions in every language again.
   - After the deployment, `SELECT language, printable, count(*) FROM question_search GROUP BY 1, 2 ORDER BY 1, 2` shows how many questions papers can use. English questions with `printable = false` contain a character that cannot be printed; correct them in the question bank.
+- **`20261231000000_formula_characters` corrects the one before.** It adds one function, replaces another and marks questions as not printable when a formula uses `\char`. Older code runs on it unchanged.
 - **A restore is the only way to undo a schema change.** Restoring a pre-migration backup (section 16) loses every change made after that backup.
 - **Back up before every migrating deployment.** Take a manual backup immediately before deploying any commit that adds a migration.
 - **Applied migrations are immutable.** Changing an applied migration file makes Prisma report a checksum mismatch. Fix forward with a new migration.

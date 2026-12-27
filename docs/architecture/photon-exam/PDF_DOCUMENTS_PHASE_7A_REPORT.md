@@ -1,6 +1,6 @@
 # Phase 7A: PDF documents
 
-Institutions can now download their finalized papers as PDF: the question paper, the detailed solutions and the answer key, for every set. The layout follows the client's sample documents. The project owner reviewed the sample documents on 26 December 2026 and **approved the layout and branding**. The changes asked for in that review are included here, and ADR-70 to ADR-74 are approved. The work is on the branch `feature/document-generation`. It adds two migrations, applied only to disposable databases, and one new container.
+Institutions can now download their finalized papers as PDF: the question paper, the detailed solutions and the answer key, for every set. The layout follows the client's sample documents. The project owner reviewed the sample documents on 26 December 2026 and **approved the layout and branding**. The changes asked for in that review are included here, and ADR-70 to ADR-74 and ADR-76 are approved. The project owner merged the work into `develop` on 27 December 2026. A last check before closing the phase led to one correction, described [below](#characters-written-by-their-number), on the branch `feature/document-generation`. In all, the phase adds three migrations and one new container.
 
 [Generation rules](EXAM_GENERATION_SPEC.md#implemented-in-phase-7a) · [Database](DATABASE_DESIGN.md) · [Decisions ADR-70 to ADR-76](ARCHITECTURE_DECISIONS.md#pdf-documents) · [Deployment](../../deployment/COOLIFY_STAGING_DEPLOYMENT.md)
 
@@ -69,6 +69,7 @@ On the page of a finalized paper, the card **PDF documents** lists three documen
 |---|---|
 | Migration `20261229000000_paper_documents` | Table `paper_documents` with its rules. It only adds. |
 | Migration `20261230000000_printable_questions` | Column `printable` of the search rows of questions, set by the database. It only adds. |
+| Migration `20261231000000_formula_characters` | Formulas that write a character by its number count as not printable. One new function, one replaced, and the affected search rows. |
 | Availability, draws and blueprint supply | New number `unprintable`: questions that match but cannot be printed |
 | `GET /api/v1/institution/question-bank/questions` | `printable` for each question, `unprintable` for the list |
 | `GET` and `POST /api/v1/institution/papers/:id/documents` | State of all documents, and requesting some |
@@ -82,14 +83,14 @@ The new package `renderer/` has one dependency, `playwright-core`. The API and t
 
 ## 5. Verification
 
-All checks ran **locally** in disposable environments on 26 December 2026, on an Apple computer with Docker Desktop (ARM). **GitHub Actions had not run on the branch when this was written.** "CI" below means the same steps as the hosted workflow, run locally.
+All checks ran **locally** in disposable environments on an Apple computer with Docker Desktop (ARM), and again on 27 December 2026 for the correction. **GitHub Actions passed for the branch on 26 December 2026**, before the correction. "CI" below means the same steps as the hosted workflow, run locally.
 
 | Check | Result |
 |---|---|
 | Migration checksums, schema, formatting, lint and types | Passed |
-| Backend unit tests | 433 passed |
-| Backend integration tests on PostgreSQL | 447 passed, 25 of them for documents |
-| Frontend unit tests | 778 passed |
+| Backend unit tests | 442 passed |
+| Backend integration tests on PostgreSQL | 450 passed, 25 of them for documents |
+| Frontend unit tests | 779 passed |
 | Frontend browser suite, Chromium | 231 passed |
 | Full browser journeys, as in CI | 10 staff and institution, 2 learner passed. This API has no renderer; the page says so. |
 | Local Compose stack, with real PDFs | 11 browser tests passed, with restart |
@@ -153,8 +154,8 @@ The approval of Chromium requires these points to be validated on the real serve
 | Point | State |
 |---|---|
 | Sandbox on, no root, no privileges, no network, limits, clean-up, recovery | Tested in local containers. To be repeated on the server. |
-| Whether the server's Linux allows Chromium's sandbox | **Open.** Ubuntu 24.04 restricts it by default, and its effect inside Docker is not known here. GitHub's check **PDF renderer** should give the first answer after a push. |
-| Intel or AMD processor | **Open.** Everything ran on ARM. GitHub's check covers this too. |
+| Whether the server's Linux allows Chromium's sandbox | **Open for the server.** It works on GitHub's Ubuntu machines: their check **PDF renderer** passed on 26 December 2026. Look for `ready` in the renderer's log on the server. |
+| Intel or AMD processor | Works. GitHub's check passed on such a processor. |
 | Free memory, processors and disk | **Open.** The limits of all services now add up to about 4.7 GB. Plan for a server with 8 GB. |
 | Whether Coolify keeps the renderer without network | **Open.** Its current source code does. An application created with an old version may not. |
 
@@ -171,6 +172,15 @@ The [deployment guide](../../deployment/COOLIFY_STAGING_DEPLOYMENT.md) has the c
 - **Words inside a picture are not checked.** The application cannot read them.
 - **Signs without a font are refused**, such as ✅ or characters of a symbol font pasted from Word. They are never printed as an empty box. Permitting more needs a font and a migration.
 - **Several API instances** share the queue safely, but they must share the storage and the renderer, and so run on one server.
+
+### Characters written by their number
+
+The last check before closing the phase compared the rule for permitted characters with what the renderer accepts. It found two differences. Both are corrected.
+
+- **`\char` in a formula.** `\char"0939` prints a Hindi letter, but is itself plain text. Such a paper passed finalization, and then all its documents were refused. Nothing was printed wrongly. The API, the editor and the database now count such a formula as text that cannot be printed, whatever character it writes. The question bank still accepts it.
+- **`\minuso`.** This sign is printed correctly, but the last check before printing refused it. It is now permitted.
+
+The first migration was already merged, so the correction is a migration of its own. A new test renders every command of KaTeX and fails when one writes a character that the last check refuses. It covers later versions of KaTeX too.
 
 ## 9. Manual acceptance checklist
 

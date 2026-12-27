@@ -33,9 +33,17 @@ describe("What papers can be printed with", () => {
   });
 });
 
+it("refuses a formula that writes a character by its number, which only the text of a formula can do", () => {
+  expect(unprintable({ latex: '\\char"0939' })).toBe(true);
+  expect(unprintable({ latex: "a \\\\char" })).toBe(false);
+  expect(unprintable({ text: '\\char"0939' })).toBe(false);
+});
+
 it("is the rule that the server applies", () => {
   const list = (path: string) => /PRINTABLE = `([^`]+)`/.exec(readFileSync(path, "utf8"))![1].trim();
   expect(list("src/features/papers/printable.ts")).toBe(list("../backend/src/papers/printable.ts"));
+  const byNumber = (path: string) => /BY_NUMBER = (.+);/.exec(readFileSync(path, "utf8"))![1];
+  expect(byNumber("src/features/papers/printable.ts")).toBe(byNumber("../backend/src/papers/printable.ts"));
 });
 
 describe("What the author must correct", () => {

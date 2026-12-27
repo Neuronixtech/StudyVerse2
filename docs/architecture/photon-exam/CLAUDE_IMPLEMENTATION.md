@@ -48,7 +48,7 @@ Start each subsequent feature from the updated develop after its dependencies la
 
 #### Phase 7A approach — approved 26 December 2026
 
-**State.** Built on `feature/document-generation` and approved on 26 December 2026, with ADR-70 to ADR-74. The pull request into `develop` is opened and merged by the project owner. The [report](PDF_DOCUMENTS_PHASE_7A_REPORT.md) has the results, and what is still open on the server.
+**State.** Built on `feature/document-generation` and approved on 26 December 2026, with ADR-70 to ADR-74; ADR-76 was approved on 27 December 2026. The project owner merged it into `develop` on 27 December 2026. A small correction follows on the same branch. The [report](PDF_DOCUMENTS_PHASE_7A_REPORT.md) has the results, and what is still open on the server.
 
 Phase 7A delivers the question paper, the detailed solutions and the answer key. Phase 7B delivers the classroom PDF. The layout follows the client's four sample PDFs. They stay outside the repository, and nothing in them (names, logo, questions, answers) may appear in code, fixtures or screenshots.
 

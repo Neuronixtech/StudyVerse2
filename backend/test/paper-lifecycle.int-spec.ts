@@ -515,6 +515,26 @@ describe("Finalizing and managing papers", () => {
     ).toBe(4);
   });
 
+  it("refuses a formula that writes a character by its number, in a question or a solution", async () => {
+    const at = await place();
+    const a = await institution([at.categoryId]);
+    const list = await questions(at, [
+      { latex: '\\char"0939' },
+      { solutionLatex: "\\text{\\@char{2361}}" },
+      { latex: "\\frac{1}{2} \\minuso x" },
+    ]);
+    const { id } = await create(a.cookie, draft(at, [section("Part A", pins(list))]));
+    const preview = await read(a.cookie, id);
+    expect(preview.unprintableQuestions).toEqual([2]);
+    const refused = await confirm(a.cookie, preview).expect(409);
+    const said = JSON.stringify(refused.body);
+    expect(code(refused)).toBe("incomplete");
+    expect(said).toContain("in question 1.");
+    expect(said).toContain("in the answer or solution of question 2.");
+    expect(said).not.toContain("@char");
+    await expectDraft(id);
+  });
+
   it("refuses a paper whose institution has a name that cannot be printed", async () => {
     const { a, id } = await simple();
     await db.institution.update({ where: { id: a.id }, data: { name: "ಶಾಲೆ" } });

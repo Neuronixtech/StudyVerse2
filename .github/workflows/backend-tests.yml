@@ -18,7 +18,7 @@ jobs:
   api:
     name: API (lint, types, schema, tests, build)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: backend
@@ -106,6 +106,7 @@ jobs:
           04b42e245c1be02a7360173ee39c425e123bb487e7a6d34eb56ad0708a6f4c19  20261228000000_institution_branding/migration.sql
           329ac5b07647297f449119c58722e7a48afa23e6474a9c7041631a94fb3a6447  20261229000000_paper_documents/migration.sql
           2d4a8c6211c8fe6970bd3765246dca936ea1bd6eff25a840cdaf25d79ed625dc  20261230000000_printable_questions/migration.sql
+          a0ce40c9adf0ed55b03746428bead33949cf634ba2ad40c6c211aae9fb150210  20261231000000_formula_characters/migration.sql
           SUMS
 
       - name: Unit and HTTP tests (includes the OpenAPI contract check)

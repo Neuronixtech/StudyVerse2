@@ -77,8 +77,47 @@ Local Compose runs the compiled API in development mode for loopback HTTP and Ma
 - **On the host** (`npm run start:dev`) there is no renderer: papers say that documents cannot be made. Use the Compose stack to work on documents.
 - **Logs.** `docker compose logs renderer` shows `ready`, `printed`, `failed` with the reason, or `not_started` when Chromium's sandbox is not possible. It never shows content of a document.
 - **Checks.** `infrastructure/scripts/verify-renderer.sh` tests the sandbox, isolation, limits and recovery in throwaway containers.
-- **Language.** Papers are printed in English. `backend/src/papers/printable.ts` lists every character that papers may contain. `frontend/src/features/papers/printable.ts` and the database function `content_printable` repeat the list. To permit more characters, add their font in `renderer.Dockerfile`, change both files, and add a migration that replaces the function and then runs `UPDATE question_search SET printable = printable`. Tests fail when the lists differ or a character has no font.
+- **Language.** Papers are printed in English, with a fixed list of characters. See [below](#changing-the-fonts-or-the-permitted-characters) before changing a font or that list.
 - **A new layout.** Raise `LAYOUT_VERSION` in `backend/src/documents/document-html.ts` when printed documents change. Finished documents stay as they are.
+
+#### Changing the fonts or the permitted characters
+
+The same rule is kept in several places, and tests compare them:
+
+| Place                                                                 | What it does                                                                                                                             |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `backend/src/papers/printable.ts`                                     | The list (`PRINTABLE`), and the rule for formulas that write a character by its number (`BY_NUMBER`). Decides when a paper is finalized. |
+| `frontend/src/features/papers/printable.ts`                           | The same, for the editor. It only informs.                                                                                               |
+| Database functions `content_printable` and `content_names_characters` | The same, for `question_search.printable`. Decides what is drawn, counted and offered.                                                   |
+| `printsBoxes` in `backend/src/documents/document-html.ts`             | The last check before printing. It also permits the signs that only KaTeX's own fonts have.                                              |
+| `infrastructure/docker/renderer.Dockerfile`                           | The fonts.                                                                                                                               |
+
+The database computes the column whenever a search row is written: at publication, for a corrected revision, when a question is restored, and when the search rows are rebuilt. It does not notice a new font or a new list. That takes a migration.
+
+**To permit more characters**
+
+1. Add the font in `renderer.Dockerfile`. If the text needs a font of its own in the layout, change the styles in `document-html.ts` too, and raise `LAYOUT_VERSION`.
+2. Change the list in both files.
+3. Add a new migration, and never change one that is merged. In one transaction, it replaces `content_printable` with the new list and then runs `UPDATE question_search SET printable = printable;`. The trigger computes every row again.
+4. Add the migration to every inventory: the checksums in `backend-tests.yml`, `verify-compose.sh`, and the schema tests.
+5. Run the checks below.
+
+**To remove a font or permit fewer characters**, do the same in the other direction. First count what it affects: the questions that are printable now and would not be afterwards, and the finalized papers that use them. Finished documents stay as they are. A finalized paper with a removed character gets no new documents, and its snapshot cannot be corrected. Its institution must copy the paper, replace the questions and finalize the copy.
+
+**To rebuild the renderer image with other font versions, or to update KaTeX**, change no list, but run the checks. The font packages come from Debian without a fixed version, so any rebuild without the build cache can bring newer ones.
+
+**Checks**
+
+1. `infrastructure/scripts/verify-renderer.sh` prints every permitted character in four styles and looks for the empty box.
+2. In `backend/`, `npm test` renders every command of KaTeX, and `npm run test:integration` compares the database with the list for every character of Unicode.
+3. In `frontend/`, `npm test` compares its copy of the list and the rule.
+
+**After the deployment**
+
+1. `docker compose logs renderer` shows `fonts/` and twelve characters in the line `ready`. They change only when a font does. `SELECT renderer, count(*) FROM paper_documents WHERE status = 'READY' GROUP BY 1` shows which fonts made the existing documents.
+2. `SELECT language, printable, count(*) FROM question_search GROUP BY 1, 2 ORDER BY 1, 2` shows how many questions papers can use. Compare it with the numbers from before.
+3. `SELECT count(*) FROM question_search WHERE printable IS DISTINCT FROM question_printable(revision_id)` must be 0.
+4. Documents that failed with `not_english` are not made again by themselves. The institution asks for them again.
 
 ## Scripts
 

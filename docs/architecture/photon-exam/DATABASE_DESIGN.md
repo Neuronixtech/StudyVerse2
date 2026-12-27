@@ -184,6 +184,8 @@ It replaces the planned `DocumentJob` for institutional papers.
 
 Migration `20261230000000_printable_questions` adds the column `printable` to `question_search`. It says whether papers can be printed with a question: only permitted characters in its text, options, passage, answer and solution. The function `question_printable` decides it, a trigger calls it for every search row, and the migration fills in the questions published before. No client can set the value. Questions themselves do not change.
 
+Migration `20261231000000_formula_characters` corrects that decision for formulas. `\char` and `\@char` write a character by its number, so the list of characters could not see it. The function `content_names_characters` finds them, and questions that use them now count as not printable. The migration only adds that function, replaces `question_printable` and updates the affected search rows.
+
 ## Conditional constraints and JSON field contracts
 
 For legacy parents preserve the existing required column set and disallow mixed Photon children. Keep cohort fixed at creation, including on attempted reparenting. Default the compatibility migration to LEGACY for existing records. Once compatible writers have rolled out, require explicit cohort on every new root and restrict creation of legacy rows to remaining legacy workflows. New Photon records require the following additional checks.

@@ -992,6 +992,59 @@ describe("Central question bank", () => {
       expect(restored.revisions.map((r) => r.state)).toContain("PUBLISHED");
     });
 
+    it("decides at every publication whether papers can be printed with the question, and shows it to nobody by its answer", async () => {
+      const hindi = "\u0939\u093f\u0928\u094d\u0926\u0940";
+      const rowsOf = (itemId: string) =>
+        db.questionSearch.findMany({
+          where: { itemId },
+          select: { revisionId: true, printable: true },
+        });
+      const revised = async (live: Detail, overrides: Body) => {
+        const editing = body<Detail>(
+          await qb("post", `questions/${live.id}/revisions`, { expectedEdit: live.edit }).expect(
+            201,
+          ),
+        );
+        // A draft is offered to no paper, and changes nothing of what is published.
+        const before = await rowsOf(live.id);
+        const changed = body<Detail>(
+          await qb("put", `revisions/${editing.head.id}`, {
+            ...revise(neet, overrides),
+            expectedEdit: editing.head.edit,
+          }).expect(200),
+        );
+        expect(await rowsOf(live.id)).toEqual(before);
+        return publish(await approve(await submit(changed)));
+      };
+
+      const draft = await create(mcq(neet, { body: doc(hindi) }));
+      expect(await rowsOf(draft.id)).toEqual([]);
+      let live = await publish(await approve(await submit(draft)));
+      for (const [overrides, printable] of [
+        [{}, true],
+        [{ solution: doc("SECRET " + hindi) }, false],
+        [{ solution: para({ kind: "math", latex: 'x \\char"0939' }) }, false],
+        [{ solution: para({ kind: "math", latex: "x \\alpha" }) }, true],
+        [{ body: doc(hindi) }, false],
+      ] as const) {
+        live = await revised(live, overrides);
+        expect(await rowsOf(live.id)).toEqual([{ revisionId: live.currentRevisionId, printable }]);
+      }
+
+      // The same after it was archived and restored.
+      const archived = body<Detail>(
+        await qb("post", `questions/${live.id}/archive`, {
+          expectedEdit: live.edit,
+          reason: "Outdated",
+        }).expect(200),
+      );
+      expect(await rowsOf(live.id)).toEqual([]);
+      await qb("post", `questions/${live.id}/restore`, { expectedEdit: archived.edit }).expect(200);
+      expect(await rowsOf(live.id)).toEqual([
+        { revisionId: live.currentRevisionId, printable: false },
+      ]);
+    });
+
     it("needs a recent sign-in to publish, archive and restore", async () => {
       const approved = await approve(await submit(await create(mcq(neet))));
       const stale = await session(ownerId);

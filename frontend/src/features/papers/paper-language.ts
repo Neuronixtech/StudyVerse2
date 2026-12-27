@@ -1,5 +1,5 @@
 import { listed, type Draft, type Issue, type Saved } from "./paper-model";
-import { UNPRINTABLE } from "./printable";
+import { BY_NUMBER, UNPRINTABLE } from "./printable";
 
 /*
  * Papers are printed in English. The server decides, with this same rule, when a paper is
@@ -8,7 +8,7 @@ import { UNPRINTABLE } from "./printable";
 
 /** Whether any text in this value cannot be printed. The description of a picture is not. */
 export const unprintable = (value: unknown): boolean =>
-  typeof value === "string" ? UNPRINTABLE.test(value) : typeof value === "object" && value !== null && Object.entries(value).some(([key, part]) => key !== "alt" && unprintable(part));
+  typeof value === "string" ? UNPRINTABLE.test(value) : typeof value === "object" && value !== null && Object.entries(value).some(([key, part]) => key !== "alt" && (unprintable(part) || (key === "latex" && BY_NUMBER.test(String(part)))));
 
 const found = (where: string, then: string) => `There is text in another language, or a symbol that cannot be printed, in ${where}. Papers are printed in English only. ${then}`;
 const inQuestions = (numbers: number[], of = "") => {
