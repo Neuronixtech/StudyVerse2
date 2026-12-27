@@ -33,3 +33,9 @@ export const UNPRINTABLE = new RegExp(
     .join("")}]`,
   "u",
 );
+
+/**
+ * Finds a command of a formula that writes a character by its number, such as \char"0939.
+ * The list above cannot tell which character that is, so papers have none of them.
+ */
+export const BY_NUMBER = /(?:^|[^\\])(?:\\\\)*\\@?char(?![A-Za-z@])/;

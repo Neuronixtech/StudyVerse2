@@ -33,7 +33,19 @@ export type Spec = {
   text?: string;
   solution?: string;
   answer?: Json;
+  /** A formula instead of the text, and instead of the solution. */
+  latex?: string;
+  solutionLatex?: string;
 };
+/** One paragraph of text, or one formula. */
+const content = (text: string, latex?: string) => ({
+  v: 1,
+  blocks: [
+    latex === undefined
+      ? { kind: "paragraph", children: [{ kind: "text", text }] }
+      : { kind: "math", latex },
+  ],
+});
 export const tag = () => randomUUID().slice(0, 8);
 // The assertions that follow check each response; the type only names what they read.
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unnecessary-type-parameters
@@ -186,6 +198,8 @@ export function examFixture(settings: NodeJS.ProcessEnv = {}) {
       text: s.text,
       solution: s.solution ?? "SECRET-SOLUTION",
       answer: s.answer,
+      latex: s.latex,
+      solutionLatex: s.solutionLatex,
     }));
     const revisions = { id: { in: rows.map((r) => r.id) } };
     await db.$transaction(async (tx) => {
@@ -213,15 +227,7 @@ export function examFixture(settings: NodeJS.ProcessEnv = {}) {
           structures: r.structures,
           passageId: r.passage?.id,
           passageOrder: r.passage?.order,
-          body: {
-            v: 1,
-            blocks: [
-              {
-                kind: "paragraph",
-                children: [{ kind: "text", text: r.text ?? "Explain " + r.id }],
-              },
-            ],
-          },
+          body: content(r.text ?? "Explain " + r.id, r.latex),
           searchText: r.text ?? "Explain " + r.id,
           authorId: ownerId,
           editorId: ownerId,
@@ -231,10 +237,7 @@ export function examFixture(settings: NodeJS.ProcessEnv = {}) {
         data: rows.map((r) => ({
           revisionId: r.id,
           answer: r.answer as Prisma.InputJsonValue | undefined,
-          solution: {
-            v: 1,
-            blocks: [{ kind: "paragraph", children: [{ kind: "text", text: r.solution }] }],
-          },
+          solution: content(r.solution, r.solutionLatex),
         })),
       });
       await tx.questionRevision.updateMany({

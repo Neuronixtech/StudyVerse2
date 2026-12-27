@@ -1,13 +1,27 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
+import { unprintable } from "../papers/paper-language.js";
 import type { StoredSnapshot } from "../papers/paper-snapshot.js";
-import type { Block, ContentDoc, Inline } from "../questions/question-content.js";
+import {
+  latexProblem,
+  type Block,
+  type ContentDoc,
+  type Inline,
+} from "../questions/question-content.js";
 import type { MediaStorage } from "../questions/question-media.js";
 import type { Answer, Format } from "../questions/question-rules.js";
 import { answerText } from "./document-answers.js";
 import { contentHtml, type Pictures } from "./document-content.js";
-import { documentHtml, usedPictures, type Kind, type Secrets } from "./document-html.js";
+import {
+  documentHtml,
+  printsBoxes,
+  usedPictures,
+  type Kind,
+  type Secrets,
+} from "./document-html.js";
 import { loadPictures, type StoredPicture } from "./document-pictures.js";
 
 const text = (value: string): Inline => ({ kind: "text", text: value });
@@ -199,6 +213,37 @@ describe("Documents of a paper", () => {
     const other = paperOf([[single("q1", 0, { body: doc("A letter: \u0416") })]]);
     expect(() => made(other, "PAPER")).toThrow(expect.objectContaining({ problem: "not_english" }));
   });
+
+  it("prints every formula that finalization accepts, whichever command of KaTeX it uses", () => {
+    const source = readFileSync(
+      createRequire(import.meta.url).resolve("katex/dist/katex.js"),
+      "utf8",
+    );
+    const commands = new Set(
+      [...source.matchAll(/"(\\\\(?:[a-zA-Z@]+|[^a-zA-Z"\\]))"/g)].map(
+        ([, name]) => JSON.parse(`"${name}"`) as string,
+      ),
+    );
+    const formulas = [
+      ...[...commands].flatMap((c) => [
+        `${c} x`,
+        `x ${c} y`,
+        `${c}{ABCabc123}`,
+        `${c}{x}{y}`,
+        `\\left${c} x \\right.`,
+        `\\text{${c}{a}}`,
+      ]),
+      "\\ce{2H2O <=>> H3O+ + OH- ^ v}",
+      "\\ce{A <--> B ->[\\Delta] C~-D#E\\bond{...}F}",
+      "\\ce{^{227}_{90}Th+ KCr(SO4)2.12H2O}",
+    ].filter((latex) => !latexProblem(latex) && !unprintable({ latex }));
+    const wrong = formulas.filter((latex) =>
+      printsBoxes(contentHtml(doc({ kind: "math", latex }), plain)),
+    );
+    expect(wrong).toEqual([]);
+    expect(commands.size).toBeGreaterThan(1000);
+    expect(formulas.length).toBeGreaterThan(3000);
+  }, 60_000);
 
   it("prints a marking guide under a heading of its own, after the solution", () => {
     const essay = (guide?: ContentDoc): Made => ({

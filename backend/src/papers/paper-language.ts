@@ -1,6 +1,6 @@
 import type { Transaction } from "../identity/security.js";
 import type { StoredSnapshot } from "./paper-snapshot.js";
-import { UNPRINTABLE } from "./printable.js";
+import { BY_NUMBER, UNPRINTABLE } from "./printable.js";
 
 /** Whether any text in this value cannot be printed. The description of a picture is not. */
 export const unprintable = (value: unknown): boolean =>
@@ -8,7 +8,10 @@ export const unprintable = (value: unknown): boolean =>
     ? UNPRINTABLE.test(value)
     : typeof value === "object" &&
       value !== null &&
-      Object.entries(value).some(([key, part]) => key !== "alt" && unprintable(part));
+      Object.entries(value).some(
+        ([key, part]) =>
+          key !== "alt" && (unprintable(part) || (key === "latex" && BY_NUMBER.test(String(part)))),
+      );
 
 /**
  * The revisions of a paper whose answer or solution cannot be printed. Only their ids

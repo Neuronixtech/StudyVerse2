@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { unprintable } from "../../src/papers/paper-language.js";
 import { UNPRINTABLE } from "../../src/papers/printable.js";
 import { runPrisma } from "../setup/global-setup.js";
 import { TEST_DATABASE_MIGRATION_URL } from "../setup/integration-env.js";
@@ -104,6 +105,14 @@ const PRINTABLE_SQL = readFileSync(
   ),
   "utf8",
 );
+// Formulas that write a character by its number are not printable either.
+const FORMULA_SQL = readFileSync(
+  new URL(
+    "../../../database/prisma/migrations/20261231000000_formula_characters/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 const namesIn = (
   pattern: RegExp,
   sql = [
@@ -119,6 +128,7 @@ const namesIn = (
     BRANDING_SQL,
     DOCUMENTS_SQL,
     PRINTABLE_SQL,
+    FORMULA_SQL,
   ].join("\n"),
 ) => [...sql.matchAll(pattern)].map((m) => m[1]).toSorted();
 
@@ -170,6 +180,7 @@ describe("initial migration on PostgreSQL", () => {
       { migration_name: "20261228000000_institution_branding", finished: true, rolled_back: false },
       { migration_name: "20261229000000_paper_documents", finished: true, rolled_back: false },
       { migration_name: "20261230000000_printable_questions", finished: true, rolled_back: false },
+      { migration_name: "20261231000000_formula_characters", finished: true, rolled_back: false },
     ]);
   });
 
@@ -577,8 +588,20 @@ describe("initial migration on PostgreSQL", () => {
         CREATE TABLE question_search (item_id text, revision_id uuid)`);
       const hindi = "\u0939\u093f\u0928\u094d\u0926\u0940";
       const says = (text: string) => ({ v: 1, blocks: [{ kind: "paragraph", text }] });
-      const cases: Record<string, { of?: object; expected: boolean }> = {
+      const formula = { v: 1, blocks: [{ kind: "math", latex: 'x \\char"0939' }] };
+      // The first of the two migrations did not know such formulas.
+      const cases: Record<string, { of?: object; expected: boolean; corrected?: boolean }> = {
         "in English": { expected: true },
+        "with a character by its number": {
+          of: { body: formula },
+          expected: true,
+          corrected: false,
+        },
+        "with one in its solution": {
+          of: { solution: formula },
+          expected: true,
+          corrected: false,
+        },
         "with a picture described in Hindi": {
           of: { body: { alt: `"${hindi}" \\`, caption: "Cell" } },
           expected: true,
@@ -621,11 +644,24 @@ describe("initial migration on PostgreSQL", () => {
           printable: cases[row.item_id].expected,
         })),
       );
+      const first = (await db.query(rows)).rows;
+      await db.query(
+        "CREATE FUNCTION content_names_characters(jsonb) RETURNS int LANGUAGE sql AS 'SELECT 1'",
+      );
+      await expect(db.query(FORMULA_SQL)).rejects.toThrow(/already exists/);
+      await db.query("ROLLBACK");
+      expect((await db.query(rows)).rows).toEqual(first);
+      await db.query("DROP FUNCTION printable_upgrade_fixture.content_names_characters(jsonb)");
+      await db.query(FORMULA_SQL);
+      const printable = (name: string) => cases[name].corrected ?? cases[name].expected;
+      expect((await db.query(rows)).rows).toEqual(
+        before.map((row: { item_id: string }) => ({ ...row, printable: printable(row.item_id) })),
+      );
       // Whatever a client writes, the database decides.
       await db.query("UPDATE question_search SET printable = NOT printable");
       await db.query("INSERT INTO question_search VALUES ('unknown', gen_random_uuid(), true)");
       expect((await db.query(rows.replace("ORDER", "WHERE printable ORDER"))).rows).toHaveLength(
-        Object.values(cases).filter((c) => c.expected).length,
+        Object.keys(cases).filter(printable).length,
       );
     } finally {
       await db.query("ROLLBACK");
@@ -650,6 +686,29 @@ describe("initial migration on PostgreSQL", () => {
       .filter((code) => code >= 32 || [9, 10, 13].includes(code));
     expect(stored).toEqual(all);
     expect(all.length).toBeGreaterThan(4000);
+  });
+
+  it("applies the application's own rule to formulas that write a character by its number", async () => {
+    const slash = "\\";
+    const formulas = [
+      ...[0, 1, 2, 3, 4, 5].flatMap((n) =>
+        ["char65", "@char{65}", 'char"0939', "char", "charge", "char@", "chair"].flatMap((name) =>
+          ["", "x", '"', '"x', "é\n"].map((before) => before + slash.repeat(n) + name),
+        ),
+      ),
+      `${slash}text{${slash}char65}`,
+      `${slash}frac{1}{2}${slash}${slash}${slash}char65`,
+    ];
+    const { rows } = await db.query<{ found: boolean; quoted: boolean }>(
+      `SELECT content_names_characters(jsonb_build_object('kind', 'math', 'latex', f)) AS found,
+              content_names_characters(jsonb_build_object('text', '"latex": "' || f)) AS quoted
+         FROM unnest($1::text[]) WITH ORDINALITY AS u(f, i) ORDER BY i`,
+      [formulas],
+    );
+    expect(rows.map((r) => r.found)).toEqual(formulas.map((latex) => unprintable({ latex })));
+    expect(new Set(rows.map((r) => r.found)).size).toBe(2);
+    // The text of a question may speak of such a command.
+    expect(rows.some((r) => r.quoted)).toBe(false);
   });
 
   it("registers the 16 legacy and 17 Photon Exam permission keys exactly once", async () => {

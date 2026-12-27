@@ -102,6 +102,19 @@ export function usedPictures(paper: StoredSnapshot, kind: Kind, secrets: Secrets
 
 // ----- Words ----------------------------------------------------------------------------
 
+/**
+ * Whether a finished page has a character that would be printed as an empty box. KaTeX's
+ * own fonts have a few signs that only its commands write, so those are permitted here. A
+ * test renders every command of KaTeX, and fails when a new version writes another one.
+ */
+export const printsBoxes = (html: string) =>
+  unprintable(
+    html.replace(
+      / alt="[^"]*"|[\ue000-\uf8ff\u23b0\u23b1\u24c8\u29b5\u2a5e\u2ac5\u2ac6\u2acb\u2acc]/g,
+      "",
+    ),
+  );
+
 const points = (minor: number) => String(minor / 100);
 const marksText = (minor: number) => `${points(minor)} ${minor === 100 ? "mark" : "marks"}`;
 const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -368,15 +381,7 @@ export function documentHtml({ paper, kind, set, secrets, pictures, logo }: Docu
       : "";
   const content = `${header(paper, kind, set)}${instructions}${sections.join("")}${paper.footer ? `<p class="footer">${escape(paper.footer)}</p>` : ""}`;
   // Refused before a paper is finalized. This keeps empty boxes off paper whatever happened.
-  // The formulas' own fonts have these signs, which only their commands write.
-  if (
-    unprintable(
-      content.replace(
-        / alt="[^"]*"|[\ue000-\uf8ff\u23b0\u23b1\u24c8\u2a5e\u2ac5\u2ac6\u2acb\u2acc]/g,
-        "",
-      ),
-    )
-  )
+  if (printsBoxes(content))
     throw new Unprintable("not_english", "The paper has text that cannot be printed");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:"><title>${escape(title)}</title><style>${katexStyles()}${STYLES}</style></head><body><div class="frame"></div>${logo ? `<img class="watermark" src="${logo}" alt="">` : ""}<table class="sheet" role="presentation"><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody><tr><td${kind === "KEY" ? ' class="key-of"' : ""}>${content}</td></tr></tbody></table></body></html>`;
 }

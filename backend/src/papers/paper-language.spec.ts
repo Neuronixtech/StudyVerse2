@@ -59,6 +59,20 @@ describe("What papers can be printed with", () => {
     expect(unprintable({ a: [{ b: text }] })).toBe(true);
     expect(unprintable({ alt: text })).toBe(false);
   });
+  it.each([
+    ['\\char"0939', true],
+    ["\\@char{2361}", true],
+    ["\\text{\\char`x}", true],
+    ["a \\\\ \\char65", true],
+    ["\\\\\\char65", true],
+    // Not that command: a line break before letters, a longer name, and the letters alone.
+    ["a \\\\char", false],
+    ["\\charge", false],
+    ["char", false],
+  ])("knows whether the formula %s writes a character by its number", (latex, expected) => {
+    expect(unprintable({ kind: "math", latex })).toBe(expected);
+    expect(unprintable({ kind: "text", text: latex })).toBe(false);
+  });
   it("accepts what is not text", () => {
     expect(unprintable([null, undefined, 1, true, {}, []])).toBe(false);
   });
