@@ -82,6 +82,7 @@ const shortage = (patch: Partial<Shortage> = {}): Shortage => ({
   blocked: 0,
   inPaper: 0,
   usedBefore: 0,
+  unprintable: 0,
   ...patch,
 });
 
@@ -92,7 +93,7 @@ beforeEach(() => {
   draws.mockReset();
   counts.mockReset().mockImplementation(async (request) => ({
     items: request.sections.flatMap((s, i) =>
-      (s.rules ?? []).map((_, r) => ({ section: i, rule: r, placed: 0, available: 40, inPassages: 0, usedBefore: 0, difficulty: { EASY: 20, MEDIUM: 15, HARD: 5 }, language: { en: 40 } })),
+      (s.rules ?? []).map((_, r) => ({ section: i, rule: r, placed: 0, available: 40, inPassages: 0, usedBefore: 0, unprintable: 0, difficulty: { EASY: 20, MEDIUM: 15, HARD: 5 }, language: { en: 40 } })),
     ),
   }));
   vi.spyOn(drawApi, "draw").mockImplementation(draws);
@@ -115,7 +116,7 @@ beforeEach(() => {
       },
     ],
   } as never);
-  vi.spyOn(questionBank, "list").mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0, counts: { difficulty: {}, format: {} } });
+  vi.spyOn(questionBank, "list").mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0, counts: { difficulty: {}, format: {} }, unprintable: 0 });
 });
 
 const open = (saved: Saved) => render(<PaperEditor saved={saved} categories={[]} institutionName="Example School" />);
@@ -296,9 +297,23 @@ describe("Drawing questions at random", () => {
     await waitFor(() => expect(screen.queryByText("Question mine")).toBeNull());
   });
 
+  it("says how many questions cannot be printed, beside each count and in a shortage", async () => {
+    counts.mockResolvedValue({
+      items: [{ section: 0, rule: 0, placed: 0, available: 3, inPassages: 0, usedBefore: 0, unprintable: 4, difficulty: { EASY: 3, MEDIUM: 0, HARD: 0 }, language: { en: 3 } }],
+    });
+    open(paper(section("Section A", [question("mine")], [rule({ count: 5 })])));
+    expect(await screen.findByText("4 more are left out: in another language, or with a symbol that cannot be printed. Papers are printed in English only.")).toBeVisible();
+    expect(screen.getByText(/3 questions match, too few for this rule/)).toBeVisible();
+    const one = { sections: [{ title: "Section A" }] };
+    expect(shortageText(shortage({ unprintable: 4 }), one).text).toBe(
+      "Rule 1 needs 5 questions and 3 match. 4 more questions match, but have text in another language or a symbol that cannot be printed. Papers are printed in English only.",
+    );
+    expect(shortageText(shortage({ available: 0, unprintable: 1 }), one).text).toMatch(/none can be used\. 1 more question matches, but has text in another language/);
+  });
+
   it("offers no draw from a retired edition, and warns when languages would mix", async () => {
     counts.mockResolvedValue({
-      items: [{ section: 0, rule: 0, placed: 0, available: 9, inPassages: 0, usedBefore: 0, difficulty: { EASY: 9, MEDIUM: 0, HARD: 0 }, language: { en: 5, kn: 4 } }],
+      items: [{ section: 0, rule: 0, placed: 0, available: 9, inPassages: 0, usedBefore: 0, unprintable: 0, difficulty: { EASY: 9, MEDIUM: 0, HARD: 0 }, language: { en: 5, kn: 4 } }],
     });
     const active = open(paper(section("Section A", [question("mine")], [rule()])));
     expect(await screen.findByText(/In English \(5\) and Kannada \(4\)/)).toBeVisible();

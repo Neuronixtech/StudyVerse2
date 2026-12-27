@@ -381,11 +381,19 @@ export type QuestionUsage = {
   /** The latest five. */
   papers: { id: string; title: string; status: string; usedAt: string }[];
 };
-export type BankRow = BankQuestion & { excerpt: string; /** Null or absent when never used. */ usage?: QuestionUsage | null };
+export type BankRow = BankQuestion & {
+  excerpt: string;
+  /** Null or absent when never used. */
+  usage?: QuestionUsage | null;
+  /** Whether papers, which are in English, can be printed with it. */
+  printable: boolean;
+};
 export type BankPage = Page<BankRow> & {
   counts: { difficulty: Partial<Record<Difficulty, number>>; format: Partial<Record<Format, number>> };
   /** Matching questions that were used before and are left out. */
   excluded?: number;
+  /** Of the total, those that papers cannot be printed with. */
+  unprintable: number;
 };
 export type BankEdition = {
   versionId: string;

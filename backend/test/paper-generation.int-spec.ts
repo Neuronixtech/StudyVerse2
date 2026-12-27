@@ -321,6 +321,7 @@ describe("Random question selection", () => {
           blocked: 1,
           inPaper: 1,
           usedBefore: 0,
+          unprintable: 0,
         },
       ],
     });
@@ -346,6 +347,106 @@ describe("Random question selection", () => {
         .state,
     ).toBe("SELECTED");
     expect(await db.examPaper.count({ where: { institutionId: a.id } })).toBe(0);
+  });
+
+  it("draws and counts only questions that papers can be printed with, and says how many it left out", async () => {
+    const at = await place();
+    const a = await institution([at.categoryId]);
+    const hindi = "\u092a\u094d\u0930\u0915\u093e\u0936";
+    const english = await questions(at, [
+      {},
+      { text: "\u0394H\u00b0 = \u221292 kJ \u21cc \ud835\udc65 \u2208 \u211d" },
+      // Printed as it is, whatever language it is filed under.
+      { language: "hi", text: "2 + 2 = ?" },
+    ]);
+    const [other, emoji] = await questions(at, [
+      { text: "\u0c95\u0ca8\u0ccd\u0ca8\u0ca1", language: "kn" },
+      { text: "Correct \u2705" },
+      { solution: hindi },
+      { answer: { v: 1, kind: "descriptive", guide: text(hindi) } },
+    ]);
+    // One member that cannot be printed keeps its whole passage out.
+    await shared(at, [{ format: "BLANK" }, { format: "BLANK", text: hindi }]);
+    const scope = (sections: Json[]) => ({
+      categoryId: at.categoryId,
+      versionId: at.versionId,
+      subjects: [],
+      sections,
+    });
+    const counts = async (rule: Json) =>
+      body<{ items: Json[] }>(
+        await api(
+          "post",
+          "institution/papers/draws/availability",
+          a.cookie,
+          scope([section([{ count: 1, formats: ["DESCRIPTIVE"], ...rule }])]),
+        ).expect(200),
+      ).items[0];
+    expect(await counts({})).toMatchObject({
+      available: 3,
+      unprintable: 4,
+      usedBefore: 0,
+      language: { en: 2, hi: 1 },
+    });
+    const rule = (count: number, more: Json = {}) =>
+      section([{ count, formats: ["DESCRIPTIVE"], ...more }]);
+    for (let i = 0; i < 5; i++)
+      expect(ids(drawn(await outcome(a.cookie, request6b(at, [rule(3)])))).toSorted()).toEqual(
+        ids(english).toSorted(),
+      );
+    // The number asked for is never lowered, and no other question takes a place.
+    const short = await outcome(a.cookie, request6b(at, [rule(4)]));
+    expect(short).toMatchObject({
+      state: "INFEASIBLE",
+      sections: [],
+      shortages: [{ reason: "SUPPLY", requested: 4, available: 3, unprintable: 4 }],
+    });
+    expect(await outcome(a.cookie, request6b(at, [rule(2, { language: "kn" })]))).toMatchObject({
+      state: "INFEASIBLE",
+      shortages: [{ requested: 2, available: 0, unprintable: 1 }],
+    });
+    expect(
+      await outcome(a.cookie, request6b(at, [section([{ count: 1, formats: ["BLANK"] }])])),
+    ).toMatchObject({
+      state: "INFEASIBLE",
+      shortages: [{ available: 0, blocked: 1, unprintable: 1 }],
+    });
+
+    // One already in the paper still fills its place, so nothing is asked for twice.
+    const filled = body<{ items: Json[] }>(
+      await api("post", "institution/papers/draws/availability", a.cookie, {
+        ...scope([{ ...rule(4), questions: [other.revisionId] }]),
+        fill: true,
+      }).expect(200),
+    ).items[0];
+    expect(filled).toMatchObject({ placed: 1, available: 3, unprintable: 3 });
+    // Its replacement can be printed, although its own language has none like it.
+    const replace = (pinned: { revisionId: string }) =>
+      outcome(
+        a.cookie,
+        request6b(at, [section([], [pinned.revisionId])], {
+          replace: { section: 0, questions: [{ revisionId: pinned.revisionId }] },
+        }),
+      );
+    for (const wrong of [other, emoji])
+      expect(ids(english)).toContain(ids(drawn(await replace(wrong)))[0]);
+
+    // The bank lists them all, and tells which are which.
+    const page = body<{
+      total: number;
+      unprintable: number;
+      items: { id: string; printable: boolean }[];
+    }>(
+      await api(
+        "get",
+        `institution/question-bank/questions?categoryId=${at.categoryId}`,
+        a.cookie,
+      ).expect(200),
+    );
+    expect(page).toMatchObject({ total: 9, unprintable: 5 });
+    const printable = page.items.filter((q) => q.printable).map((q) => q.id);
+    expect(printable).toHaveLength(4);
+    expect(printable).toEqual(expect.arrayContaining(english.map((q) => q.itemId)));
   });
 
   it("draws shared passages whole and in order, and never beside one already used", async () => {

@@ -57,7 +57,7 @@ export function QuestionBadges({ question, className }: { question: Pick<Questio
 
 /**
  * Passage, stem, options and match columns. "cards" outlines each option for reading and
- * checking on screen; "plain" sets them as a printed paper does: (A), (B), …
+ * checking on screen; "plain" sets them as a printed paper does: A), B), …
  */
 export function QuestionBody({
   question,
@@ -73,16 +73,17 @@ export function QuestionBody({
   look?: "cards" | "plain";
 }) {
   const plain = look === "plain";
-  const mark = (letter: string) => <span className="shrink-0 font-semibold text-slate-500">{plain ? `(${letter})` : `${letter}.`}</span>;
+  const mark = (letter: string) => <span className={cn("shrink-0", !plain && "font-semibold text-slate-500")}>{plain ? `${letter})` : `${letter}.`}</span>;
   // Short choices sit side by side where there is room, as on a printed paper.
-  const short = plain && question.options.every((o) => o.body.blocks.length === 1 && o.body.blocks[0].kind === "paragraph" && plainText(o.body).length <= 32);
+  const within = (length: number) =>
+    plain && question.options.every(({ body }) => body.blocks.length === 1 && (body.blocks[0].kind === "paragraph" ? plainText(body).length <= length : body.blocks[0].kind === "image" && body.blocks[0].size === "small"));
   return (
     <>
       {question.passage && <PassageBox passage={question.passage} imageSrc={imageSrc} />}
       <ContentView doc={question.body} imageSrc={imageSrc} blankLabel={blankLabel} className="text-fg" />
       {question.options.length > 0 && (
         <div className="@container">
-          <ol className={plain ? cn("grid gap-x-6 gap-y-1.5", short && "@md:grid-cols-2") : "space-y-2"} aria-label="Options">
+          <ol className={plain ? cn("grid gap-x-6 gap-y-1.5", within(32) && "@md:grid-cols-2", within(14) && "@xl:grid-cols-4") : "space-y-2"} aria-label="Options">
             {question.options.map((o, i) => {
               const right = correct?.has(o.id);
               return (
@@ -103,14 +104,43 @@ export function QuestionBody({
           </ol>
         </div>
       )}
-      {question.format === "MATCH" && (
+      {question.format === "MATCH" && plain && (
+        <table className="w-full table-fixed border-collapse">
+          <thead>
+            <tr>
+              {["Column I", "Column II"].map((name) => (
+                <th key={name} scope="col" className="border border-current px-1.5 py-1 text-left font-bold">
+                  {name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: Math.max(question.left.length, question.right.length) }, (_, i) => (
+              <tr key={i}>
+                {([question.left[i], question.right[i]] as const).map((o, side) => (
+                  <td key={side} className="border border-current px-1.5 py-1 align-top">
+                    {o && (
+                      <div className="flex min-w-0 gap-2">
+                        {mark(side ? String(i + 1) : optionLetter(i))}
+                        <ContentView doc={o.body} imageSrc={imageSrc} className="min-w-0 flex-1" />
+                      </div>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {question.format === "MATCH" && !plain && (
         <div className="@container">
           <div className="grid gap-3 @md:grid-cols-2">
             {(["left", "right"] as const).map((side) => (
-              <ol key={side} className={plain ? "min-w-0 space-y-1.5" : "min-w-0 space-y-2"} aria-label={side === "left" ? "Column I" : "Column II"}>
+              <ol key={side} className="min-w-0 space-y-2" aria-label={side === "left" ? "Column I" : "Column II"}>
                 <li className="text-xs font-bold tracking-wide text-slate-500 uppercase">{side === "left" ? "Column I" : "Column II"}</li>
                 {question[side].map((o, i) => (
-                  <li key={o.id} className={cn("flex min-w-0 gap-2", !plain && "gap-3 rounded-lg border border-line px-3 py-2")}>
+                  <li key={o.id} className="flex min-w-0 gap-3 rounded-lg border border-line px-3 py-2">
                     {mark(side === "left" ? optionLetter(i) : `${i + 1}`)}
                     <ContentView doc={o.body} imageSrc={imageSrc} className="min-w-0 flex-1" />
                   </li>
@@ -124,9 +154,10 @@ export function QuestionBody({
   );
 }
 
-export function PassageBox({ passage, imageSrc }: { passage: PassageView; imageSrc: (assetId: string) => string }) {
+/** A shared passage in a tinted box, or plain where the page around it draws the frame. */
+export function PassageBox({ passage, imageSrc, plain }: { passage: PassageView; imageSrc: (assetId: string) => string; plain?: boolean }) {
   return (
-    <section className="rounded-xl border border-line bg-slate-50 p-4 text-sm dark:bg-white/5" aria-label="Passage">
+    <section className={plain ? undefined : "rounded-xl border border-line bg-slate-50 p-4 text-sm dark:bg-white/5"} aria-label="Passage">
       <p className="mb-2 font-semibold text-fg">{passage.title}</p>
       <ContentView doc={passage.body} imageSrc={imageSrc} lang={passage.language} />
     </section>

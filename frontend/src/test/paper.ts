@@ -7,6 +7,7 @@ export const AS_DRAFT = {
   archivedAt: null,
   maximum: null,
   digest: "d".repeat(64),
+  unprintableQuestions: [],
   footer: null,
   logo: null,
   sets: [],

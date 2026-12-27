@@ -98,9 +98,9 @@ export function matches(
 const free = (taken: Taken) =>
   Prisma.sql`s.item_id <> ALL(${[...taken.items]}::uuid[])
     AND (s.passage_id IS NULL OR s.passage_id <> ALL(${[...taken.passages]}::uuid[]))`;
-/** Questions the institution's history leaves available. */
-const unused = ({ history }: Scope) =>
-  history ? Prisma.sql`NOT ${usedBefore(history)}` : Prisma.sql`true`;
+/** Questions that papers can be printed with and the institution's history leaves available. */
+const usable = ({ history }: Scope) =>
+  history ? Prisma.sql`(s.printable AND NOT ${usedBefore(history)})` : Prisma.sql`s.printable`;
 
 const KEYS = 2 ** 31;
 /** Rows of passage questions read when the first window does not settle the answer. */
@@ -128,7 +128,7 @@ export async function loadPool(
   for (const [d, demand] of demands.entries()) {
     const start =
       createHash("sha256").update(`${options.seed}:start:${d}`).digest().readUInt32BE() % KEYS;
-    const where = Prisma.sql`${matches(scope, demand.source, demand.difficulty)} AND ${free(taken)} AND ${unused(scope)}`;
+    const where = Prisma.sql`${matches(scope, demand.source, demand.difficulty)} AND ${free(taken)} AND ${usable(scope)}`;
     const size = wanted + options.avoid + 4 * demand.count + 40;
     const groups = options.wide ? Math.max(size, Math.floor(WIDE_ROWS / demands.length)) : size;
     const part = (kind: Prisma.Sql, side: Prisma.Sql, limit: number) => Prisma.sql`
@@ -222,7 +222,8 @@ export async function placedIn(
 
 /**
  * Each passage with all of its published questions in this edition, matching or not. One
- * that was used before fits nowhere, and so keeps its whole passage from being drawn.
+ * that was used before or cannot be printed fits nowhere, and so keeps its whole passage
+ * from being drawn.
  */
 async function loadPassages(
   tx: Transaction,
@@ -240,7 +241,7 @@ async function loadPassages(
       fits: number[];
     }[]
   >`SELECT s.item_id, s.revision_id, s.passage_id, p.family_id,
-           CASE WHEN ${unused(scope)} THEN ${fitting(scope, demands)} ELSE '{}' END AS fits
+           CASE WHEN ${usable(scope)} THEN ${fitting(scope, demands)} ELSE '{}' END AS fits
       FROM question_search s
       JOIN question_revisions r ON r.id = s.revision_id
       JOIN question_passages p ON p.id = s.passage_id
@@ -263,15 +264,23 @@ async function loadPassages(
 
 /**
  * How many questions a rule could choose from now, by difficulty and language, and how
- * many more match but were used before.
+ * many more match but cannot be printed or, of the others, were used before.
  */
 export async function countMatches(tx: Transaction, scope: Scope, rule: PlacedRule, taken: Taken) {
   const rows = await tx.$queryRaw<
-    { difficulty: Difficulty; language: string; n: number; shared: number; used: number }[]
+    {
+      difficulty: Difficulty;
+      language: string;
+      n: number;
+      shared: number;
+      used: number;
+      unprintable: number;
+    }[]
   >`SELECT s.difficulty, s.language,
-           count(*) FILTER (WHERE h.item_id IS NULL)::int AS n,
-           count(s.passage_id) FILTER (WHERE h.item_id IS NULL)::int AS shared,
-           count(h.item_id)::int AS used
+           count(*) FILTER (WHERE s.printable AND h.item_id IS NULL)::int AS n,
+           count(s.passage_id) FILTER (WHERE s.printable AND h.item_id IS NULL)::int AS shared,
+           count(h.item_id) FILTER (WHERE s.printable)::int AS used,
+           count(*) FILTER (WHERE NOT s.printable)::int AS unprintable
       FROM question_search s
       LEFT JOIN (${usedItems(scope)}) h ON h.item_id = s.item_id
      WHERE ${matches(scope, rule)} AND ${free(taken)}
@@ -280,13 +289,14 @@ export async function countMatches(tx: Transaction, scope: Scope, rule: PlacedRu
   const language: Record<string, number> = {};
   for (const r of rows) {
     difficulty[r.difficulty] += r.n;
-    language[r.language] = (language[r.language] ?? 0) + r.n;
+    if (r.n) language[r.language] = (language[r.language] ?? 0) + r.n;
   }
   const total = (of: (r: (typeof rows)[number]) => number) => rows.reduce((n, r) => n + of(r), 0);
   return {
     available: total((r) => r.n),
     inPassages: total((r) => r.shared),
     usedBefore: total((r) => r.used),
+    unprintable: total((r) => r.unprintable),
     difficulty,
     language,
   };
@@ -302,19 +312,23 @@ const anyOf = (scope: Scope, demands: readonly PoolDemand[]) =>
     " OR ",
   );
 
-/** Of the questions the demands accept and the paper leaves free, how many were used before. */
-export async function countUsed(
+/**
+ * Of the questions the demands accept and the paper leaves free, how many were left out:
+ * those that cannot be printed and, of the others, those used before.
+ */
+export async function countLeftOut(
   tx: Transaction,
   scope: Scope,
   demands: readonly PoolDemand[],
   taken: Taken,
 ) {
-  if (!scope.history) return 0;
-  const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM (${usedItems(scope)}) h
-      JOIN question_search s ON s.item_id = h.item_id
+  const [counts] = await tx.$queryRaw<{ usedBefore: number; unprintable: number }[]>`
+    SELECT count(h.item_id) FILTER (WHERE s.printable)::int AS "usedBefore",
+           count(*) FILTER (WHERE NOT s.printable)::int AS unprintable
+      FROM question_search s
+      LEFT JOIN (${usedItems(scope)}) h ON h.item_id = s.item_id
      WHERE ${free(taken)} AND (${anyOf(scope, demands)})`;
-  return n;
+  return counts;
 }
 
 /**

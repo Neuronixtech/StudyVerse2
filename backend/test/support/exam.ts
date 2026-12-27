@@ -6,6 +6,7 @@ import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 import { AppModule } from "../../src/app.module.js";
 import { PrismaService } from "../../src/database/prisma.service.js";
+import type { Prisma } from "../../src/generated/prisma/client.js";
 import { digest, randomProof } from "../../src/identity/security.js";
 import { createTestApp, testConfig } from "../../src/testing/create-test-app.js";
 import { TEST_DATABASE_URL } from "../setup/integration-env.js";
@@ -28,6 +29,10 @@ export type Spec = {
   passage?: { id: string; order: number };
   pyqKeys?: string[];
   sourceKinds?: string[];
+  /** Instead of the synthetic English ones. */
+  text?: string;
+  solution?: string;
+  answer?: Json;
 };
 export const tag = () => randomUUID().slice(0, 8);
 // The assertions that follow check each response; the type only names what they read.
@@ -178,6 +183,9 @@ export function examFixture(settings: NodeJS.ProcessEnv = {}) {
       passage: s.passage,
       pyqKeys: s.pyqKeys ?? [],
       sourceKinds: s.sourceKinds ?? [],
+      text: s.text,
+      solution: s.solution ?? "SECRET-SOLUTION",
+      answer: s.answer,
     }));
     const revisions = { id: { in: rows.map((r) => r.id) } };
     await db.$transaction(async (tx) => {
@@ -207,9 +215,14 @@ export function examFixture(settings: NodeJS.ProcessEnv = {}) {
           passageOrder: r.passage?.order,
           body: {
             v: 1,
-            blocks: [{ kind: "paragraph", children: [{ kind: "text", text: "Explain " + r.id }] }],
+            blocks: [
+              {
+                kind: "paragraph",
+                children: [{ kind: "text", text: r.text ?? "Explain " + r.id }],
+              },
+            ],
           },
-          searchText: "Explain " + r.id,
+          searchText: r.text ?? "Explain " + r.id,
           authorId: ownerId,
           editorId: ownerId,
         })),
@@ -217,9 +230,10 @@ export function examFixture(settings: NodeJS.ProcessEnv = {}) {
       await tx.questionSecret.createMany({
         data: rows.map((r) => ({
           revisionId: r.id,
+          answer: r.answer as Prisma.InputJsonValue | undefined,
           solution: {
             v: 1,
-            blocks: [{ kind: "paragraph", children: [{ kind: "text", text: "SECRET-SOLUTION" }] }],
+            blocks: [{ kind: "paragraph", children: [{ kind: "text", text: r.solution }] }],
           },
         })),
       });

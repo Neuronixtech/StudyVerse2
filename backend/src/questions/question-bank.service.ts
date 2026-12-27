@@ -85,6 +85,7 @@ export class InstitutionQuestionBank {
         offset,
         counts: { difficulty: {}, format: {} },
         excluded: 0,
+        unprintable: 0,
         since: history?.since ?? null,
       };
       if (!categories.length) return empty;
@@ -98,8 +99,9 @@ export class InstitutionQuestionBank {
         history && !query.showUsed
           ? Prisma.sql`${matching} AND NOT ${usedBefore(history)}`
           : matching;
-      const [{ total }] = await tx.$queryRaw<{ total: number }[]>`
-        SELECT count(*)::int AS total FROM question_search s WHERE ${where}`;
+      const [{ total, unprintable }] = await tx.$queryRaw<{ total: number; unprintable: number }[]>`
+        SELECT count(*)::int AS total, count(*) FILTER (WHERE NOT s.printable)::int AS unprintable
+          FROM question_search s WHERE ${where}`;
       const groups = await tx.$queryRaw<{ difficulty: string; format: string; n: number }[]>`
         SELECT s.difficulty, s.format, count(*)::int AS n FROM question_search s
          WHERE ${where} GROUP BY s.difficulty, s.format`;
@@ -111,13 +113,15 @@ export class InstitutionQuestionBank {
         counts.difficulty[g.difficulty] = (counts.difficulty[g.difficulty] ?? 0) + g.n;
         counts.format[g.format] = (counts.format[g.format] ?? 0) + g.n;
       }
-      if (total <= offset) return { ...empty, total, counts, excluded };
+      if (total <= offset) return { ...empty, total, unprintable, counts, excluded };
       const order =
         query.sort === "oldest"
           ? Prisma.sql`s.published_at ASC, s.item_id ASC`
           : Prisma.sql`s.published_at DESC, s.item_id DESC`;
-      const page = await tx.$queryRaw<{ revision_id: string; search_text: string }[]>`
-        SELECT s.revision_id, s.search_text FROM question_search s
+      const page = await tx.$queryRaw<
+        { revision_id: string; search_text: string; printable: boolean }[]
+      >`
+        SELECT s.revision_id, s.search_text, s.printable FROM question_search s
          WHERE ${where} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`;
       const rows = await tx.questionRevision.findMany({
         where: { id: { in: page.map((p) => p.revision_id) }, state: "PUBLISHED" },
@@ -139,11 +143,12 @@ export class InstitutionQuestionBank {
                 ...browseOut(row),
                 excerpt: excerpt(p.search_text),
                 usage: usage.get(row.itemId) ?? null,
+                printable: p.printable,
               },
             ]
           : [];
       });
-      return { ...empty, items, total, counts, excluded };
+      return { ...empty, items, total, unprintable, counts, excluded };
     });
   }
 

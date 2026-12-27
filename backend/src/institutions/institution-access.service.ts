@@ -87,6 +87,24 @@ export class InstitutionAccess {
   }
 
   /**
+   * Whether an institution may have content of a category at this moment, for work done
+   * later on its behalf, without a session: the same conditions as `entitled`.
+   */
+  async stillEntitled(tx: Transaction, institutionId: string, categoryId: string) {
+    const now = new Date();
+    const allowed = await tx.institution.count({
+      where: {
+        id: institutionId,
+        status: "ACTIVE",
+        user: { status: "ACTIVE" },
+        periods: { some: { cancelledAt: null, startsAt: { lte: now }, endsAt: { gt: now } } },
+        grants: { some: { categoryId, revokedAt: null, category: { isActive: true } } },
+      },
+    });
+    return allowed > 0;
+  }
+
+  /**
    * Every institutional write runs here: entitlement is checked again inside the same
    * transaction that writes, with the account and institution locked, so a suspension,
    * cancellation, expiry or grant removal that commits first stops the write.

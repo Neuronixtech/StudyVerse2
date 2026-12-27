@@ -1,4 +1,5 @@
 import { BlueprintModule } from "./blueprints/blueprint.module.js";
+import { DocumentModule } from "./documents/document.module.js";
 import { PaperModule } from "./papers/paper.module.js";
 import { IdentityModule } from "./identity/identity.module.js";
 import { Module, type DynamicModule } from "@nestjs/common";
@@ -27,6 +28,7 @@ export class AppModule {
         InstitutionModule,
         QuestionsModule,
         PaperModule,
+        DocumentModule,
         BlueprintModule,
       ],
     };

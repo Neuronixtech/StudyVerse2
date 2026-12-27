@@ -18,8 +18,8 @@ import { contentOut, excerpt, safeContent } from "../questions/question.views.js
 import { MAX_QUESTIONS, RULE_LIMITS, type DrawDto, type DrawScopeDto } from "./paper.dto.js";
 import {
   countMatches,
+  countLeftOut,
   countTaken,
-  countUsed,
   demandsOf,
   loadPool,
   normalRule,
@@ -66,6 +66,7 @@ type StoredShortage = Omit<Shortage, "demands"> & {
   places: Place[];
   inPaper: number;
   usedBefore: number;
+  unprintable: number;
 };
 type Stored = { picks?: StoredPick[]; repeated?: number; shortages?: StoredShortage[] };
 type Criteria = {
@@ -250,12 +251,12 @@ export class PaperGeneration {
               plan.taken,
               plan.counted.map((e) => e.itemId),
             ),
-            usedBefore: await countUsed(
+            ...(await countLeftOut(
               tx,
               scope,
               shortage.demands.map((d) => plan.demands[d]),
               plan.taken,
-            ),
+            )),
           });
       const criteria: Criteria = {
         subjects: plan.scope.subjects,
@@ -335,8 +336,12 @@ export class PaperGeneration {
         state: row.state,
         repeated,
         sections: [...sections].map(([section, questions]) => ({ section, questions })),
-        // Selections recorded before uses were considered name none.
-        shortages: shortages.map((s) => ({ ...s, usedBefore: s.usedBefore ?? 0 })),
+        // Selections recorded before these were considered name none.
+        shortages: shortages.map((s) => ({
+          ...s,
+          usedBefore: s.usedBefore ?? 0,
+          unprintable: s.unprintable ?? 0,
+        })),
       };
     });
   }
@@ -396,12 +401,12 @@ export async function checkSupply(
         out.push({
           ...placesOf(s, demands),
           inPaper: 0,
-          usedBefore: await countUsed(
+          ...(await countLeftOut(
             tx,
             scope,
             s.demands.map((d) => demands[d]),
             taken,
-          ),
+          )),
         });
       return out;
     }),
@@ -553,7 +558,8 @@ async function takenBy(tx: Transaction, dto: DrawScopeDto, revisionIds: string[]
 
 /**
  * The rules for replacing questions: the ones that chose them, or for a question picked
- * by hand its own chapter, format, difficulty and language. A passage is replaced whole.
+ * by hand its own chapter, format, difficulty and language. One that cannot be printed is
+ * replaced by a question in any language that can. A passage is replaced whole.
  */
 async function rulesBehind(tx: Transaction, institutionId: string, dto: DrawDto) {
   const { section, questions } = dto.replace!;
@@ -578,6 +584,8 @@ async function rulesBehind(tx: Transaction, institutionId: string, dto: DrawDto)
     },
   });
   const byId = new Map(rows.map((r) => [r.id, r]));
+  const unprintable = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM unnest(${ids}::uuid[]) AS id WHERE NOT question_printable(id)`;
   const passages = new Set(ids.flatMap((r) => byId.get(r)?.passageId ?? []));
   if (rows.some((r) => r.passageId && passages.has(r.passageId) && !ids.includes(r.id)))
     throw invalid("Replace the questions of a shared passage together.");
@@ -611,7 +619,7 @@ async function rulesBehind(tx: Transaction, institutionId: string, dto: DrawDto)
         offeringId: row.offeringId,
         chapterIds: row.chapterId ? [row.chapterId] : [],
         formats: [row.format],
-        language: row.language,
+        language: unprintable.some((r) => r.id === revisionId) ? null : row.language,
       };
     const key = canonicalJson(rule);
     const same = merged.get(key);
@@ -632,7 +640,7 @@ const one = (difficulty: Difficulty | null): Pick<Rule, "count" | "difficulty"> 
 
 /**
  * Locks the chosen questions, in the order saving and publication lock them, and checks
- * that each is still the published one, that no passage has gained a question and that
+ * that each is still the published one and can be printed, that no passage has gained a question and that
  * none of them has been used in a way the request rules out.
  */
 async function stillEligible(
@@ -645,7 +653,7 @@ async function stillEligible(
   await tx.$queryRaw`
     SELECT id FROM question_bank_items WHERE id = ANY(${items}::uuid[]) ORDER BY id FOR SHARE`;
   const current = await tx.questionSearch.findMany({
-    where: { revisionId: { in: revisions }, ...inScope(scope) },
+    where: { revisionId: { in: revisions }, printable: true, ...inScope(scope) },
     select: { passageId: true },
   });
   if (current.length !== picks.length) return false;

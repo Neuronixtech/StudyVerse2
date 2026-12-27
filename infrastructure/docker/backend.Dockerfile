@@ -52,10 +52,12 @@ COPY --from=runtime-deps /app/node_modules ./node_modules
 # stage above leaves it out. From the same lockfile, installed on the same base image.
 COPY --from=build /repo/backend/node_modules/@img ./node_modules/@img
 COPY --from=build /repo/backend/dist ./dist
-# Question images and institution logos (MEDIA_STORAGE_DIR). The only writable path besides /tmp: Compose
+# Question images, institution logos and PDF documents (MEDIA_STORAGE_DIR). The only writable path besides /tmp: Compose
 # mounts a named volume here, which inherits this ownership when first created.
 RUN mkdir -p /var/lib/studyverse/media && chown node:node /var/lib/studyverse/media \
   && chmod 700 /var/lib/studyverse/media
+# The socket of the renderer (DOCUMENT_RENDERER_SOCKET), a volume shared with that container alone.
+RUN mkdir /run/renderer && chown node:node /run/renderer && chmod 700 /run/renderer
 USER node
 EXPOSE 3001
 # Liveness only; readiness (/api/v1/health/ready) is for orchestrators that route traffic.

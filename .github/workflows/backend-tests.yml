@@ -104,6 +104,8 @@ jobs:
           a1f16be3f5c041bda3ec103375d9ab732bd9061ceca551ab60e13f2f88ee64ff  20261226000000_paper_lifecycle/migration.sql
           3091a30bd727396359a1444fd187c9a0f68f74999d1e908e5f0ce4127aa10b97  20261227000000_paper_sets_and_history/migration.sql
           04b42e245c1be02a7360173ee39c425e123bb487e7a6d34eb56ad0708a6f4c19  20261228000000_institution_branding/migration.sql
+          329ac5b07647297f449119c58722e7a48afa23e6474a9c7041631a94fb3a6447  20261229000000_paper_documents/migration.sql
+          2d4a8c6211c8fe6970bd3765246dca936ea1bd6eff25a840cdaf25d79ed625dc  20261230000000_printable_questions/migration.sql
           SUMS
 
       - name: Unit and HTTP tests (includes the OpenAPI contract check)
@@ -155,6 +157,14 @@ jobs:
 
       - name: Integration tests (PostgreSQL 18.7; applies the committed migrations first)
         run: npm run test:integration
+
+  renderer:
+    name: PDF renderer (sandbox, isolation, limits, recovery)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: infrastructure/scripts/verify-renderer.sh
 
   container:
     name: Local stack (images, migrations, browser identity and shutdown)

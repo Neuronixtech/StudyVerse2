@@ -36,6 +36,9 @@ export function sectionFilters(filters: QuestionFilters, draft: Pick<Draft, "cat
   };
 }
 
+const CANNOT_BE_PRINTED =
+  "Cannot be added. Papers are printed in English only, and this question, its answer or its solution has text in another language or a symbol that cannot be printed.";
+
 export function PaperPicker({
   draft,
   section,
@@ -116,6 +119,11 @@ export function PaperPicker({
           </Button>
         </div>
       )}
+      {page && page.unprintable > 0 && (
+        <p className="border-b border-line px-4 py-2.5 text-sm">
+          {counted(page.unprintable, "matching question")} cannot be added, and {page.unprintable === 1 ? "is" : "are"} marked in the list: papers are printed in English only.
+        </p>
+      )}
       {page && (
         <BankQuestionList
           page={page}
@@ -130,7 +138,9 @@ export function PaperPicker({
               const owner = elsewhere.get(id);
               if (owner) return "Already added to " + owner;
               // One already in the paper can still be unticked.
-              return !selected.has(id) && page.items.find((q) => q.id === id)?.usage?.excluded ? "Left out of this paper" : undefined;
+              const row = selected.has(id) ? undefined : page.items.find((q) => q.id === id);
+              if (row && !row.printable) return CANNOT_BE_PRINTED;
+              return row?.usage?.excluded ? "Left out of this paper" : undefined;
             },
             onToggle: (id) => {
               const row = page.items.find((q) => q.id === id);

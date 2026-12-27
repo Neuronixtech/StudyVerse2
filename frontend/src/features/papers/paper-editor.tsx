@@ -148,18 +148,18 @@ export function PaperEditor({
   const edition = category.data?.syllabi.find((v) => v.versionId === draft.versionId);
   const offerings = edition?.subjects ?? saved?.version.offerings ?? [];
   const inPaper = offerings.filter((o) => !draft.subjects.length || draft.subjects.includes(o.id));
-  const score = useMemo(() => summary(draft), [draft]);
   const index = Math.min(current, draft.sections.length - 1);
   const section = draft.sections[index] as Section | undefined;
   const label = section ? sectionLabel(section, index) : "";
-  const total = score.presented;
   const elsewhere = useMemo(() => placedElsewhere(draft.sections, index), [draft.sections, index]);
   const passages = useMemo(() => {
     const all: Record<string, PassageView> = { ...saved?.passages };
     for (const s of draft.sections) for (const q of s.questions) if (q.content?.passage) all[q.content.passage.id] = q.content.passage;
     return all;
   }, [saved, draft.sections]);
+  const score = useMemo(() => summary({ ...draft, passages }), [draft, passages]);
   const retired = saved?.version.state === "RETIRED";
+  const total = score.presented;
   const equalize = section && score.sections[index].equalize;
   const usage = useUsage(draft, !block);
   const conflicts = useMemo(() => conflictsIn(draft.sections, usage.data), [draft.sections, usage.data]);

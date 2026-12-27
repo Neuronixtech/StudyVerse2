@@ -63,8 +63,11 @@ services:
       AUTH_LEARNER_SIGNUP: ${AUTH_LEARNER_SIGNUP:-closed}
       # Question bank images: private, served only through authorized API routes.
       MEDIA_STORAGE_DIR: /var/lib/studyverse/media
+      # PDF documents: made by the renderer service, stored beside the images.
+      DOCUMENT_RENDERER_SOCKET: /run/renderer/print.sock
     volumes:
       - question-media:/var/lib/studyverse/media
+      - renderer-socket:/run/renderer
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -79,6 +82,31 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     stop_grace_period: 15s
+
+  renderer:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/renderer.Dockerfile
+    # Prints finished HTML with Chromium. No network at all: the API reaches it through the
+    # socket in the shared volume, and it holds no secret and no other volume.
+    network_mode: none
+    volumes:
+      - renderer-socket:/run/renderer
+    read_only: true
+    # Chromium's profile of the document being printed.
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    cap_drop: [ALL]
+    # Docker's default filter plus what Chromium's own sandbox needs. Never replace it with
+    # `unconfined` or run this service privileged: without its sandbox it does not start.
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./infrastructure/docker/renderer-seccomp.json
+    pids_limit: 256
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 1
+    # Its own health check is in the image. It also ends when a browser cannot start.
+    restart: unless-stopped
 
   frontend:
     build:
@@ -144,3 +172,4 @@ networks:
 volumes:
   postgres-data:
   question-media:
+  renderer-socket:

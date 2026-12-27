@@ -280,7 +280,8 @@ describe("institution question bank", () => {
     pyq: [{ examName: "NEET", examYear: 2023, examSession: null }],
   };
   const page: BankPage = {
-    items: [{ ...bankQuestion, excerpt: "Which organelle makes ATP?" }],
+    items: [{ ...bankQuestion, excerpt: "Which organelle makes ATP?", printable: true }],
+    unprintable: 0,
     total: 1,
     limit: 20,
     offset: 0,

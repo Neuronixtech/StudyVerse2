@@ -55,6 +55,11 @@ export interface AppConfig {
    * 503 media_unavailable; everything else works.
    */
   media: { storageDir?: string };
+  /**
+   * The socket of the container that prints PDF documents. Without it, or without media
+   * storage, asking for a document answers 503 documents_unavailable.
+   */
+  documents: { rendererSocket?: string };
 }
 
 /**
@@ -212,6 +217,13 @@ class EnvironmentVariables {
     message: "MEDIA_STORAGE_DIR must be an absolute directory path",
   })
   MEDIA_STORAGE_DIR?: string;
+
+  // A socket file rather than an address: the renderer has no network.
+  @IsOptional()
+  @Matches(/^\/[A-Za-z0-9._/-]{1,90}$/, {
+    message: "DOCUMENT_RENDERER_SOCKET must be an absolute path",
+  })
+  DOCUMENT_RENDERER_SOCKET?: string;
 }
 
 const KNOWN_KEYS = Object.keys(new EnvironmentVariables()).concat([
@@ -219,6 +231,7 @@ const KNOWN_KEYS = Object.keys(new EnvironmentVariables()).concat([
   "DATABASE_URL",
   "SWAGGER_ENABLED",
   "MEDIA_STORAGE_DIR",
+  "DOCUMENT_RENDERER_SOCKET",
 ]);
 
 export class ConfigValidationError extends Error {
@@ -280,5 +293,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     // API docs are on by default except in production (§9.7).
     swagger: { enabled: vars.SWAGGER_ENABLED ?? vars.NODE_ENV !== "production" },
     media: vars.MEDIA_STORAGE_DIR ? { storageDir: vars.MEDIA_STORAGE_DIR } : {},
+    documents: vars.DOCUMENT_RENDERER_SOCKET
+      ? { rendererSocket: vars.DOCUMENT_RENDERER_SOCKET }
+      : {},
   };
 }

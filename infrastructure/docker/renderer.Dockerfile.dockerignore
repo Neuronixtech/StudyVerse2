@@ -1,0 +1,6 @@
+*
+!renderer/package.json
+!renderer/package-lock.json
+!renderer/src/**
+!infrastructure/docker/renderer-fonts.conf
+**/.DS_Store

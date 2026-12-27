@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Backs up a disposable stack holding published questions with images and a finalized paper
-# with a logo (database and media, with the scripts in database/backup), restores both into a completely fresh stack, and
+# with a logo and its PDF documents (database and media, with the scripts in database/backup), restores both into a completely fresh stack, and
 # checks the result: every media object present, questions rendering, access rules, and that
 # missing or corrupted media is reported. Two throwaway Compose projects with throwaway
 # secrets; never the developer project and never the real staging environment.
@@ -51,10 +51,12 @@ playwright "$src" seed
 
 step "Back up the database and the media volume (one set)"
 compose "$src" exec -T postgres /opt/studyverse/backup/studyverse-backup studyverse_test restore-check
-files="(SELECT storage_key FROM media_assets UNION ALL SELECT storage_key FROM institution_logos)"
+files="(SELECT storage_key FROM media_assets UNION ALL SELECT storage_key FROM institution_logos UNION ALL SELECT storage_key FROM paper_documents WHERE status = 'READY')"
 recorded="$(psql_in "$src" studyverse_test "SELECT count(*) FROM $files f")"
 logos="$(psql_in "$src" studyverse_test "SELECT count(*) FROM institution_logos")"
 [[ "$logos" == 2 ]] || { echo "expected the two logo versions of the seeded institution, found $logos" >&2; exit 1; }
+documents="$(psql_in "$src" studyverse_test "SELECT count(*) FROM paper_documents WHERE status = 'READY'")"
+[[ "$documents" == 3 ]] || { echo "expected three finished documents, found $documents" >&2; exit 1; }
 # The off-server copy: out of the source stack, checked, into the new one.
 mkdir "$work/offsite"
 for f in studyverse-restore-check.dump studyverse-restore-check.media.tar.gz studyverse-restore-check.sha256; do
@@ -97,7 +99,8 @@ missing="$(psql_in "$dst" "$restored" "SELECT storage_key FROM media_assets ORDE
 corrupt="$(psql_in "$dst" "$restored" "SELECT storage_key FROM media_assets ORDER BY storage_key OFFSET 1 LIMIT 1")"
 # And the earlier logo version, which only the finalized paper still uses.
 logo="$(psql_in "$dst" "$restored" "SELECT storage_key FROM institution_logos l JOIN paper_snapshots s ON s.logo_id = l.id")"
-compose "$dst" exec -T postgres sh -c "rm '/media/$missing' '/media/$logo' && printf x >>'/media/$corrupt'"
+document="$(psql_in "$dst" "$restored" "SELECT storage_key FROM paper_documents WHERE kind = 'KEY'")"
+compose "$dst" exec -T postgres sh -c "rm '/media/$missing' '/media/$logo' '/media/$document' && printf x >>'/media/$corrupt'"
 if report="$(compose "$dst" exec -T postgres /opt/studyverse/backup/studyverse-verify-media "$restored")"; then
   echo "$report"
   echo "verify-media did not fail on missing and corrupted files" >&2
@@ -106,8 +109,9 @@ fi
 echo "$report"
 grep -q "^MISSING .* $missing\$" <<<"$report"
 grep -q "^MISSING .* $logo\$" <<<"$report"
+grep -q "^MISSING .* $document\$" <<<"$report"
 grep -q "^CORRUPTED .* $corrupt\$" <<<"$report"
-grep -q "^media: $recorded recorded, 2 missing, 1 corrupted" <<<"$report"
+grep -q "^media: $recorded recorded, 3 missing, 1 corrupted" <<<"$report"
 
 echo
 echo "Database and media backup, off-server copy, fresh restore and verification passed."

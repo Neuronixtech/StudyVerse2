@@ -71,6 +71,13 @@ function refusal(path: string, status: number, details: { detail?: string; code?
     fieldErrors(details.errors),
   );
 }
+/** A private file, with the name the server gives it. */
+export async function identityFile(path: string): Promise<{ blob: Blob; name: string }> {
+  const res = await fetch("/api/v1/" + path, { credentials: "same-origin", cache: "no-store" });
+  if (!res.ok) throw refusal(path, res.status, await res.json().catch(() => ({})));
+  const name = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
+  return { blob: await res.blob(), name: name ? decodeURIComponent(name) : "document" };
+}
 /** As identityApi, for a large body: `onProgress` hears how much of it was sent, from 0 to 1. */
 export function identityUpload<T>(path: string, body: object, onProgress: (sent: number) => void): Promise<T> {
   return new Promise((resolve, reject) => {

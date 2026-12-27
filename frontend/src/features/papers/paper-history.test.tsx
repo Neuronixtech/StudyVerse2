@@ -134,7 +134,7 @@ beforeEach(() => {
   used = [];
   problem = null;
   yearStartsOn = "2026-04-01";
-  bank = () => ({ ...page(), counts: { difficulty: {}, format: {} }, excluded: 0 });
+  bank = () => ({ ...page(), counts: { difficulty: {}, format: {} }, excluded: 0, unprintable: 0 });
   library = () => page(row());
   answers = {
     "/usage": ({ questions, reuse }: UsageRequest) => ({
@@ -274,7 +274,7 @@ describe("Questions of earlier papers", () => {
   it("sends the choice with every draw and says how many it left out", () => {
     expect(drawScope(saved(), [0])).not.toHaveProperty("reuse");
     expect(drawScope(saved({ reuse: DAYS_30 }), [0]).reuse).toEqual(DAYS_30);
-    const short = { reason: "SUPPLY" as const, places: [{ section: 0, rule: 0, difficulty: null, count: 5 }], requested: 5, available: 0, inPassages: 0, blocked: 0, inPaper: 0, usedBefore: 7 };
+    const short = { reason: "SUPPLY" as const, places: [{ section: 0, rule: 0, difficulty: null, count: 5 }], requested: 5, available: 0, inPassages: 0, blocked: 0, inPaper: 0, usedBefore: 7, unprintable: 0 };
     expect(shortageText(short, saved()).text).toBe("Rule 1 needs 5 questions and none can be used. 7 more questions match, but were used before and are left out.");
   });
 
@@ -384,11 +384,13 @@ describe("Questions of earlier papers", () => {
       pyq: [],
       placement: { category: { id: "c", name: "NEET" }, subject: { id: "o", name: "Physics" }, chapter: null, topic: null },
       usage: usageOf(id, excluded),
+      printable: true,
     });
     bank = (query) => ({
       ...page(...[bankRow("older", false), ...(query.get("showUsed") ? [bankRow("recent", true)] : [])]),
       counts: { difficulty: {}, format: {} },
       excluded: 1,
+      unprintable: 0,
     });
     await edit();
     expect(await screen.findByText("1 matching question is left out: used in the last 30 days.")).toBeVisible();

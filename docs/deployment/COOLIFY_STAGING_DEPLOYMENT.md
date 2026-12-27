@@ -34,7 +34,7 @@ Staging is private. The whole site is behind a browser password and sends `noind
 
 ## 1. What gets deployed
 
-[`compose.staging.yaml`](../../compose.staging.yaml) defines five services. They reuse the Dockerfiles and build targets of the local stack:
+[`compose.staging.yaml`](../../compose.staging.yaml) defines six services. They reuse the Dockerfiles and build targets of the local stack:
 
 ```
 Browser ──HTTPS──▶ Coolify proxy (TLS, Let's Encrypt)
@@ -44,6 +44,7 @@ Browser ──HTTPS──▶ Coolify proxy (TLS, Let's Encrypt)
                      ├── /api/*  ──▶ backend:3001  (NestJS, NODE_ENV=production)
                      └── /*      ──▶ frontend:3000 (Next.js standalone build)
                    backend ──▶ postgres:5432 as studyverse_app (rows only)
+                   backend ──▶ renderer (a socket file in a shared volume; the renderer has no network)
                    migrate ──▶ postgres:5432 as studyverse_migrator (runs once per deploy)
 ```
 
@@ -52,12 +53,14 @@ Browser ──HTTPS──▶ Coolify proxy (TLS, Let's Encrypt)
 | `postgres` | PostgreSQL 18.7 with [`database/init`](../../database/init/01-roles-and-databases.sh) baked in | Stores data in the `postgres-data` volume. Creates the two roles and the `studyverse` database on first start only. |
 | `migrate` | backend `migrator` target | Runs `prisma migrate deploy` with the owner role, then exits. The API starts only after it succeeds. |
 | `backend` | backend `runtime` target | Production API. Runs as a non-root user on a read-only filesystem with all capabilities dropped. |
+| `renderer` | [`renderer.Dockerfile`](../../infrastructure/docker/renderer.Dockerfile) | Prints finished pages as PDF with Chromium, one document at a time. No network, non-root, read-only filesystem, all capabilities dropped, Chromium's own sandbox on. |
 | `frontend` | [`frontend.Dockerfile`](../../infrastructure/docker/frontend.Dockerfile) | Production Next.js build in gateway mode. Same-origin `/api`. |
 | `caddy` | Caddy with [`Caddyfile.staging`](../../infrastructure/caddy/Caddyfile.staging) baked in | The only routed service. It applies the access gate, robots rules and security headers, and trusts `X-Forwarded-For` only from private addresses. |
 
 Design notes:
 
 - **No service publishes a host port.** PostgreSQL, the API and the frontend are reachable only inside the stack's network. Mailpit and Adminer are not part of staging.
+- **The renderer needs a system call filter.** Compose reads [`renderer-seccomp.json`](../../infrastructure/docker/renderer-seccomp.json) from the repository checkout when it creates the container. If the browser's sandbox cannot start, the renderer stops with an explanation in its log, and the rest of the application keeps working. Never answer that with a privileged container or an unrestricted filter.
 - **No custom networks.** Coolify creates an isolated network for each resource and asks Compose files not to declare their own. Every service shares that network, so isolation relies on publishing no ports. The local development stack keeps its internal database network.
 - **Initialization files are baked into images.** The database init script and the Caddyfile are copied into their images. Nothing depends on repository files being present on the server, so "Preserve repository during deployment" is not needed.
 - **Restart policies and limits.** Long-running services restart `unless-stopped` and have CPU and memory limits, which you can override with variables. `migrate` never restarts and is excluded from health status (`exclude_from_hc`, a Coolify extension).
@@ -69,7 +72,7 @@ You need:
 
 - **Coolify access.** Admin access to the Coolify instance, which must be able to read the private GitHub repository `Neuronixtech/StudyVerse2` (GitHub App or deploy key).
 - **Server ports.** The Coolify server's public IPv4 address. Ports 80 and 443 must be open to the internet. Port 5432 must **not** be open.
-- **Server capacity.** At least 4 GB of RAM plus swap, because the Next.js and NestJS images build on the server. The running limits add up to about 2.7 GB.
+- **Server capacity.** At least 4 GB of RAM plus swap, because the Next.js and NestJS images build on the server. The running limits add up to about 4.7 GB, 2 GB of them for the renderer, so 4 GB is not enough once PDF documents are deployed. Plan for 8 GB, and 3 GB of free disk for the renderer image and its build.
 - **Hostinger DNS.** Access to `photoneducare.com` in Hostinger's hPanel. The domain uses Hostinger's nameservers (`athena.dns-parking.com`, `apollo.dns-parking.com`), so DNS records are managed there.
 - **Mail (required).** The Hostinger Business Email mailbox `no-reply@photoneducare.com` and its password (section 6). The domain already publishes SPF, DKIM and DMARC records for Hostinger mail. Hostinger has no sandbox mode, so staging can email any address: test only with addresses you control.
 - **Google sign-in (optional).** A separate Google OAuth client for staging. Without it, Google sign-in stays disabled.
@@ -193,13 +196,14 @@ Coolify scopes variables to both build and runtime by default. Only `STUDYVERSE_
 
 ## 8. Check persistent storage
 
-The Compose file declares three named volumes. Coolify creates them with its resource prefix and shows them under **Persistent Storage**:
+The Compose file declares four named volumes. Coolify creates them with its resource prefix and shows them under **Persistent Storage**:
 
 | Volume | Mounted at | Holds |
 |---|---|---|
 | `postgres-data` | `postgres:/var/lib/postgresql` | All staging data |
 | `postgres-backups` | `postgres:/backups` | `pg_dump` files from section 15 |
-| `question-media` | `backend:/var/lib/studyverse/media`, `postgres:/media` | Question bank images (Phase 5) and institution logos, under `logos/<institution id>/`. The database keeps only their metadata; the backup set in section 15 covers both. |
+| `question-media` | `backend:/var/lib/studyverse/media`, `postgres:/media` | Question bank images (Phase 5), institution logos under `logos/<institution id>/`, and PDF documents under `documents/<institution id>/`. The database keeps only their metadata; the backup set in section 15 covers both. |
+| `renderer-socket` | `backend:/run/renderer`, `renderer:/run/renderer` | One socket file, no data. It needs no backup. |
 
 They survive redeploys, restarts and image rebuilds. They are lost only if the volumes are deleted, for example by deleting the resource with **Delete volumes** checked. Never do that to staging.
 
@@ -264,6 +268,23 @@ docker ps --format '{{.Names}}\t{{.Ports}}' | grep -E '^(postgres|backend|fronte
 ```
 
 The `Ports` column must not show any `0.0.0.0:` or `:::` mapping for these services.
+
+**PDF renderer.** Do this on the first deployment that contains it, before anyone uses PDF documents. On the server, over SSH:
+
+```bash
+free -m; nproc; df -h /var/lib/docker                    # at least 2.5 GB available memory
+cat /proc/sys/user/max_user_namespaces                   # must not be 0
+cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null   # 1 can stop the sandbox
+r=$(docker ps -q --filter name=^renderer-)
+docker inspect -f '{{.HostConfig.NetworkMode}} {{.HostConfig.Privileged}} {{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {{.HostConfig.CapDrop}}' "$r"
+                                                         # none false node true 2147483648 [ALL]
+docker inspect -f '{{.State.Health.Status}} {{.RestartCount}}' "$r"      # healthy 0
+docker logs "$r" | head                                  # "ready", with the versions of browser and fonts
+```
+
+- The renderer reports `ready` only after it has printed a page with the sandbox on. `not_started` in its log means that the server does not allow the sandbox. Leave the application running, keep the log and solve the cause on the server. Do not weaken the container.
+- If Coolify shows another network mode than `none`, the application uses an old version of its Compose parser. Stop the `renderer` service and recreate the application in Coolify.
+- Then prepare the three documents of a finalized test paper on its page and open them.
 
 **Browser.** In a fresh private window, open the site, enter the staging password once and browse several pages. The password dialog must not appear again until the browser session ends. If it does, check that `STAGING_ACCESS_COOKIE` is set (at least 32 characters) and that the browser accepts cookies for the site.
 
@@ -424,16 +445,16 @@ A backup is a **set** of three files, all written to the `postgres-backups` volu
 | File | Holds |
 |---|---|
 | `studyverse-<label>.dump` | The database (`pg_dump` custom format) |
-| `studyverse-<label>.media.tar.gz` | Every question image and institution logo, under its original storage path (`<category id>/<asset id>.<ext>`, `logos/<institution id>/<logo id>.png`) |
+| `studyverse-<label>.media.tar.gz` | Every question image, institution logo and PDF document, under its original storage path (`<category id>/<asset id>.<ext>`, `logos/<institution id>/<logo id>.png`, `documents/<institution id>/<document id>-<attempt>.pdf`) |
 | `studyverse-<label>.sha256` | Checksums of both files |
 
-The database alone is not enough: question images and institution logos live in the `question-media` volume, and the database stores only their metadata. Always keep, copy and restore a whole set.
+The database alone is not enough: question images, institution logos and PDF documents live in the `question-media` volume, and the database stores only their metadata. Always keep, copy and restore a whole set.
 
 The commands are baked into the `postgres` image (see [`database/backup/`](../../database/backup)). The `postgres` container mounts the media volume at `/media` for them. Nothing refers to a Docker volume by name, so they work with whatever prefix Coolify gives the volumes.
 
 **Consistency during uploads.** No upload pause is needed:
 - The command dumps the database first and only then archives the media.
-- The file of an image or logo is written before its database row is committed, and is never changed or deleted afterwards. Replaced and removed logos stay too, because finalized papers still print them. The one exception repairs damage: when an institution uploads a logo again whose stored file is missing or damaged, the same content is written once more. Every image the dump references is therefore already on disk when the archive is made.
+- The file of an image, logo or document is written before its database row is committed, and is never changed or deleted afterwards. Replaced and removed logos stay too, because finalized papers still print them. The one exception repairs damage: when an institution uploads a logo again whose stored file is missing or damaged, the same content is written once more. Every image the dump references is therefore already on disk when the archive is made.
 - Uploads still in progress (temporary `.upload-*` files) are skipped. A file that appears during archiving belongs to no row in that dump and is harmless.
 - Do not archive the media separately, or before the dump, and do not mix files from different sets.
 
@@ -478,7 +499,7 @@ scp 'SERVER:/var/lib/docker/volumes/<volume-name>/_data/studyverse-<label>.*' ./
 
 Use a user that can read Docker volumes, or copy through `sudo`.
 
-**Protect the copies.** A set contains staging accounts, password hashes, audit data and question content, including answer keys and solution images.
+**Protect the copies.** A set contains staging accounts, password hashes, audit data and question content, including answer keys, solution images and PDF documents with answers.
 - Keep the copies on encrypted storage. To encrypt a set before moving it elsewhere, use `gpg --symmetric --cipher-algo AES256 <file>` and keep the passphrase in your password manager, never next to the files.
 - Database role passwords are not in a set; they belong to the server and to Coolify's environment variables (section 20).
 - The backup files are created readable by `root` only (`umask 077`).
@@ -584,6 +605,13 @@ If a migration cannot be fixed forward, restore the pre-deployment backup into a
   - Papers finalized by Phase 6E code have no logo and get the old platform footer, and keep both forever. Do not finalize papers while running it.
   - Its backup check looks at question images only. The backup itself still contains the logos.
   - Deploy the backend and the frontend of the branding release together.
+- **Code of the branding release runs on the database with PDF documents.** `20261229000000_paper_documents` adds one table and changes nothing else.
+  - That code shows no documents. Nothing is lost: they return with the newer code. Its backup check does not look at them, but the backup contains them.
+  - Documents that were waiting are made as soon as the newer code runs again.
+  - Deploy the backend, the frontend, the renderer and the database image together.
+- **`20261230000000_printable_questions` belongs to the same release.** It adds one column to the search rows of published questions and fills it in. The questions themselves do not change.
+  - Older code ignores the column, and the database keeps it right for questions published meanwhile. That code draws questions in every language again.
+  - After the deployment, `SELECT language, printable, count(*) FROM question_search GROUP BY 1, 2 ORDER BY 1, 2` shows how many questions papers can use. English questions with `printable = false` contain a character that cannot be printed; correct them in the question bank.
 - **A restore is the only way to undo a schema change.** Restoring a pre-migration backup (section 16) loses every change made after that backup.
 - **Back up before every migrating deployment.** Take a manual backup immediately before deploying any commit that adds a migration.
 - **Applied migrations are immutable.** Changing an applied migration file makes Prisma report a checksum mismatch. Fix forward with a new migration.
@@ -702,6 +730,7 @@ API logs are structured JSON, one line per request. They record method, path wit
 | `POSTGRES_CPUS`, `POSTGRES_MEMORY` | 1.0, 1g | Container limits. |
 | `BACKEND_CPUS`, `BACKEND_MEMORY` | 1.0, 768m | |
 | `FRONTEND_CPUS`, `FRONTEND_MEMORY` | 1.0, 768m | |
+| `RENDERER_CPUS`, `RENDERER_MEMORY` | 1.0, 2g | One document at a time. With less memory, large papers with many pictures fail. |
 
 `NODE_ENV`, `HOST`, `PORT`, `SWAGGER_ENABLED=false` and `STUDYVERSE_DEV_DATABASES=false` are fixed in the Compose file.
 
@@ -750,6 +779,7 @@ The script runs Compose with a copy of the file without `exclude_from_hc`, which
 |---|---|---|
 | Mail account | Hostinger mailbox `no-reply@photoneducare.com` exists, with SPF, DKIM and DMARC published. | Enter the URL-encoded password in `AUTH_SMTP_URL` in Coolify (section 6). Check SPF, DKIM and DMARC alignment on the first real email (section 13). |
 | Coolify-specific behavior | Verified only locally with stand-ins. | On the first deployment, confirm in Coolify: routing to `caddy:8080`, Let's Encrypt issuance, `migrate` shown as exited without degrading status, no host ports (section 10), and that the Scheduled Task runs in the `postgres` container. |
+| PDF renderer on the server | Verified only on local Docker. | Check memory, processor, disk, user namespaces and the sandbox on the server itself (section 10) before using it. |
 | Off-server backups | Manual (section 15). | Decide on automated off-server storage, such as S3-compatible storage, before staging holds anything worth keeping. |
 | DNS record | `staging.photoneducare.com` does not exist yet. | Create it in Hostinger DNS once the server address is known (section 4). |
 | Owner identity | Not chosen. | Pick the staging Owner mailbox and name. |

@@ -32,6 +32,7 @@ import type { FinalizeDto, LibraryQuery, PaperDto, UsageDto } from "./paper.dto.
 import { checkRules } from "./paper-generation.service.js";
 import { demandsOf, normalRule, placedIn, type Rule } from "./paper-pool.js";
 import { scorePaper } from "./paper-rules.js";
+import { languageProblems, numbersOf, revisionsOf, unprintableSecrets } from "./paper-language.js";
 import { settled } from "./paper-selection.js";
 import { planSets, setsOf, setsProblem } from "./paper-sets.js";
 import {
@@ -252,6 +253,7 @@ export class Papers {
           logo: logoView(frozen.logo ?? null),
           sets,
           setCount: sets.length,
+          unprintableQuestions: [],
           reuse: frozen.reuse ?? NO_LIMIT,
           template: frozen.template && { ...frozen.template, offered },
           version: { ...frozen.version, state },
@@ -269,6 +271,11 @@ export class Papers {
         digest: digestOf(snapshot),
         logo: logoView(snapshot.logo),
         setCount: paper.setCount,
+        // By reason of what the page is never given: numbers only. It checks the rest itself.
+        unprintableQuestions: numbersOf(
+          snapshot,
+          await unprintableSecrets(tx, revisionsOf(snapshot)),
+        ),
         template: content.template && { ...content.template, offered },
         // The editor offers every subject of the edition, not only those in use.
         version: { ...content.version, state, offerings: paper.version.offerings },
@@ -687,14 +694,17 @@ export class Papers {
       // so a question that another paper used a moment ago is found here.
       const items = draft.paper.sections.flatMap((s) => s.placements.map((q) => q.itemId));
       issues.push(...(await conflicts(tx, past, items)));
+      // The institution's row is locked, so its branding cannot change until this commits.
+      const snapshot = snapshotOf(draft, await brandingOf(tx, access.institution.id));
+      // Answers and solutions as well, which nobody could correct once the paper is final.
+      const secrets = await unprintableSecrets(tx, revisionsOf(snapshot));
+      issues.push(...languageProblems(snapshot, secrets));
       if (issues.length)
         throw new ConflictException({
           code: "incomplete",
           message: "This paper is not ready to finalize. Correct the points listed.",
           errors: issues.slice(0, 50).map((text) => ({ field: "paper", messages: [text] })),
         });
-      // The institution's row is locked, so its branding cannot change until this commits.
-      const snapshot = snapshotOf(draft, await brandingOf(tx, access.institution.id));
       if (digestOf(snapshot) !== digest)
         throw new ConflictException({
           code: "stale_preview",

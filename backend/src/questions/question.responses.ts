@@ -276,6 +276,12 @@ class BankQuestionRow extends BankQuestion {
   @ApiProperty({ type: String }) excerpt!: string;
   @ApiProperty({ type: QuestionUsage, nullable: true, description: "Null when never used." })
   usage!: QuestionUsage | null;
+  @ApiProperty({
+    type: Boolean,
+    description:
+      "Whether papers can be printed with it. Not when its text, answer or solution is in another language or has a symbol without a font.",
+  })
+  printable!: boolean;
 }
 class BankCounts {
   @ApiProperty({ type: "object", additionalProperties: { type: "number" } }) difficulty!: Record<
@@ -295,6 +301,11 @@ export class BankQuestionPage extends Paged {
     description: "Matching questions that the policy leaves out, listed or not.",
   })
   excluded!: number;
+  @ApiProperty({
+    type: Number,
+    description: "Of the listed questions (total), those that papers cannot be printed with.",
+  })
+  unprintable!: number;
   @ApiProperty({
     type: String,
     format: "date",

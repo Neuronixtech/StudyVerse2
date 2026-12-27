@@ -10,10 +10,11 @@ import {
   type SourceKind,
   type Structure,
 } from "@/lib/question-bank-client";
-import { identityApi } from "@/lib/identity-client";
+import { identityApi, identityFile } from "@/lib/identity-client";
 import type { Logo } from "@/lib/institution-client";
 import { problemOf, query, type Page } from "@/lib/taxonomy-client";
 import { counted } from "@/lib/utils";
+import { languageIssues } from "./paper-language";
 
 export type Selection = {
   revisionId: string;
@@ -136,6 +137,8 @@ export type Saved = Draft & {
   maximum: number | null;
   /** Names exactly what the paper prints; finalizing it quotes this. */
   digest: string;
+  /** Of a draft: numbers of the questions whose answer or solution cannot be printed. The server tells nothing else of them. */
+  unprintableQuestions: number[];
   /** Printed at the end of the paper. Only papers finalized while there was one have it. */
   footer: string | null;
   /** The logo printed on the paper: of a finalized paper, the one it was finalized with. */
@@ -282,6 +285,10 @@ export const api = {
   /** New orders for sets B to D, and only when asked for. */
   shuffle: ({ id, edit }: Pick<Saved, "id" | "edit">) =>
     identityApi<{ id: string; edit: number }>(base + "/" + id + "/shuffle", "POST", { expectedEdit: edit }),
+  documents: (id: string) => identityApi<PaperDocuments>(base + "/" + id + "/documents"),
+  /** Safe to repeat: what is ready or on its way stays as it is. */
+  requestDocuments: (id: string, documents: DocumentChoice[]) => identityApi<PaperDocuments>(base + "/" + id + "/documents", "POST", { documents }),
+  documentFile: (id: string, documentId: string) => identityFile(`${base}/${id}/documents/${documentId}/file`),
   usage: (request: UsageRequest) => identityApi<Usage>(base + "/usage", "POST", request),
   archive: (id: string) => identityApi<{ status: Status }>(base + "/" + id + "/archive", "POST"),
   restore: (id: string) => identityApi<{ status: Status }>(base + "/" + id + "/restore", "POST"),
@@ -296,6 +303,22 @@ export const api = {
       throw e;
     }
   },
+};
+
+/** The PDF documents of a finalized paper. A finished one never changes. */
+export type DocumentChoice = { kind: "PAPER" | "SOLUTIONS" | "KEY"; set: string };
+export type PaperDocument = DocumentChoice & {
+  id: string | null;
+  status: "NONE" | "WAITING" | "READY" | "FAILED";
+  problem: string | null;
+  pages: number | null;
+  bytes: number | null;
+};
+export type PaperDocuments = {
+  available: boolean;
+  /** Why this paper can never have documents. Empty for every paper finalized since that is checked. */
+  problems: string[];
+  items: PaperDocument[];
 };
 
 export type UsageRequest = { categoryId: string; versionId: string; reuse: Reuse; questions: string[] };
@@ -358,6 +381,8 @@ export type Shortage = {
   inPaper: number;
   /** More match, but were used before and are left out. */
   usedBefore: number;
+  /** More match, but papers cannot be printed with them. */
+  unprintable: number;
 };
 export type DrawOutcome = {
   id: string;
@@ -374,6 +399,7 @@ export type RuleCount = {
   available: number;
   inPassages: number;
   usedBefore: number;
+  unprintable: number;
   difficulty: Record<Difficulty, number>;
   language: Partial<Record<Language, number>>;
 };
@@ -455,8 +481,10 @@ export function shortageText(s: Shortage, d: { sections: Pick<Section, "title">[
   const Who = who[0].toUpperCase() + who.slice(1);
   const needs = s.places.length > 1 ? "need" : "needs";
   const match = s.available === 1 ? "matches" : "match";
-  const none = s.blocked || s.usedBefore ? "none can be used" : "none match";
+  const none = s.blocked || s.usedBefore || s.unprintable ? "none can be used" : "none match";
   const more = [
+    s.unprintable > 0 &&
+      `${counted(s.unprintable, "more question")} ${s.unprintable === 1 ? "matches, but has" : "match, but have"} text in another language or a symbol that cannot be printed. Papers are printed in English only.`,
     s.usedBefore > 0 && `${counted(s.usedBefore, "more question")} ${s.usedBefore === 1 ? "matches, but was used before and is" : "match, but were used before and are"} left out.`,
     s.inPaper && `${counted(s.inPaper, "matching question")} ${s.inPaper === 1 ? "is" : "are"} already in this paper.`,
     s.blocked &&
@@ -623,7 +651,7 @@ export type Issue = {
   /** The section needs more questions. */
   unfilled?: boolean;
 };
-export function summary(d: Draft) {
+export function summary(d: Draft & Partial<Pick<Saved, "passages">>) {
   let presented = 0,
     answered = 0,
     total = 0;
@@ -698,6 +726,7 @@ export function summary(d: Draft) {
     presented += n;
     answered += k;
   }
+  problems.push(...languageIssues(d));
   const possible = possibleSets(d.sections);
   if (presented && possible < d.setCount)
     // The words of the server, so a save does not repeat them.
@@ -734,7 +763,7 @@ export const scoreText = (score: Pick<ReturnType<typeof summary>, "presented" | 
 export function sectionRule(s: Section) {
   const n = s.questions.length;
   const k = Math.min(s.answerCount ?? n, n);
-  const own = s.questions.some((q) => q.marks != null && q.marks !== s.marks);
+  const own = ownMarks(s);
   return [
     !n ? "" : k < n ? `Answer any ${k} of ${n} questions` : n === 1 ? "Answer the question" : `Answer all ${n} questions`,
     own ? "marks are shown beside each question" : `${marksText(s.marks)} each`,
@@ -743,3 +772,23 @@ export function sectionRule(s: Section) {
     .filter(Boolean)
     .join(" · ");
 }
+
+const PRINTED_FORMAT: Record<string, string> = {
+  SINGLE: "MCQ",
+  MULTIPLE: "Multiple correct",
+  NUMERICAL: "Numerical",
+  BLANK: "Fill in the blanks",
+  MATCH: "Match the following",
+  DESCRIPTIVE: "Descriptive",
+};
+/** As printed: "Physics - Section A ( MCQ )", leaving out what the title already says. */
+export function sectionTitle(paper: Pick<Printable, "version">, s: Section, index: number) {
+  const title = s.title.trim() || "Section " + (index + 1);
+  const says = (word: string) => title.toLowerCase().includes(word.toLowerCase());
+  const subject = paper.version.offerings.find((o) => o.id === s.offeringId)?.label;
+  const formats = [...new Set(s.questions.map((q) => q.format))];
+  const format = formats.length === 1 ? PRINTED_FORMAT[formats[0]] : undefined;
+  return (subject && !says(subject) ? subject + " - " : "") + title + (format && !says(format) ? ` ( ${format} )` : "");
+}
+/** True when a question carries other marks than its section announces. */
+export const ownMarks = (s: Section) => s.questions.some((q) => q.marks != null && q.marks !== s.marks);

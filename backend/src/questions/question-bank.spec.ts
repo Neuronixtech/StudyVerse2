@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -278,6 +278,28 @@ describe("question images", () => {
       await expect(storage.put(key, PNG), key).rejects.toThrow(/Invalid media key/);
     await storage.discard("cat/one.png");
     await expect(storage.get("cat/one.png")).rejects.toThrow();
+  });
+
+  it("leaves no unfinished file, whether a write fails or its server stopped", async () => {
+    const storage = new FilesystemMediaStorage(dir);
+    // A folder in the place of the file: writing succeeds, and giving it its name fails.
+    mkdirSync(join(dir, "docs", "taken.pdf"), { recursive: true });
+    await expect(storage.put("docs/taken.pdf", PNG)).rejects.toThrow();
+    expect(readdirSync(join(dir, "docs"))).toEqual(["taken.pdf"]);
+    for (const name of [".upload-old", ".upload-new", "kept.pdf"])
+      writeFileSync(join(dir, "docs", name), "x");
+    const before = new Date(Date.now() - 120_000);
+    for (const name of [".upload-old", "kept.pdf"])
+      utimesSync(join(dir, "docs", name), before, before);
+    await storage.sweep("docs");
+    // One that is being written now stays, and so does everything finished.
+    expect(readdirSync(join(dir, "docs")).toSorted()).toEqual([
+      ".upload-new",
+      "kept.pdf",
+      "taken.pdf",
+    ]);
+    await storage.sweep("missing");
+    await expect(storage.sweep("../..")).rejects.toThrow(/Invalid media key/);
   });
 });
 

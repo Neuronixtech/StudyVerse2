@@ -1,5 +1,5 @@
 #!/bin/sh
-# Checks every question image and institution logo the database records against the media volume: present, the
+# Checks every question image, institution logo and PDF document the database records against the media volume: present, the
 # recorded size and the recorded SHA-256. In the postgres container:
 #
 #   /opt/studyverse/backup/studyverse-verify-media [database]
@@ -19,6 +19,10 @@ rows "SELECT id, storage_key, byte_size, sha256 FROM media_assets ORDER BY stora
 # A backup made before institutions had logos has no such table.
 if [ "$(psql -X -U postgres -d "$db" -v ON_ERROR_STOP=1 -Atqc "SELECT to_regclass('public.institution_logos') IS NOT NULL")" = t ]; then
   rows "SELECT id, storage_key, byte_size, sha256 FROM institution_logos ORDER BY storage_key"
+fi
+# Nor, made before papers had documents, this one. Only finished documents have a file.
+if [ "$(psql -X -U postgres -d "$db" -v ON_ERROR_STOP=1 -Atqc "SELECT to_regclass('public.paper_documents') IS NOT NULL")" = t ]; then
+  rows "SELECT id, storage_key, byte_size, sha256 FROM paper_documents WHERE status = 'READY' ORDER BY storage_key"
 fi
 total=0 missing=0 corrupted=0
 while read -r id key size sum; do

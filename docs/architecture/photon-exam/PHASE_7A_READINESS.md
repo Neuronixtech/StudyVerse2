@@ -6,6 +6,8 @@ An assessment of 26 December 2026, on the code of Phase 6E with [institution bra
 
 **Update, 26 December 2026.** The client's four sample PDFs have been supplied and inspected page by page. Chromium in an isolated container is approved, subject to validation of its resources and security. The approach, the measurements and the open points are in the [implementation instructions](CLAUDE_IMPLEMENTATION.md#phase-7a-approach--approved-26-december-2026).
 
+**Update, after the merge of Phase 6 and branding.** Phase 7A is built and approved: see the [report](PDF_DOCUMENTS_PHASE_7A_REPORT.md). Documents are in English only, by decision of the project owner, so the points below about fonts for Hindi and Kannada no longer apply.
+
 ## 1. What each requirement finds today
 
 | Requirement | State | What the code shows |
